@@ -59,21 +59,41 @@ struct WritingStyle: Codable, Identifiable, Hashable, Sendable {
     }
 
     /// Common short forms, for picking from.
-    static let shorthand: [(String, String)] = [
-        ("because", "bc"), ("I don’t know", "idk"), ("to be honest", "tbh"), ("not gonna lie", "ngl"), ("whatever", "wtv"), ("right now", "rn"), ("oh my god", "omg"), ("what the f***", "wtf"),
-        ("you", "u"), ("your", "ur"), ("are", "r"), ("people", "ppl"), ("though", "tho"), ("okay", "ok"), ("please", "pls"), ("thanks", "thx"), ("tomorrow", "tmrw"), ("tonight", "tn"), ("probably", "prob"), ("something", "smth"),
-        ("going to", "gonna"), ("want to", "wanna"), ("never mind", "nvm"), ("for real", "fr"), ("by the way", "btw"), ("be right back", "brb"), ("on my way", "omw"), ("talk to you later", "ttyl"), ("let me know", "lmk"), ("I love you", "ily"), ("in my opinion", "imo"), ("as soon as possible", "asap"),
+    static let shorthandGroups: [(name: String, forms: [(String, String)])] = [
+        ("Everyday", [("because", "bc"), ("you", "u"), ("your", "ur"), ("are", "r"), ("though", "tho"), ("okay", "ok"), ("please", "pls"), ("thanks", "thx"), ("thank you", "ty"), ("thank you so much", "tysm"), ("you’re welcome", "yw"), ("no problem", "np"), ("no worries", "nw"), ("sorry", "sry"), ("probably", "prob"), ("definitely", "def"), ("obviously", "obv"), ("seriously", "srsly"), ("really", "rly"), ("about", "abt"), ("before", "b4"), ("without", "w/o"), ("with", "w/"), ("people", "ppl"), ("something", "smth"), ("someone", "smn"), ("nothing", "nth"), ("favorite", "fav"), ("message", "msg"), ("picture", "pic"), ("information", "info"), ("homework", "hw"), ("birthday", "bday"), ("boyfriend", "bf"), ("girlfriend", "gf"), ("best friend", "bff"), ("love", "luv"), ("great", "gr8"), ("of course", "ofc")]),
+        ("Reactions", [("laughing out loud", "lol"), ("laughing my a** off", "lmao"), ("laughing my f***ing a** off", "lmfao"), ("rolling on the floor laughing", "rofl"), ("oh my god", "omg"), ("oh my gosh", "omg"), ("shaking my head", "smh"), ("what the f***", "wtf"), ("what the actual f***", "wtaf"), ("what the hell", "wth"), ("what the heck", "wth"), ("as f***", "af"), ("shut the f*** up", "stfu"), ("for f***’s sake", "ffs"), ("I swear to god", "istg"), ("on god", "ong"), ("for real", "fr"), ("just kidding", "jk"), ("too much information", "tmi"), ("greatest of all time", "goat"), ("for the win", "ftw"), ("fear of missing out", "fomo"), ("you only live once", "yolo"), ("if you know you know", "iykyk")]),
+        ("What I think", [("I don’t know", "idk"), ("I don’t care", "idc"), ("I don’t f***ing care", "idfc"), ("I guess", "ig"), ("to be honest", "tbh"), ("to be fair", "tbf"), ("not gonna lie", "ngl"), ("in my opinion", "imo"), ("in my humble opinion", "imho"), ("whatever", "wtv"), ("never mind", "nvm"), ("no big deal", "nbd"), ("my bad", "mb"), ("you know", "yk"), ("you know what I mean", "ykwim"), ("if you know what I mean", "iykwim"), ("if I remember correctly", "iirc"), ("correct me if I’m wrong", "cmiiw"), ("as far as I know", "afaik")]),
+        ("Asking", [("what are you doing", "wyd"), ("where are you at", "wya"), ("how are you", "hru"), ("how about you", "hbu"), ("what about you", "wbu"), ("what do you mean", "wdym"), ("what do you think", "wdyt"), ("what’s up", "sup"), ("let me know", "lmk"), ("hit me up", "hmu")]),
+        ("Hi and bye", [("good morning", "gm"), ("good night", "gn"), ("happy birthday", "hbd"), ("have a great day", "hagd"), ("be right back", "brb"), ("on my way", "omw"), ("on the way", "otw"), ("got to go", "gtg"), ("talk to you later", "ttyl"), ("talk to you soon", "ttys"), ("see you", "cya"), ("see you later", "cya"), ("good game", "gg"), ("I love you", "ily"), ("I love you so much", "ilysm"), ("I miss you", "imy")]),
+        ("Time", [("right now", "rn"), ("tomorrow", "tmrw"), ("tonight", "tn"), ("today", "tdy"), ("weekend", "wknd"), ("minutes", "mins"), ("hours", "hrs"), ("real quick", "rq"), ("at the moment", "atm"), ("as soon as possible", "asap"), ("estimated time of arrival", "eta"), ("to be determined", "tbd"), ("to be announced", "tba")]),
+        ("Slang spellings", [("going to", "gonna"), ("want to", "wanna"), ("got to", "gotta"), ("kind of", "kinda"), ("sort of", "sorta"), ("out of", "outta"), ("let me", "lemme"), ("give me", "gimme"), ("don’t know", "dunno"), ("come on", "cmon"), ("about to", "bouta"), ("you all", "yall")]),
+        ("Online", [("by the way", "btw"), ("for your information", "fyi"), ("in real life", "irl"), ("direct message", "dm"), ("do not disturb", "dnd"), ("away from keyboard", "afk"), ("in case you missed it", "icymi"), ("too long didn’t read", "tldr"), ("throwback Thursday", "tbt")]),
     ]
+    static let shorthand = shorthandGroups.flatMap(\.forms)
 
     /// Matches the words however they were said or written.
     static func pattern(_ phrase: String) -> String {
-        if phrase.contains("***") { return #"\bwhat the f(?:uck\b|\*+\w*|---|\b)"# }
-        var p = NSRegularExpression.escapedPattern(for: phrase).replacingOccurrences(of: "’", with: "['’]?").replacingOccurrences(of: "'", with: "['’]?")
-        p = p.replacingOccurrences(of: " ", with: #"\s+"#).replacingOccurrences(of: "gonna", with: #"(?:gonna|going to)"#)
+        if phrase == "what the f***" { return #"\bwhat the f(?:uck\b|\*+(?!\w)|---|\b(?![*\w-]))"# }
+        // Swears can come out spelled or starred.
+        func one(_ word: String) -> String {
+            switch word {
+            case "f***": return #"f(?:uck|\*+|---)(?!\w)"#
+            case "f***ing": return #"f(?:ucking|uckin|\*+ing|\*+|---ing)(?!\w)"#
+            case "f***’s": return #"f(?:uck|\*+|---)['’]?s\b"#
+            case "a**": return #"a(?:ss|\*+)(?!\w)"#
+            default: return NSRegularExpression.escapedPattern(for: word).replacingOccurrences(of: "’", with: "['’]?").replacingOccurrences(of: "'", with: "['’]?").replacingOccurrences(of: "gonna", with: "(?:gonna|going to)")
+            }
+        }
+        var p = phrase.split(separator: " ").map { one(String($0)) }.joined(separator: #",?\s+"#)
         // "Going to the store" is a place, not "gonna". Only a verb can follow.
         if phrase == "going to" { p += #"(?=\s+(?!the\b|a\b|an\b|my\b|your\b|his\b|her\b|our\b|their\b|this\b|that\b|school\b|work\b|bed\b|church\b|(?-i:[A-Z]))\w)"# }
         if phrase == "want to" { p = #"(?<!you )"# + p }
-        return #"\b"# + p + #"\b(?!['’])"#
+        // "What kind of music" isn't "what kinda music". Neither is "a kind of cheese".
+        if ["kind of", "sort of"].contains(phrase) { p = #"(?<!what )(?<!which )(?<!this )(?<!that )(?<!any )(?<!some )(?<!a )(?<!the )"# + p }
+        // "Out of" and "about to" mean the same everywhere, but "you all" doesn't in "love you all the time".
+        if phrase == "you all" { p += #"(?! (?:the|of|day|night|this|that)\b)"# }
+        if phrase == "love" { p = #"(?<!in )"# + p }
+        return #"\b"# + p + #"(?!\w)(?!['’]\w)"#
     }
 
     static let friends = WritingStyle(name: "Texting", example: lowercase)
@@ -118,7 +138,7 @@ struct WritingStyle: Codable, Identifiable, Hashable, Sendable {
             short = list
             return ["“\(now.lowercased())” for “\(long)” " + place]
         }
-        if let (long, _) = list.first(where: { same($0.value, was) }), now.count > was.count, same(long, now) || Phrase.matches("^" + Self.pattern(long) + "$", now) {
+        if let (long, _) = list.first(where: { same($0.value, was) && (same($0.key, now) || Phrase.matches("^" + Self.pattern($0.key) + "$", now)) }), now.count > was.count, same(long, now) || Phrase.matches("^" + Self.pattern(long) + "$", now) {
             list[long] = nil
             short = list
             return ["“\(long)” spelled out " + place]

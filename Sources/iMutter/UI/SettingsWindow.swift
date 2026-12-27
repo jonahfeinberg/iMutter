@@ -116,17 +116,28 @@ struct ShorthandPicker: View {
     @Binding var style: WritingStyle
     @State private var phrase = ""
     @State private var short = ""
-    @State private var showsAll = false
+    @State private var showsAll = ProcessInfo.processInfo.environment["IMUTTER_ALL"] != nil
+    @State private var search = ""
     private static let usual: Set<String> = ["because", "I don’t know", "to be honest", "not gonna lie", "right now", "oh my god", "what the f***", "though", "by the way", "on my way"]
     private var all: [(String, String)] {
         let known = Set(WritingStyle.shorthand.map(\.0))
         return (style.short ?? [:]).filter { !known.contains($0.key) }.sorted { $0.key < $1.key } + WritingStyle.shorthand
     }
+    /// Everything that matches the search, sorted into kinds.
+    private var groups: [(String, [(String, String)])] {
+        let known = Set(WritingStyle.shorthand.map(\.0)), words = search.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "'", with: "’")
+        let mine = (style.short ?? [:]).filter { !known.contains($0.key) }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+        return ([("Yours", mine)] + WritingStyle.shorthandGroups.map { ($0.name, $0.forms) }).compactMap { name, forms in
+            let found = words.isEmpty ? forms : forms.filter { $0.0.localizedCaseInsensitiveContains(words) || (style.short?[$0.0] ?? $0.1).localizedCaseInsensitiveContains(words) }
+            return found.isEmpty ? nil : (name, found)
+        }
+    }
+    private func grid(_ forms: [(String, String)]) -> some View { LazyVGrid(columns: [.init(.adaptive(minimum: 184), spacing: 8)], spacing: 8) { ForEach(forms, id: \.0) { long, usual in tile(long, usual) } } }
     /// The ones in use, and enough common ones to fill a few rows.
     private var some: [(String, String)] {
         let picked = Set((style.short ?? [:]).keys)
         var left = max(0, 9 - picked.count)
-        return all.filter { if picked.contains($0.0) { return true }; left -= 1; return left >= 0 }
+        return all.filter { if picked.contains($0.0) { return true }; guard Self.usual.contains($0.0) else { return false }; left -= 1; return left >= 0 }
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -134,7 +145,13 @@ struct ShorthandPicker: View {
                 Button("Use the usual ones") { withAnimation { var new = style.short ?? [:]; for (long, s) in WritingStyle.shorthand where Self.usual.contains(long) && new[long] == nil { new[long] = s }; style.short = new } }
                 Button("Clear") { withAnimation { style.short = nil } }.disabled(style.short?.isEmpty != false)
             }.buttonStyle(QuietButton(small: true))
-            LazyVGrid(columns: [.init(.adaptive(minimum: 184), spacing: 8)], spacing: 8) { ForEach(showsAll ? all : some, id: \.0) { long, usual in tile(long, usual) } }
+            if showsAll {
+                TextField("Search \(all.count) short forms", text: $search).textFieldStyle(PlainField())
+                ForEach(groups, id: \.0) { name, forms in
+                    VStack(alignment: .leading, spacing: 8) { Text(name).font(.system(size: 13, weight: .semibold)).foregroundStyle(faint); grid(forms) }.padding(.top, 4)
+                }
+                if groups.isEmpty { Text("Nothing matches. You can add it yourself below.").font(.system(size: 13)).foregroundStyle(faint) }
+            } else { grid(some) }
             if some.count < all.count { Button(showsAll ? "Show fewer" : "Show all \(all.count)", systemImage: showsAll ? "chevron.up" : "chevron.down") { withAnimation(.easeOut(duration: 0.22)) { showsAll.toggle() } }.buttonStyle(QuietButton(small: true)) }
             HStack(spacing: 8) {
                 TextField("Your own phrase", text: $phrase)
@@ -157,12 +174,12 @@ struct ShorthandPicker: View {
             Button { withAnimation(.easeOut(duration: 0.15)) { var new = style.short ?? [:]; new[long] = isOn ? nil : usual; style.short = new } } label: {
                 HStack(spacing: 8) {
                     Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.system(size: 15)).foregroundStyle(isOn ? accent : edge)
-                    Text(long).font(.system(size: 13)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(long).font(.system(size: 13)).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                 }.contentShape(.rect)
             }.buttonStyle(.plain).accessibilityLabel("\(long), short form \(mine ?? usual)").accessibilityAddTraits(isOn ? .isSelected : [])
             if isOn { TextField("Short", text: Binding { mine ?? "" } set: { style.short?[long] = $0 }).textFieldStyle(.plain).font(.system(size: 13.5, weight: .semibold)).multilineTextAlignment(.trailing).frame(width: 50) } else { Text(usual).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(faint) }
-        }.padding(.horizontal, 11).frame(height: 38).background(isOn ? accent.opacity(0.13) : card, in: .rect(cornerRadius: 11)).overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(isOn ? accent : .clear, lineWidth: 1.5))
+        }.padding(.horizontal, 11).frame(height: 42).background(isOn ? accent.opacity(0.13) : card, in: .rect(cornerRadius: 11)).overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(isOn ? accent : .clear, lineWidth: 1.5))
     }
 }
 
