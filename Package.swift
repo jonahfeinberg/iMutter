@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "iMutter",
-    platforms: [.macOS("26.0")],
+    platforms: [.macOS("27.0")],
     dependencies: [
         // No traits: speech recognition only.
         .package(url: "https://github.com/FluidInference/FluidAudio", exact: "0.18.7", traits: []),

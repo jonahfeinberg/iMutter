@@ -30,13 +30,13 @@ This is version 0.1, so expect some rough edges.
 ## What you need
 
 - A Mac with Apple silicon
-- macOS 26 or newer. It has only been tested on macOS 27 so far
+- macOS 27 or newer
 - About 6 GB of disk space for the models
 - About 4 GB of memory while you talk. 16 GB Macs or bigger are best, and 8 GB may feel slow
 
 ## Install it
 
-There's no release here yet, so for now you build it yourself. You need Xcode 26 or newer and [Homebrew](https://brew.sh).
+There's no release here yet, so for now you build it yourself. You need Xcode 27 or newer and [Homebrew](https://brew.sh).
 
 ```bash
 git clone https://github.com/jonahfeinberg/iMutter

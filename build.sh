@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds iMutter.app in this folder. Needs Xcode 26 or newer, and llama.cpp from Homebrew (its files are copied into the app).
+# Builds iMutter.app in this folder. Needs Xcode 27 or newer, and llama.cpp from Homebrew (its files are copied into the app).
 set -euo pipefail
 cd "${0:A:h}"
 APP="iMutter.app"
@@ -29,7 +29,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1</string>
   <key>CFBundleVersion</key><string>1</string>
-  <key>LSMinimumSystemVersion</key><string>26.0</string>
+  <key>LSMinimumSystemVersion</key><string>27.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>iMutter listens while you hold the keys and turns your speech into text on this Mac.</string>
@@ -41,7 +41,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 PLIST
 
 # The glass icon.
-xcrun actool logo/iMutter.icon --compile "$APP/Contents/Resources" --platform macosx --minimum-deployment-target 26.0 --app-icon iMutter --output-partial-info-plist .build/icon.plist --output-format human-readable-text > .build/icon.log || { cat .build/icon.log; exit 1; }
+xcrun actool logo/iMutter.icon --compile "$APP/Contents/Resources" --platform macosx --minimum-deployment-target 27.0 --app-icon iMutter --output-partial-info-plist .build/icon.plist --output-format human-readable-text > .build/icon.log || { cat .build/icon.log; exit 1; }
 
 # Copies the model runner and every library it needs, and points them at each other.
 LLAMA="$APP/Contents/Resources/llama"
@@ -68,7 +68,7 @@ collect "$RUNNER"
 # ggml loads its Metal and CPU parts as plugins from beside the program.
 GGML="$(otool -L "${RUNNER:A}" | awk '/libggml-base/ {print $1; exit}')"
 for part in "${GGML:A:h:h}"/libexec/*.so(N) "${GGML:A:h:h}"/lib/ggml/*.so(N); do collect "$part"; done
-clang -dynamiclib -O2 -mmacosx-version-min=26.0 -install_name @loader_path/lazy.dylib -o "$LLAMA/lazy.dylib" runner/lazy.c
+clang -dynamiclib -O2 -mmacosx-version-min=27.0 -install_name @loader_path/lazy.dylib -o "$LLAMA/lazy.dylib" runner/lazy.c
 
 # Set SIGN_AS to choose a certificate. A stable one lets macOS remember permissions between builds.
 IDENTITY="${SIGN_AS:-$(security find-identity -v -p codesigning | awk '/[0-9]+\)/ {print $2; exit}')}"
