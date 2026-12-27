@@ -309,12 +309,15 @@ private struct VoiceCard: View {
     @State private var taught = false
     @State private var progress: Double?
     @State private var problem = ""
+    @State private var teaching: Task<Void, Never>?
+    @State private var d = Downloads.shared
+    private var isGetting: Bool { if case .downloading = d.voice { true } else { false } }
     var body: some View {
         Card(title: "Your voice") {
             Switch("Only listen to me", taught ? "Ignores other people talking nearby." : "Teach iMutter your voice first.", on: $c.onlyMyVoice).disabled(!taught)
-            Row(title: taught ? "Voice sample" : "Teach my voice", about: progress != nil ? "Read anything out loud until the bar fills." : problem.isEmpty ? "Takes 12 seconds and stays on this Mac." : problem) {
-                if let progress { ProgressView(value: progress).frame(width: 120) } else {
-                    HStack { if taught { Button("Forget") { Task { await Voice.shared.forget(); taught = false; c.onlyMyVoice = false } } }; Button(taught ? "Redo" : "Start") { Task { await teach() } } }
+            Row(title: taught ? "Voice sample" : "Teach my voice", about: isGetting ? "Getting a small voice model first." : progress != nil ? "Read anything out loud until the bar fills." : problem.isEmpty ? "Takes 12 seconds and stays on this Mac." : problem) {
+                if let progress { HStack { ProgressView(value: { if case .downloading(let f) = d.voice { f } else { progress } }()).frame(width: 110); Button("Cancel") { teaching?.cancel() }.fixedSize() } } else {
+                    HStack { if taught { Button("Forget") { Task { await Voice.shared.forget(); taught = false; c.onlyMyVoice = false } } }; Button(taught ? "Redo" : "Start") { teaching = Task { await teach() } } }
                 }
             }
         }.task { taught = await Voice.shared.isTaught }
@@ -324,7 +327,7 @@ private struct VoiceCard: View {
         problem = ""
         progress = 0
         defer { progress = nil }
-        guard await Downloads.shared.getVoice() else { problem = "Couldn’t download the voice model. Check your internet."; return }
+        guard await Downloads.shared.getVoice() else { if !Task.isCancelled { problem = "Couldn’t download the voice model. Check your internet." }; return }
         let microphone = Microphone()
         var heard: [Float] = []
         do { try await microphone.start(device: c.microphone) } catch { problem = "The microphone didn’t start."; return }
@@ -336,6 +339,7 @@ private struct VoiceCard: View {
             if Task.isCancelled { break }
         }
         microphone.stop()
+        if Task.isCancelled { return }
         taught = await Voice.shared.learn(heard)
         if taught { c.onlyMyVoice = true } else { problem = "That didn’t work. Try again somewhere quieter." }
     }
@@ -523,8 +527,8 @@ private struct ModelsPage: View {
             }
         }
         Card(title: "On this Mac") {
-            Row(title: "Listening", about: "Parakeet by NVIDIA, about 465 MB.") { DownloadStatus(status: d.speech, get: d.getSpeech) }
-            Row(title: "Understanding", about: "Gemma 4 by Google, 5.2 GB.") { DownloadStatus(status: d.language, get: d.getLanguage) }
+            Row(title: "Listening", about: "Parakeet by NVIDIA, about 465 MB.") { DownloadStatus(status: d.speech, get: d.getSpeech, cancel: d.cancelSpeech) }
+            Row(title: "Understanding", about: "Gemma 4 by Google, 5.2 GB.") { DownloadStatus(status: d.language, get: d.getLanguage, cancel: d.cancelLanguage) }
         }
         Card(title: "Memory") {
             Pick("Unload when idle", "Frees about 3 GB. The next use takes a moment longer.", $c.unloadMinutes, unloadTimes)

@@ -15,6 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         timer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { _ in MainActor.assumeIsolated { Self.saveMemory() } }
     }
 
+    func applicationWillTerminate(_ note: Notification) { Downloads.shared.forgetRest() }
+
     /// Frees the big model when it hasn't been used, or when the battery is low.
     private static func saveMemory() {
         let c = Settings.shared.choices

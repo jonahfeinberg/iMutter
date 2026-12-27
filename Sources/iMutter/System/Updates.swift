@@ -26,7 +26,7 @@ final class Updates {
     func check(quietly: Bool = false) {
         var feed = URL(string: "https://api.github.com/repos/jonahfeinberg/iMutter/releases/latest")!, host = "github.com"
         // Copies made for testing can look at a pretend release instead.
-        if Bundle.main.bundleIdentifier?.hasSuffix(".test") == true, let fake = ProcessInfo.processInfo.environment["IMUTTER_FEED"].flatMap(URL.init) { feed = fake; host = "127.0.0.1" }
+        if let fake = Paths.pretend("IMUTTER_FEED").flatMap(URL.init) { feed = fake; host = "127.0.0.1" }
         Task { await look(at: feed, host: host); if quietly, found == nil { message = "" } }
     }
 

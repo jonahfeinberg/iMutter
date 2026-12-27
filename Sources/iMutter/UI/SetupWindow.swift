@@ -310,14 +310,14 @@ private struct ModelsStep: View {
     @State private var d = Downloads.shared
     var body: some View {
         Card {
-            Row(title: "Listening", about: "Parakeet, about 465 MB") { DownloadStatus(status: d.speech, get: d.getSpeech) }
-            Row(title: "Understanding", about: "Gemma 4, 5.2 GB") { DownloadStatus(status: d.language, get: d.getLanguage) }
+            Row(title: "Listening", about: "Parakeet, about 465 MB") { DownloadStatus(status: d.speech, get: d.getSpeech, cancel: d.cancelSpeech) }
+            Row(title: "Understanding", about: "Gemma 4, 5.2 GB") { DownloadStatus(status: d.language, get: d.getLanguage, cancel: d.cancelLanguage) }
         }
         VStack(alignment: .leading, spacing: 10) {
             Label("Uses about 4 GB of memory while you talk, then gives it back.", systemImage: "memorychip")
             if LanguageModel.isSmallMac { Label("Your Mac has 8 GB of memory, so other apps may slow down while you talk. iMutter will free its memory after 1 minute instead of 10.", systemImage: "exclamationmark.triangle").foregroundStyle(ink) }
         }.font(.system(size: 13)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
-        if !d.isReady { Button("Download both") { d.getAll() }.buttonStyle(MainButton()).padding(.top, 16) }
+        if d.canStart { Button(d.speech == .ready || d.language == .ready || d.isDownloading ? "Download the rest" : "Download both") { d.getAll() }.buttonStyle(MainButton()).padding(.top, 16) }
     }
 }
 
@@ -375,7 +375,7 @@ private struct PracticeStep<Heading: View>: View {
                 }.buttonStyle(.plain).accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }.padding(.top, 18)
-        if !Downloads.shared.isReady { note("The models are still downloading, so this won’t work yet.") } else if !MicrophoneAccess.isAllowed { note("Allow the microphone first, back at the start.") } else if !AX.isAllowed { note("The keys need Accessibility. Until then, hold the ones on the right with your mouse.") } else if case .error = d.state, let notice = d.notice { note(notice.text) }
+        if !Downloads.shared.isReady { note(Downloads.shared.isDownloading ? "The models are still downloading, so this won’t work yet." : "The models aren’t downloaded yet, so this won’t work. Go back to get them.") } else if !MicrophoneAccess.isAllowed { note("Allow the microphone first, back at the start.") } else if !AX.isAllowed { note("The keys need Accessibility. Until then, hold the ones on the right with your mouse.") } else if case .error = d.state, let notice = d.notice { note(notice.text) }
     }
     private func note(_ s: String) -> some View { Label(s, systemImage: "info.circle").font(.system(size: 13)).foregroundStyle(faint).padding(.top, 14) }
 }

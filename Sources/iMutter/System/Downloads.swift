@@ -12,36 +12,87 @@ final class Downloads {
     private(set) var voice: Status = Voice.hasModel ? .ready : .missing
     var isReady: Bool { speech == .ready && language == .ready }
 
-    private static let gemma = URL(string: "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/main/gemma-4-E4B_q4_0-it.gguf")!
-    private static let gemmaHash = "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee"
+    private static let gemma = Paths.pretend("IMUTTER_GEMMA").flatMap(URL.init) ?? URL(string: "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/main/gemma-4-E4B_q4_0-it.gguf")!
+    private static let gemmaHash = Paths.pretend("IMUTTER_GEMMA_HASH") ?? "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee"
     private static let voiceBase = "https://huggingface.co/FluidInference/speaker-diarization-coreml/resolve/main/"
+
+    @ObservationIgnored private var speechTask: Task<Void, Never>?
+    @ObservationIgnored private var languageTask: Task<Void, Never>?
+    /// Goes up with every start and cancel, so a download that was stopped can't change anything afterwards.
+    @ObservationIgnored private var speechRound = 0
+    @ObservationIgnored private var languageRound = 0
+    /// Where a stopped download of the big model can carry on from.
+    @ObservationIgnored private var rest: Data?
+
+    var isDownloading: Bool { isBusy(speech) || isBusy(language) }
+    /// Something is left that nobody has started.
+    var canStart: Bool { [speech, language].contains { $0 != .ready && !isBusy($0) } }
 
     func getAll() { getSpeech(); getLanguage() }
 
     func getSpeech() {
         guard speech != .ready, !isBusy(speech) else { return }
         speech = .downloading(0)
-        Task {
+        speechRound += 1
+        let mine = speechRound, old = speechTask
+        speechTask = Task {
+            await old?.value  // One that was just canceled may still be putting its files away.
+            guard mine == speechRound else { return }
             do {
-                try await SpeechEngine.download { f in Task { @MainActor in if case .downloading = self.speech { self.speech = .downloading(f) } } }
+                try await SpeechEngine.download { f in Task { @MainActor in if mine == self.speechRound, case .downloading = self.speech { self.speech = .downloading(f) } } }
+                guard mine == speechRound else { return }
                 speech = SpeechEngine.isDownloaded ? .ready : .failed("The download was incomplete. Try again.")
                 try await SpeechEngine.shared.load()
-            } catch { speech = .failed(error.localizedDescription) }
+            } catch { if mine == speechRound { speech = .failed(error.localizedDescription) } }
         }
+    }
+
+    /// Stops, and keeps what's there so far. Downloading again carries on from it.
+    func cancelSpeech() {
+        guard case .downloading = speech else { return }
+        speechRound += 1
+        speechTask?.cancel()
+        speech = .missing
     }
 
     func getLanguage() {
         guard language != .ready, !isBusy(language) else { return }
         language = .downloading(0)
-        Task {
+        languageRound += 1
+        let mine = languageRound, old = languageTask
+        languageTask = Task {
+            await old?.value
+            guard mine == languageRound else { return }
             do {
-                let file = try await Fetch().get(Self.gemma) { f in Task { @MainActor in if case .downloading = self.language { self.language = .downloading(f) } } }
+                let from = rest
+                rest = nil
+                let file = try await Fetch().get(Self.gemma, from: from) { f in Task { @MainActor in if mine == self.languageRound, case .downloading = self.language { self.language = .downloading(f) } } }
+                // Canceled just as it finished: it's all here, so keep it.
+                languageRound = mine
                 language = .checking
                 guard try await Self.hash(file) == Self.gemmaHash else { try? FileManager.default.removeItem(at: file); language = .failed("The download was damaged. Try again."); return }
                 try FileManager.default.moveItem(at: file, to: Paths.gemma)
                 language = .ready
-            } catch { language = .failed(error.localizedDescription) }
+            } catch {
+                rest = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data
+                if mine == languageRound { language = .failed(error.localizedDescription) }
+            }
         }
+    }
+
+    func cancelLanguage() {
+        guard case .downloading = language else { return }
+        languageRound += 1
+        languageTask?.cancel()
+        language = .missing
+    }
+
+    /// A stopped download can be gigabytes, and it can't carry on after iMutter quits, so it shouldn't stay on the disk.
+    func forgetRest() {
+        guard let rest, let info = try? PropertyListSerialization.propertyList(from: rest, format: nil) as? [String: Any] else { return }
+        self.rest = nil
+        let names = [info["NSURLSessionResumeInfoTempFileName"] as? String, ((info["$objects"] as? [Any]) ?? []).compactMap { $0 as? String }.first { $0.hasPrefix("CFNetworkDownload_") && $0.hasSuffix(".tmp") }]
+        for name in names.compactMap({ $0 }) where !name.contains("/") { try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appending(path: name)) }
     }
 
     /// The small model that recognizes a voice. Only needed for "Only my voice".
@@ -65,7 +116,7 @@ final class Downloads {
             try? FileManager.default.removeItem(at: temporary)
             voice = .ready
             return true
-        } catch { voice = .failed(error.localizedDescription); return false }
+        } catch { voice = Task.isCancelled ? .missing : .failed(error.localizedDescription); return false }
     }
 
     private func isBusy(_ s: Status) -> Bool { if case .downloading = s { true } else { s == .checking } }
@@ -85,11 +136,15 @@ private final class Fetch: NSObject, URLSessionDownloadDelegate, @unchecked Send
     private var done: CheckedContinuation<URL, Error>?
     private var progress: (@Sendable (Double) -> Void)?
 
-    func get(_ url: URL, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
+    /// Can be canceled. The error then holds what it takes to carry on later, if the server allows that.
+    func get(_ url: URL, from rest: Data?, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
         self.progress = progress
         let session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
-        return try await withCheckedThrowingContinuation { done = $0; session.downloadTask(with: url).resume() }
+        let task = rest.map { session.downloadTask(withResumeData: $0) } ?? session.downloadTask(with: url)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { done = $0; task.resume() }
+        } onCancel: { task.cancel { _ in } }
     }
 
     func urlSession(_ s: URLSession, downloadTask: URLSessionDownloadTask, didWriteData: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {

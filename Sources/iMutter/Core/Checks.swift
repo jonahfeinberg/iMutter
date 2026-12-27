@@ -18,6 +18,7 @@ enum Checks {
             case "type": await type()
             case "update": await update(rest[1])
             case "setup": await setup(rest[1])
+            case "download": await download(rest[1], upTo: rest.count > 2 ? Double(rest[2]) ?? 0.15 : 0.15)
             case "keys": await keys()
             case "learn": await learn()
             case "memory": try await memory()
@@ -261,6 +262,7 @@ enum Checks {
             process.waitUntilExit()
         }
         Overlay.shared.begin()
+        if Paths.pretend("IMUTTER_HOME") != nil { Downloads.shared.getLanguage() }
         for page in SettingsWindow.Page.allCases where only != "setup" { SettingsWindow.shared.show(page); let name = "settings-" + page.rawValue.replacingOccurrences(of: " ", with: "-")
             await shoot(name)
             // The bottom of the page too.
@@ -462,5 +464,41 @@ enum Checks {
         while u.isBusy { try? await Task.sleep(for: .milliseconds(20)) }
         print("after Update:", u.message)
         if u.failed { try? await Task.sleep(for: .milliseconds(400)); shoot("-failed") } else { try? await Task.sleep(for: .seconds(5)); print("still open") }
+    }
+
+    /// Cancels and restarts downloads. Only for test copies, which keep their files somewhere else.
+    @MainActor
+    private static func download(_ which: String, upTo enough: Double) async {
+        guard Paths.pretend("IMUTTER_HOME") != nil else { return print("Only for test copies.") }
+        let d = Downloads.shared, isSpeech = which == "speech"
+        func status() -> Downloads.Status { isSpeech ? d.speech : d.language }
+        func part() -> Double { if case .downloading(let f) = status() { f } else { -1 } }
+        func start() { isSpeech ? d.getSpeech() : d.getLanguage() }
+        func cancel() { isSpeech ? d.cancelSpeech() : d.cancelLanguage() }
+        func wait(_ seconds: Double, until done: () -> Bool) async { let from = Date(); while !done(), Date().timeIntervalSince(from) < seconds { try? await Task.sleep(for: .milliseconds(10)) } }
+        func show(_ what: String) { print(which, what, status()) }
+        cancel(); show("cancel before starting:")
+        start(); await wait(60) { part() > enough }; show("running:")
+        let reached = part()
+        cancel(); show("canceled:")
+        try? await Task.sleep(for: .seconds(1.5)); show("a moment later:")
+        start(); await wait(60) { part() > 0 }; let again = part()
+        print(which, "carried on from \(String(format: "%.4f", again)), had reached \(String(format: "%.4f", reached)):", again >= reached * 0.7 ? "good" : "STARTED OVER")
+        if enough < 0.15 {
+            // Stop here, the way quitting does.
+            func left() -> Int { ((try? FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path)) ?? []).filter { $0.hasPrefix("CFNetworkDownload_") }.count }
+            let before = left()
+            cancel()
+            try? await Task.sleep(for: .seconds(1.5))
+            let stopped = left()
+            d.forgetRest()
+            print(which, "leftover files: \(before) while running, \(stopped) stopped, \(left()) after quitting")
+            return
+        }
+        // Clicking like mad.
+        for _ in 0..<6 { cancel(); start(); try? await Task.sleep(for: .milliseconds(30)) }
+        await wait(100) { status() == .ready || { if case .failed = status() { true } else { false } }() }
+        show("finished:")
+        cancel(); show("cancel when done:")
     }
 }
