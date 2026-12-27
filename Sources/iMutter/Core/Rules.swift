@@ -1,0 +1,186 @@
+import AppKit
+import Foundation
+
+/// Where the words are going.
+struct Place: Sendable {
+    enum Format: Sendable { case rich, markdown, plain }
+    var bundle = ""
+    var appName = ""
+    /// Text just before the cursor. Nil when the app doesn't say.
+    var before: String?
+    var nearbyNames: [String] = []
+
+    static let codeApps: Set<String> = ["com.microsoft.VSCode", "com.apple.dt.Xcode", "com.todesktop.230313mzl4w4u92", "dev.zed.Zed", "com.sublimetext.4", "com.jetbrains.intellij", "com.jetbrains.pycharm", "com.panic.Nova"]
+    static let terminals: Set<String> = ["com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "dev.warp.Warp-Stable", "net.kovidgoyal.kitty"]
+    var isCode: Bool { Self.codeApps.contains(bundle) || isTerminal }
+    var isTerminal: Bool { Self.terminals.contains(bundle) }
+    var format: Format {
+        if ["com.hnc.Discord", "md.obsidian", "com.tinyspeck.slackmacgap", "com.anthropic.claudefordesktop", "com.openai.chat"].contains(bundle) { return .markdown }
+        if ["com.apple.Notes", "com.apple.mail", "com.apple.TextEdit", "com.apple.iWork.Pages", "com.microsoft.Word", "com.microsoft.Outlook"].contains(bundle) { return .rich }
+        return .plain
+    }
+}
+
+/// Everything that can be done without the language model.
+enum Rules {
+    struct Result: Equatable {
+        var text = ""
+        /// Pieces to make bold afterwards, in apps that can.
+        var bold: [String] = []
+        var wantedBold = false
+        /// The first [blank] of a snippet, to select afterwards.
+        var blank: String?
+    }
+
+    /// Turns cleaned words into exactly what goes into the app.
+    static func finish(_ text: String, choices c: Choices, place: Place, clipboard: String? = nil, isFinal: Bool = true, literal: Bool = false) -> Result {
+        var s = fixNames(text, c, place)
+        if !literal {
+            s = snippets(s, c)
+            if c.emoji { s = emoji(s) }
+            // No period after an emoji.
+            s = Phrase.replace(#"([\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]\x{FE0F}?)\.(?=\s|$)"#, in: s) { $0[1] }
+            if let clipboard { s = Phrase.replace(#"\b(paste|insert) (my |the )?clipboard( here)?\b"#, in: s) { _ in clipboard } }
+            s = Phrase.replace(#"[,.]?\s*\bnew paragraph\b[,.]?\s*"#, in: s) { _ in "\n\n" }
+            s = Phrase.replace(#"[,.]?\s*\bnew ?line\b[,.]?\s*"#, in: s) { _ in "\n" }
+        }
+        var result = Result()
+        s = Phrase.replace(#"\*\*(.+?)\*\*"#, in: s) { parts in
+            result.wantedBold = true
+            if place.format == .rich { result.bold.append(parts[1]) }
+            return place.format == .markdown ? parts[0] : parts[1]
+        }
+        if !literal { s = style(s, c, place, isFinal: isFinal) }
+        if place.isTerminal { s = s.replacingOccurrences(of: "\n", with: " ") }
+        result.text = continuing(s, c, place)
+        if let blank = result.text.range(of: #"\[[^\]\n]+\]"#, options: .regularExpression).map({ String(result.text[$0]) }), c.snippets.contains(where: { $0.get.contains(blank) }) { result.blank = blank }
+        return result
+    }
+
+    static func styleFor(_ place: Place, _ c: Choices) -> WritingStyle? {
+        let name = c.styleForApp[place.bundle] ?? c.otherStyle
+        return c.styles.first { $0.name == name }
+    }
+
+    static func style(_ text: String, _ c: Choices, _ place: Place, isFinal: Bool) -> String {
+        guard let style = styleFor(place, c), !text.contains("```") else { return text }
+        var s = text
+        if !style.capitals {
+            let keep = Set(c.words.map(\.word))
+            s = Phrase.replace(#"(^|[.!?]\s+|\n(?:- |\d+\. )?)([A-Z])(\w*)"#, in: s) { p in
+                keep.contains(p[2] + p[3]) || isProper(p[2] + p[3]) ? p[0] : p[1] + p[2].lowercased() + p[3]
+            }
+            s = Phrase.replace(#"\bI(?='|\b)"#, in: s) { _ in "i" }
+        }
+        if !style.apostrophes { s = Phrase.replace(#"\b(\w+)['’](m|t|s|re|ll|ve|d)\b"#, in: s) { p in p[2].lowercased() == "s" && !["it", "that", "what", "he", "she", "there", "let"].contains(p[1].lowercased()) ? p[0] : p[1] + p[2] } }
+        if !style.commas { s = s.replacingOccurrences(of: ", ", with: " ") }
+        if isFinal, !style.lastPeriod, s.hasSuffix("."), !s.hasSuffix("..") { s.removeLast() }
+        return s
+    }
+
+    /// Capital or not, space or not, so new words fit onto what is already there.
+    static func continuing(_ text: String, _ c: Choices, _ place: Place) -> String {
+        guard let before = place.before, let last = before.last, let start = text.first, !start.isWhitespace else { return text }
+        var s = text
+        let solid = before.last { !$0.isWhitespace }
+        if let solid, !last.isNewline, solid.isLetter || solid.isNumber || ",;-–—(".contains(solid), let first = s.first, first.isUppercase {
+            let word = String(s.prefix { $0.isLetter || $0 == "'" })
+            if !["I", "I'm", "I'll", "I've", "I'd"].contains(word), !(word.count > 1 && word == word.uppercased()), !c.words.contains(where: { $0.word == word }), !isProper(word) { s = first.lowercased() + s.dropFirst() }
+        }
+        if !last.isWhitespace, !"([{\"“‘/@#".contains(last), let first = s.first, !",.!?;:)".contains(first), !first.isNewline { s = " " + s }
+        return s
+    }
+
+    /// True for names like "Maya": words the dictionary doesn't know without a capital.
+    static func isProper(_ word: String) -> Bool {
+        guard word.count > 1 else { return false }
+        let checker = NSSpellChecker.shared
+        return checker.checkSpelling(of: word.lowercased(), startingAt: 0, language: "en", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location != NSNotFound
+    }
+
+    static func snippets(_ text: String, _ c: Choices) -> String {
+        var s = text
+        for snippet in c.snippets.sorted(by: { $0.say.count > $1.say.count }) where !snippet.say.isEmpty {
+            let say = NSRegularExpression.escapedPattern(for: snippet.say).replacingOccurrences(of: "\\ ", with: " ")
+            // A snippet that is a whole sentence also takes over its period.
+            if Phrase.matches(#"^\W*"# + say + #"\W*$"#, s) { return snippet.get }
+            s = Phrase.replace(#"\b"# + say + #"\b"#, in: s) { _ in
+                // Mid-sentence, "Running late" loses its capital.
+                guard Phrase.matches(#"\w,? "# + say + #"\b"#, s), let first = snippet.get.first, first.isUppercase, snippet.get.dropFirst().first?.isLowercase == true else { return snippet.get }
+                return first.lowercased() + snippet.get.dropFirst()
+            }
+        }
+        return s
+    }
+
+    // MARK: Emoji
+
+    private static let nicknames: [String: String] = [
+        "fire": "🔥", "skull": "💀", "crying laughing": "😂", "laughing crying": "😂", "laughing": "😂", "crying": "😭", "sobbing": "😭", "heart": "❤️", "red heart": "❤️",
+        "thumbs up": "👍", "thumbs down": "👎", "party popper": "🎉", "party": "🎉", "melting": "🫠", "melting face": "🫠", "praying": "🙏", "pray": "🙏", "hundred": "💯", "one hundred": "💯", "100": "💯",
+        "eyes": "👀", "sunglasses": "😎", "cool": "😎", "thinking": "🤔", "shrug": "🤷", "facepalm": "🤦", "clap": "👏", "clapping": "👏", "wave": "👋", "waving": "👋", "smile": "😊", "smiley": "😊", "smiley face": "😊",
+        "wink": "😉", "winking": "😉", "angry": "😠", "sad": "😢", "heart eyes": "😍", "kissing": "😘", "rocket": "🚀", "star": "⭐️", "sparkles": "✨", "sparkle": "✨", "check mark": "✅", "checkmark": "✅", "x": "❌",
+        "salute": "🫡", "saluting": "🫡", "clown": "🤡", "ghost": "👻", "moon": "🌙", "sun": "☀️", "pizza": "🍕", "dog": "🐶", "cat": "🐱", "poop": "💩", "flex": "💪", "muscle": "💪", "handshake": "🤝", "peace": "✌️", "peace sign": "✌️", "ok": "👌", "okay": "👌",
+        "mind blown": "🤯", "nerd": "🤓", "rolling eyes": "🙄", "eye roll": "🙄", "upside down": "🙃", "upside down smile": "🙃", "side eye": "👀", "sleeping": "😴", "sleepy": "😴", "sick": "🤢", "scared": "😨", "shocked": "😱", "screaming": "😱",
+    ]
+    private static let official: [String: String] = {
+        var found: [String: String] = [:]
+        for range in [0x1F300...0x1FAFF, 0x2600...0x27BF] {
+            for code in range {
+                guard let u = Unicode.Scalar(code), u.properties.isEmoji, let name = u.properties.name?.lowercased() else { continue }
+                found[name] = u.properties.isEmojiPresentation ? String(u) : String(u) + "\u{FE0F}"
+            }
+        }
+        return found
+    }()
+
+    static func emojiNamed(_ name: String) -> String? {
+        let n = name.lowercased().trimmingCharacters(in: .whitespaces)
+        return nicknames[n] ?? official[n] ?? official[n + " face"] ?? official["face with " + n]
+    }
+
+    /// "fire emoji" becomes 🔥. Tries the longest name first.
+    static func emoji(_ s: String) -> String {
+        Phrase.replace(#"((?:[\w-]+ ){0,3}[\w-]+),? emoji\b[,.]?"#, in: s) { parts in
+            let words = parts[1].split(separator: " ").map(String.init)
+            for start in words.indices { if let e = emojiNamed(words[start...].joined(separator: " ")) { return (words[..<start] + [e]).joined(separator: " ") } }
+            return nil
+        }
+    }
+
+    // MARK: Names
+
+    static func fixNames(_ text: String, _ c: Choices, _ place: Place) -> String {
+        var s = text
+        for known in c.words {
+            for heard in known.heardAs where !heard.isEmpty { s = Phrase.replace(#"\b"# + NSRegularExpression.escapedPattern(for: heard) + #"\b"#, in: s) { _ in known.word } }
+            // Same letters, wrong capitals.
+            if known.word.contains(where: \.isUppercase) { s = Phrase.replace(#"\b"# + NSRegularExpression.escapedPattern(for: known.word) + #"\b"#, in: s) { _ in known.word } }
+        }
+        let names = c.words.map(\.word) + (c.usesNearbyText ? place.nearbyNames : [])
+        guard !names.isEmpty else { return s }
+        return Phrase.replace(#"\b[A-Z][a-z]{2,}\b"#, in: s) { parts in
+            let word = parts[0]
+            // Only words the dictionary doesn't know can be a misheard name.
+            guard word.first!.isUppercase, !names.contains(word), isProper(word) else { return nil }
+            return names.filter { $0.count > 2 && Phrase.distance(sound($0), sound(word)) <= (word.count > 5 ? 1 : 0) && Phrase.distance($0.lowercased(), word.lowercased()) <= 2 }.min { Phrase.distance($0, word) < Phrase.distance($1, word) }
+        }
+    }
+
+    /// A rough spelling of how a word sounds.
+    static func sound(_ word: String) -> String {
+        var s = word.lowercased()
+        for (a, b) in [("ph", "f"), ("ck", "k"), ("c", "k"), ("q", "k"), ("z", "s"), ("y", "i"), ("ie", "i"), ("ee", "i"), ("ea", "i"), ("ai", "a"), ("ei", "a"), ("ou", "u"), ("oo", "u"), ("h", "")] { s = s.replacingOccurrences(of: a, with: b) }
+        return s.reduce(into: "") { if $0.last != $1 { $0.append($1) } }
+    }
+
+    /// People and places named in the text around the cursor.
+    static func names(in text: String) -> [String] {
+        var seen = Set<String>(), out: [String] = []
+        for word in text.suffix(6000).split(whereSeparator: { !$0.isLetter && $0 != "'" }).map(String.init) where word.count > 2 && word.first!.isUppercase && word.dropFirst().allSatisfy(\.isLowercase) {
+            if seen.insert(word).inserted, isProper(word) { out.append(word) }
+            if out.count >= 60 { break }
+        }
+        return out
+    }
+}

@@ -1,0 +1,46 @@
+import AppKit
+import AVFoundation
+import ServiceManagement
+
+enum MicrophoneAccess {
+    static var isAllowed: Bool { AVCaptureDevice.authorizationStatus(for: .audio) == .authorized }
+    static var isDenied: Bool { [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .audio)) }
+    /// Shows the macOS popup, or opens System Settings if it was turned down before.
+    static func request() async {
+        if isDenied { openSettings("Privacy_Microphone") } else { _ = await AVCaptureDevice.requestAccess(for: .audio) }
+    }
+    static func openSettings(_ pane: String) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!) }
+}
+
+enum LoginItem {
+    static var isOn: Bool { SMAppService.mainApp.status == .enabled }
+    static func set(_ on: Bool) { try? on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister() }
+}
+
+/// Connects the keys to dictation, and keeps trying until Accessibility is allowed.
+@MainActor
+final class HotkeyCenter {
+    static let shared = HotkeyCenter()
+    private let hotkey = Hotkey()
+    private var timer: Timer?
+    var isRunning: Bool { hotkey.isRunning }
+
+    func begin() {
+        let d = Dictation.shared
+        hotkey.onStart = { d.start(literal: $0) }
+        hotkey.onStop = { d.stop() }
+        hotkey.onTap = { d.tapped() }
+        hotkey.onHandsFree = { d.goHandsFree() }
+        hotkey.onEscape = { if d.isActive { d.cancel(); return true }; return false }
+        hotkey.onDisturb = { d.disturb() }
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                if AX.isAllowed, !self.hotkey.isRunning { _ = self.hotkey.start() }
+                if !AX.isAllowed, self.hotkey.isRunning { self.hotkey.stop(); SetupWindow.shared.show(onlyMissing: true) }
+            }
+        }
+        _ = AX.isAllowed && hotkey.start()
+    }
+
+    func reset() { hotkey.reset() }
+}

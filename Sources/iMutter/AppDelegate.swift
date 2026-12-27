@@ -1,0 +1,64 @@
+import AppKit
+import IOKit.ps
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var timer: Timer?
+
+    func applicationDidFinishLaunching(_ note: Notification) {
+        NSApp.mainMenu = Self.editMenu()
+        Overlay.shared.begin()
+        MenuBar.shared.begin()
+        HotkeyCenter.shared.begin()
+        if !Settings.shared.choices.didSetup { SetupWindow.shared.show() } else if !AX.isAllowed || !MicrophoneAccess.isAllowed { SetupWindow.shared.show(onlyMissing: true) }
+        if SpeechEngine.isDownloaded { Task { try? await SpeechEngine.shared.load() } }
+        timer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { _ in MainActor.assumeIsolated { Self.saveMemory() } }
+    }
+
+    /// Frees the big model when it hasn't been used, or when the battery is low.
+    private static func saveMemory() {
+        let c = Settings.shared.choices
+        guard !Dictation.shared.isActive else { return }
+        let low = c.unloadsOnLowBattery && batteryIsLow
+        guard low || c.unloadMinutes > 0 else { return }
+        Task { await LanguageModel.shared.unload(ifIdleFor: low ? 30 : Double(c.unloadMinutes) * 60) }
+    }
+
+    private static var batteryIsLow: Bool {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(), IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String? == kIOPSBatteryPowerValue,
+              let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return false }
+        return list.contains { ((IOPSGetPowerSourceDescription(info, $0)?.takeUnretainedValue() as? [String: Any])?[kIOPSCurrentCapacityKey] as? Int ?? 100) <= 20 }
+    }
+
+    /// `imutter://start`, `stop` and `toggle`, for the Shortcuts app. Off unless turned on, because web pages can open links too.
+    func application(_ app: NSApplication, open urls: [URL]) {
+        for url in urls {
+            if url.isFileURL { FileWindow.shared.show(url); continue }
+            let d = Dictation.shared
+            guard Settings.shared.choices.allowsShortcuts else { d.say("Turn on “Let Shortcuts start iMutter” in Settings first."); continue }
+            switch url.host() {
+            case "start": d.start(); d.goHandsFree()
+            case "stop": d.stop()
+            case "toggle": if d.state == .listening { d.stop() } else { d.start(); d.goHandsFree() }
+            default: break
+            }
+        }
+    }
+
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { if !hasVisibleWindows { SettingsWindow.shared.show() }; return true }
+
+    static func restart() {
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, _ in DispatchQueue.main.async { NSApp.terminate(nil) } }
+    }
+
+    /// The app has no visible menus, but copy and paste in its windows need these.
+    private static func editMenu() -> NSMenu {
+        let main = NSMenu(), item = NSMenuItem(), edit = NSMenu(title: "Edit")
+        for (title, action, key) in [("Undo", Selector(("undo:")), "z"), ("Cut", #selector(NSText.cut), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste), "v"), ("Select All", #selector(NSText.selectAll), "a"), ("Close", #selector(NSWindow.performClose), "w")] { edit.addItem(withTitle: title, action: action, keyEquivalent: key) }
+        item.submenu = edit
+        main.addItem(item)
+        return main
+    }
+}

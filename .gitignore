@@ -1,0 +1,9 @@
+.build/
+*.app/
+.DS_Store
+*.gguf
+*.mlmodelc
+mockup/
+logo/*.png
+logo/*.html
+logo/AppleGlass.swift

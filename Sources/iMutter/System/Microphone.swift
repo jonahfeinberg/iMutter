@@ -1,0 +1,159 @@
+import AppKit
+import AVFoundation
+import CoreAudio
+
+// State is confined to `queue` or guarded by `lock`.
+/// Collects 16 kHz mono sound from the chosen microphone.
+final class Microphone: @unchecked Sendable {
+    private struct NoInput: LocalizedError { var errorDescription: String? { "No microphone found." } }
+    private let queue = DispatchQueue(label: "microphone")  // Starting audio hardware can block, so never on main.
+    private let lock = NSLock()
+    private var engine: AVAudioEngine?
+    private var observer: Any?
+    private var fresh: [Float] = []
+    private var smoothed: Float = 0
+    private var device = ""
+
+    /// Current loudness, 0 to 1.
+    var level: Float { lock.withLock { smoothed } }
+    /// Sound since the last call.
+    func take() -> [Float] { lock.withLock { defer { fresh = [] }; return fresh } }
+
+    func start(device: String) async throws {
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+            queue.async {
+                self.tearDown()
+                self.device = device
+                self.lock.withLock { self.fresh = []; self.smoothed = 0 }
+                done.resume(with: Result { try self.run() })
+            }
+        }
+    }
+
+    func stop() { queue.async { self.tearDown(); self.lock.withLock { self.smoothed = 0 } } }
+
+    private func tearDown() {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = nil
+        engine?.inputNode.removeTap(onBus: 0)
+        engine?.stop()
+        engine = nil
+    }
+
+    private func run() throws {
+        let engine = AVAudioEngine()
+        if !device.isEmpty, var id = AudioDevices.inputs().first(where: { $0.uid == device })?.id, let unit = engine.inputNode.audioUnit {
+            AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, UInt32(MemoryLayout<AudioDeviceID>.size))
+        }
+        let input = engine.inputNode.outputFormat(forBus: 0)
+        guard input.sampleRate > 0, input.channelCount > 0,
+              let output = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false),
+              let converter = AVAudioConverter(from: input, to: output) else { throw NoInput() }
+        engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: input) { [weak self] chunk, _ in
+            let capacity = AVAudioFrameCount(Double(chunk.frameLength) * 16000 / input.sampleRate) + 32
+            guard let converted = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: capacity) else { return }
+            var used = false
+            converter.convert(to: converted, error: nil) { _, status in
+                status.pointee = used ? .noDataNow : .haveData
+                used = true
+                return chunk
+            }
+            guard let data = converted.floatChannelData?[0], converted.frameLength > 0 else { return }
+            self?.append(UnsafeBufferPointer(start: data, count: Int(converted.frameLength)))
+        }
+        self.engine = engine
+        // Plugging in headphones stops the engine. Carry on with the new device.
+        observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+            self?.queue.async {
+                guard let self, self.engine === engine else { return }
+                self.tearDown()
+                try? self.run()
+            }
+        }
+        engine.prepare()
+        do { try engine.start() } catch { tearDown(); throw error }
+    }
+
+    private func append(_ chunk: UnsafeBufferPointer<Float>) {
+        let rms = (chunk.reduce(0) { $0 + $1 * $1 } / Float(chunk.count)).squareRoot()
+        // Map roughly -50...-15 dB to 0...1, rising fast and falling slowly.
+        let target = max(0, min(1, (20 * log10(max(rms, 1e-6)) + 50) / 35))
+        lock.withLock {
+            fresh.append(contentsOf: chunk)
+            smoothed += (target - smoothed) * (target > smoothed ? 0.6 : 0.15)
+        }
+    }
+}
+
+enum AudioDevices {
+    struct Input: Identifiable, Hashable { let id: AudioDeviceID, uid: String, name: String }
+
+    static func get<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal, _ start: T) -> T? {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain), out = start, size = UInt32(MemoryLayout<T>.size)
+        return withUnsafeMutablePointer(to: &out) { AudioObjectGetPropertyData(object, &address, 0, nil, &size, $0) } == noErr ? out : nil
+    }
+
+    static func list(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> [AudioObjectID] {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain), size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(object, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &ids) == noErr ? ids : []
+    }
+
+    static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String { (get(object, selector, start(nil)) ?? nil).map { $0.takeRetainedValue() as String } ?? "" }
+    private static func start(_ v: Unmanaged<CFString>?) -> Unmanaged<CFString>? { v }
+    private static func get(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ v: Unmanaged<CFString>?) -> Unmanaged<CFString>?? { get(object, selector, kAudioObjectPropertyScopeGlobal, v) }
+
+    static func inputs() -> [Input] {
+        list(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDevices).compactMap { id in
+            guard !list(id, kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput).isEmpty else { return nil }
+            let name = string(id, kAudioObjectPropertyName)
+            return name.isEmpty || name.hasPrefix("CADefaultDevice") ? nil : Input(id: id, uid: string(id, kAudioDevicePropertyDeviceUID), name: name)
+        }
+    }
+
+    /// Headphones or earbuds, wired or not.
+    static var wearingHeadphones: Bool {
+        guard let out = get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, AudioDeviceID(0)) else { return false }
+        let transport = get(out, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal, UInt32(0)) ?? 0
+        if transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE { return true }
+        return get(out, kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput, UInt32(0)) == 0x6864_706E  // 'hdpn'
+    }
+}
+
+/// Pauses music and video while the person talks, then carries on.
+@MainActor
+enum Music {
+    private static let players: Set<String> = ["com.apple.Music", "com.spotify.client", "com.apple.TV", "com.apple.podcasts", "org.videolan.vlc", "com.colliderli.iina", "com.apple.QuickTimePlayerX", "com.google.Chrome", "com.apple.Safari", "com.apple.WebKit.GPU", "org.mozilla.firefox", "company.thebrowser.Browser", "com.brave.Browser", "com.microsoft.edgemac"]
+    private static var isPaused = false
+
+    private static func isPlaying() -> Bool {
+        let all = AudioDevices.list(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList).map { id in
+            (bundle: AudioDevices.string(id, kAudioProcessPropertyBundleID),
+             out: AudioDevices.get(id, kAudioProcessPropertyIsRunningOutput, kAudioObjectPropertyScopeGlobal, UInt32(0)) == 1,
+             mic: AudioDevices.get(id, kAudioProcessPropertyIsRunningInput, kAudioObjectPropertyScopeGlobal, UInt32(0)) == 1)
+        }
+        // Someone else using the microphone means a call. Leave that alone.
+        if all.contains(where: { $0.mic && !$0.bundle.contains("imutter") }) { return false }
+        return all.contains { p in p.out && players.contains { p.bundle == $0 || p.bundle.hasPrefix($0 + ".helper") } }
+    }
+
+    static func pause() {
+        guard !isPaused, !AudioDevices.wearingHeadphones, isPlaying() else { return }
+        isPaused = true
+        playPause()
+    }
+
+    static func resume() {
+        guard isPaused else { return }
+        isPaused = false
+        if !isPlaying() { playPause() }
+    }
+
+    private static func playPause() {
+        for down in [true, false] {
+            let state = down ? 0xA : 0xB
+            NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: .init(rawValue: UInt(state << 8)), timestamp: 0, windowNumber: 0, context: nil, subtype: 8, data1: (16 << 16) | (state << 8), data2: -1)?.cgEvent?.post(tap: .cghidEventTap)
+        }
+    }
+}

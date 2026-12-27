@@ -1,0 +1,13 @@
+import AppKit
+
+signal(SIGPIPE, SIG_IGN)  // A plugin or model that quits early mustn't take the app with it.
+let checksScreen = CommandLine.arguments.contains("windows") || CommandLine.arguments.contains("type")
+if CommandLine.arguments.contains("--check"), !checksScreen {
+    Task { await Checks.run(CommandLine.arguments); exit(0) }
+    dispatchMain()
+}
+let app = NSApplication.shared
+let delegate = MainActor.assumeIsolated { AppDelegate() }
+if checksScreen { Task { await Checks.run(CommandLine.arguments); exit(0) } } else { app.delegate = delegate }
+app.setActivationPolicy(.accessory)
+app.run()
