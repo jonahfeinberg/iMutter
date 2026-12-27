@@ -1,7 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// Watches for Fn-Space. Holding it talks; tapping it twice keeps listening until the next tap.
+/// Watches for the talk keys. Holding them talks; tapping twice keeps listening until the next tap.
 @MainActor
 final class Hotkey {
     var onStart: (_ literal: Bool) -> Void = { _ in }
@@ -12,12 +12,15 @@ final class Hotkey {
     var onEscape: () -> Bool = { false }
     /// The person typed or clicked while talking.
     var onDisturb: () -> Void = {}
+    /// Set while the person is choosing new keys. Gets the next key press instead of the app in front.
+    var recorder: ((Shortcut) -> Void)?
 
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
-    private var isDown = false, isHandsFree = false
-    /// Space is still held from the shortcut, even if Fn was let go first.
-    private var holdsSpace = false
+    private var held: Shortcut?
+    private var isHandsFree = false
+    /// The main key is still down from the shortcut, even if a modifier was let go first.
+    private var stuckKey: Int?
     private var pressedAt = 0.0, tappedAt = 0.0
     var isRunning: Bool { tap != nil }
 
@@ -43,12 +46,11 @@ final class Hotkey {
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         tap = nil
         source = nil
-        isDown = false
-        isHandsFree = false
+        reset()
     }
 
     /// Dictation ended some other way.
-    func reset() { isDown = false; isHandsFree = false }
+    func reset() { held = nil; isHandsFree = false }
 
     /// True to keep the event from reaching the app in front.
     func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
@@ -63,35 +65,40 @@ final class Hotkey {
             if !Overlay.shared.isOverMessage { onDisturb() }
             return false
         case .flagsChanged:
-            if isDown, !event.flags.contains(.maskSecondaryFn) { release(now) }
+            if let held, !held.isHeld(event.flags) { release(now) }
             return false
         case .keyDown:
-            let key = Int(event.getIntegerValueField(.keyboardEventKeycode)), flags = event.flags
-            if key == kVK_Space, flags.contains(.maskSecondaryFn), flags.isDisjoint(with: [.maskCommand, .maskControl, .maskAlternate]) {
-                if isDown || event.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return true }
-                holdsSpace = true
-                isDown = true
-                pressedAt = now
-                if isHandsFree { isHandsFree = false; isDown = false; onStop(); return true }
-                if now - tappedAt < 0.4 { isHandsFree = true; onHandsFree(); return true }
-                onStart(flags.contains(.maskShift))
+            let pressed = Shortcut(event), again = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+            if let recorder {
+                if !again { stuckKey = pressed.key; recorder(pressed) }
                 return true
             }
-            if key == kVK_Space, isDown || (holdsSpace && event.getIntegerValueField(.keyboardEventAutorepeat) != 0) { return true }
-            if key == kVK_Escape, onEscape() { reset(); return true }
+            let c = Settings.shared.choices, isLiteral = c.usesLiteralKey && pressed == c.literalKey
+            if pressed == c.talkKey || isLiteral {
+                if held != nil || again { return true }
+                held = pressed
+                stuckKey = pressed.key
+                pressedAt = now
+                if isHandsFree { reset(); onStop(); return true }
+                if now - tappedAt < 0.4 { isHandsFree = true; onHandsFree(); return true }
+                onStart(isLiteral)
+                return true
+            }
+            if pressed.key == stuckKey, held != nil || again { return true }
+            if pressed.key == kVK_Escape, onEscape() { reset(); return true }
             onDisturb()
             return false
         case .keyUp:
-            guard Int(event.getIntegerValueField(.keyboardEventKeycode)) == kVK_Space, holdsSpace else { return false }
-            holdsSpace = false
-            if isDown { release(now) }
+            guard Int(event.getIntegerValueField(.keyboardEventKeycode)) == stuckKey else { return false }
+            stuckKey = nil
+            if held != nil { release(now) }
             return true
         default: return false
         }
     }
 
     private func release(_ now: Double) {
-        isDown = false
+        held = nil
         if isHandsFree { return }
         if now - pressedAt < 0.25 { tappedAt = now; onTap() } else { onStop() }
     }

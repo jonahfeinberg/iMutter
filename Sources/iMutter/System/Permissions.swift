@@ -43,4 +43,17 @@ final class HotkeyCenter {
     }
 
     func reset() { hotkey.reset() }
+
+    private var monitor: Any?
+    /// Hands over the next key press, instead of acting on it.
+    func record(_ done: @escaping (Shortcut) -> Void) {
+        stopRecording()
+        if hotkey.isRunning { hotkey.recorder = done } else {
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                if let e = event.cgEvent { done(Shortcut(e)) }
+                return nil
+            }
+        }
+    }
+    func stopRecording() { hotkey.recorder = nil; if let monitor { NSEvent.removeMonitor(monitor) }; monitor = nil }
 }

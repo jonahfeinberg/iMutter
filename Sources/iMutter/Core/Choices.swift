@@ -17,9 +17,37 @@ struct Snippet: Codable, Identifiable, Hashable, Sendable {
 
 struct Choices: Codable, Equatable {
     enum Corner: String, Codable, CaseIterable { case bottomRight = "Bottom right", bottomLeft = "Bottom left", topRight = "Top right", topLeft = "Top left", typing = "Where I’m typing" }
-    enum Size: String, Codable, CaseIterable { case small = "Small", medium = "Medium", large = "Large" }
     enum Bend: String, Codable, CaseIterable { case bubbly = "Bubbly", gentle = "Gentle" }
-    enum Sounds: String, Codable, CaseIterable { case glass = "Glass", bubbly = "Bubbly", felt = "Felt", tap = "Tap", off = "Off" }
+    enum Sounds: String, Codable, CaseIterable {
+        case murmur = "Murmur", pillow = "Pillow", moon = "Moon", cloud = "Cloud", cotton = "Cotton", dew = "Dew", hush = "Hush", feather = "Feather", bubble = "Bubble", droplet = "Droplet", pop = "Pop", marble = "Marble", felt = "Felt piano", kalimba = "Kalimba", breath = "Breath", halo = "Halo", wood = "Wood", velvet = "Velvet", latch = "Latch", harp = "Harp", off = "Off"
+        static let soft: [Sounds] = [.murmur, .pillow, .moon, .cloud, .cotton, .dew, .hush, .feather]
+        static let bright = allCases.filter { !soft.contains($0) && $0 != .off }
+        var about: String {
+            switch self {
+            case .murmur: "A tiny hum, like a mutter"
+            case .pillow: "A low, padded thump"
+            case .moon: "One round note"
+            case .cloud: "A low chord drifting up"
+            case .cotton: "Two muffled notes"
+            case .dew: "One very small drop"
+            case .hush: "Just air"
+            case .feather: "Two light brushes"
+            case .bubble: "A little glassy bubble"
+            case .droplet: "Drops in still water"
+            case .pop: "A tiny soap bubble pop"
+            case .marble: "Two marbles touching"
+            case .felt: "Two warm piano notes"
+            case .kalimba: "Bright metal tines"
+            case .breath: "A breath in, then out"
+            case .halo: "A chord that blooms"
+            case .wood: "Two light knocks"
+            case .velvet: "Mellow electric piano"
+            case .latch: "A crisp little switch"
+            case .harp: "A quick run of strings"
+            case .off: "Silence"
+            }
+        }
+    }
     enum When: String, Codable, CaseIterable { case codeApps = "In code apps", always = "Always", never = "Never" }
     enum History: String, Codable, CaseIterable { case off = "Off", day = "For 1 day", week = "For 1 week", forever = "Forever" }
     enum Look: String, Codable, CaseIterable { case light = "White", dark = "Dark", system = "Match my Mac" }
@@ -28,11 +56,14 @@ struct Choices: Codable, Equatable {
     var version = 2
     var didSetup = false
     var microphone = ""  // empty: the Mac's current input
+    var talkKey = Shortcut.talk
+    var literalKey = Shortcut.literal
+    var usesLiteralKey = true
     var pausesMusic = true
-    var sounds = Sounds.glass
+    var sounds = Sounds.murmur
     /// Volume for each sound, 0 to 1.
     var volumes: [String: Double] = [:]
-    func volume(_ s: Sounds) -> Double { volumes[s.rawValue] ?? 0.7 }
+    func volume(_ s: Sounds) -> Double { volumes[s.rawValue] ?? 0.25 }
     var look = Look.light
 
     var fixesCorrections = true
@@ -59,12 +90,15 @@ struct Choices: Codable, Equatable {
 
     var words: [KnownWord] = [KnownWord(word: "iMutter", heardAs: ["I mutter", "eye mutter"])]
     var learnsFromFixes = true
+    /// Changes capitals, punctuation and short forms to match how the person fixes them.
+    var learnsStyle = true
     var usesNearbyText = true
     var snippets = [Snippet(say: "shrug", get: "¯\\_(ツ)_/¯"), Snippet(say: "running late", get: "Running late, be there in [minutes]!")]
 
     var showsBubble = true
     var corner = Corner.bottomRight
-    var size = Size.medium
+    /// Points across.
+    var bubbleSize = 40.0
     var bend = Bend.bubbly
     var shimmer = true
 

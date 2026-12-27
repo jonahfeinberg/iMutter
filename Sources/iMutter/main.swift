@@ -1,7 +1,7 @@
 import AppKit
 
 signal(SIGPIPE, SIG_IGN)  // A plugin or model that quits early mustn't take the app with it.
-let checksScreen = CommandLine.arguments.contains("windows") || CommandLine.arguments.contains("type")
+let checksScreen = !Set(CommandLine.arguments).isDisjoint(with: ["windows", "type", "bubble", "scenes"])
 if CommandLine.arguments.contains("--check"), !checksScreen {
     Task { await Checks.run(CommandLine.arguments); exit(0) }
     dispatchMain()

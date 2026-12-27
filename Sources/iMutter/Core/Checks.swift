@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import AVFoundation
 import Foundation
 
@@ -12,8 +13,11 @@ enum Checks {
             case "audio": for file in rest.dropFirst() { try await audio(file) }
             case "flow": for file in rest.dropFirst() { try await flow(file) }
             case "extras": try await extras(Array(rest.dropFirst()))
-            case "windows": await windows(rest[1])
+            case "windows": await windows(rest[1], only: rest.count > 2 ? rest[2] : "")
             case "type": await type()
+            case "learn": await learn()
+            case "bubble": await bubble(rest[1])
+            case "scenes": await scenes(rest[1])
             default: print("Say what to check: text, audio, flow, windows or type.")
             }
         } catch { print("Failed:", error.localizedDescription) }
@@ -100,9 +104,111 @@ enum Checks {
         print("fixes:", Dictation.fixes(from: "I saw Zeez at lunch", to: "I saw Aziz at lunch"))
     }
 
+    /// Short forms, learning from corrections, and which keys can be used.
+    @MainActor
+    private static func learn() {
+        var right = 0, all = 0
+        func same<T: Equatable>(_ name: String, _ got: T, _ want: T) { all += 1; if got == want { right += 1 } else { print("DIFF \(name)\n  want \(want)\n  got  \(got)") } }
+        var text = WritingStyle(name: "Texting", example: WritingStyle.phrase)
+        text.short = Dictionary(uniqueKeysWithValues: WritingStyle.shorthand)
+        for (said, want) in [("I don’t know, because it’s late.", "idk, bc it’s late."), ("I dont know.", "idk."), ("What the fuck is that?", "wtf is that?"), ("What the f*** is that?", "wtf is that?"), ("I’m going to the store.", "I’m going to the store."), ("I’m going to call.", "I’m gonna call."), ("You’re right.", "You’re right."), ("Is that your dog?", "Is that ur dog?")] {
+            same("short: " + said, text.apply(said, keeping: [], isFinal: true).lowercased(), want.lowercased())
+        }
+        func fix(_ old: String, _ new: String, short: [String: String]? = nil, example: String = WritingStyle.phrase) -> (WritingStyle, [String]) { var s = WritingStyle(name: "Texting", example: example); s.short = short; let said = s.learn(from: old, to: new); return (s, said) }
+        same("learns bc", fix("I left because it rained.", "I left bc it rained.").0.short ?? [:], ["because": "bc"])
+        same("learns cuz", fix("I left because it rained.", "I left cuz it rained.").0.short ?? [:], ["because": "cuz"])
+        same("learns idk", fix("I don’t know if he is.", "idk if he is.").0.short ?? [:], ["I don’t know": "idk"])
+        same("unlearns bc", fix("I left bc it rained.", "I left because it rained.", short: ["because": "bc"]).0.short ?? [:], [:])
+        same("Friday isn’t short for tomorrow", fix("See you tomorrow.", "See you Friday.").1, [])
+        same("a real edit", fix("Bring the red folder.", "Bring the blue folder.").1, [])
+        same("adding a sentence", fix("See you soon.", "See you soon. Love you.").1, [])
+        same("no last period", fix("See you soon.", "See you soon").0.lastPeriod, false)
+        same("last period", fix("see you soon", "see you soon.", example: WritingStyle.lowercase).0.lastPeriod, true)
+        same("lowercase", fix("See you soon.", "see you soon.").0.capitals, false)
+        same("capitals", fix("see you soon", "See you soon", example: WritingStyle.lowercase).0.capitals, true)
+        same("no apostrophes", fix("Don’t go.", "Dont go.").0.apostrophes, false)
+        same("apostrophes", fix("dont go", "don’t go", example: WritingStyle.lowercase).0.apostrophes, true)
+        same("no commas", fix("Well, see you.", "Well see you.").0.commas, false)
+        same("commas", fix("Well see you", "Well, see you", example: WritingStyle.relaxed).0.commas, true)
+        same("small i", fix("Today I went.", "Today i went.").0.capitalI, false)
+        same("capital I", fix("today i went", "today I went", example: WritingStyle.lowercase).0.capitalI, true)
+        same("a change of plan isn’t a spelling", Dictation.fixes(from: "See you Tuesday", to: "See you Thursday").count, 0)
+        same("a name is", Dictation.fixes(from: "I saw Zeez at lunch", to: "I saw Aziz at lunch").map { "\($0) \($1)" }, ["Zeez Aziz"])
+        same("talk keys", Shortcut.talk.labels, ["Fn", "Space"])
+        same("letter keys", Shortcut(key: 2, control: true, option: true).labels, ["Control", "Option", "D"])
+        same("plain letters refused", Shortcut(key: 2).problem != nil, true)
+        same("shift letters refused", Shortcut(key: 2, shift: true).problem != nil, true)
+        same("Command-C refused", Shortcut(key: 8, command: true).problem != nil, true)
+        same("F5 allowed", Shortcut(key: 96).problem == nil, true)
+        same("sounds missing", Choices.Sounds.allCases.filter { s in s != .off && [Chime.Kind.start, .stop, .error].contains { Chime.url($0, s) == nil } }.map(\.rawValue), [])
+        let mine = Choices()
+        same("choices survive saving", (try? JSONDecoder().decode(Choices.self, from: JSONEncoder().encode(mine))) == mine, true)
+        same("every sound can be drawn", Choices.Sounds.allCases.filter { $0 != .off && (Chime.shape($0).max() ?? 0) < 0.99 }.map(\.rawValue), [])
+        print("\(right)/\(all) right")
+    }
+
+    /// Pictures of the animated examples, through two rounds.
+    @MainActor
+    private static func scenes(_ folder: String) async {
+        let show = VStack(spacing: 0) {
+            QuoteShow(examples: Scenes.hello, bubble: 210, type: 60).frame(height: 330)
+            HStack(spacing: 0) { QuoteShow(examples: Scenes.privacy, bubble: 150, type: 48).frame(width: 450); SpokenShow(examples: Scenes.live, quoteSize: 21) { $0.frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading).padding().background(.white) }.padding(20) }.frame(height: 300)
+        }.frame(width: 900).background(Color(red: 0.75, green: 0.89, blue: 1))
+        let window = NSWindow(contentRect: .init(x: 100, y: 100, width: 900, height: 630), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.level = .floating
+        window.contentView = NSHostingView(rootView: show)
+        window.orderFrontRegardless()
+        for i in 0..<16 {
+            let p = Process()
+            p.executableURL = URL(filePath: "/usr/sbin/screencapture")
+            p.arguments = ["-x", "-o", "-l", "\(window.windowNumber)", folder + "/scene-" + String(format: "%02d", i) + ".png"]
+            try? p.run()
+            try? await Task.sleep(for: .milliseconds(775))
+        }
+        window.close()
+    }
+
+    /// Pictures of the bubble floating in and popping, over some words.
+    @MainActor
+    private static func bubble(_ folder: String) async {
+        final class Say { var state = Dictation.State.idle }
+        let say = Say(), size: CGFloat = 80, side = size * BubbleView.room
+        let window = NSWindow(contentRect: .init(x: 200, y: 200, width: side, height: side), styleMask: .borderless, backing: .buffered, defer: false)
+        let back = NSTextField(labelWithString: "um, let’s meet Tuesday, wait, I meant Thursday"), root = NSView(frame: .init(x: 0, y: 0, width: side, height: side)), view = BubbleView(size: size) { (say.state, 0.3) }
+        back.font = .systemFont(ofSize: 30, weight: .bold)
+        back.textColor = NSColor(red: 0.05, green: 0.15, blue: 0.4, alpha: 1)
+        back.maximumNumberOfLines = 0
+        back.preferredMaxLayoutWidth = side - 10
+        back.frame = .init(x: 8, y: 0, width: side - 10, height: side - 6)
+        window.backgroundColor = NSColor(red: 0.8, green: 0.91, blue: 1, alpha: 1)
+        window.isReleasedWhenClosed = false
+        window.level = .floating
+        root.addSubview(back)
+        root.addSubview(view)
+        window.contentView = root
+        window.orderFrontRegardless()
+        try? await Task.sleep(for: .milliseconds(500))
+        for (name, state) in [("in", Dictation.State.listening), ("pop", .idle)] {
+            say.state = state
+            var shots: [Process] = []
+            for i in 0..<14 {
+                let p = Process()
+                p.executableURL = URL(filePath: "/usr/sbin/screencapture")
+                p.arguments = ["-x", "-o", "-l", "\(window.windowNumber)", folder + "/\(name)-" + String(format: "%02d", i) + ".png"]
+                try? p.run()
+                shots.append(p)
+                try? await Task.sleep(for: .milliseconds(38))
+            }
+            while shots.contains(where: \.isRunning) { try? await Task.sleep(for: .milliseconds(50)) }
+            try? await Task.sleep(for: .milliseconds(600))
+        }
+        window.close()
+    }
+
     /// Saves a picture of every settings page and setup step.
     @MainActor
-    private static func windows(_ folder: String) async {
+    private static func windows(_ folder: String, only: String) async {
         func shoot(_ name: String) async {
             try? await Task.sleep(for: .milliseconds(450))
             guard let window = NSApp.windows.first(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { print("no window for", name); return }
@@ -112,12 +218,13 @@ enum Checks {
             try? process.run()
             process.waitUntilExit()
         }
-        for page in SettingsWindow.Page.allCases { SettingsWindow.shared.show(page); await shoot("settings-" + page.rawValue.replacingOccurrences(of: " ", with: "-")) }
+        Overlay.shared.begin()
+        for page in SettingsWindow.Page.allCases where only != "setup" { SettingsWindow.shared.show(page); await shoot("settings-" + page.rawValue.replacingOccurrences(of: " ", with: "-")) }
         print("in the Dock while open:", NSApp.activationPolicy() == .regular)
         SettingsWindow.shared.close()
         try? await Task.sleep(for: .milliseconds(600))
         print("in the Dock after closing:", NSApp.activationPolicy() == .regular)
-        for step in SetupWindow.Step.allCases { SetupWindow.shared.show(step: step); try? await Task.sleep(for: .seconds(1.4)); await shoot("setup-" + String(format: "%02d", step.rawValue)); SetupWindow.shared.close(); try? await Task.sleep(for: .milliseconds(60)) }
+        for step in SetupWindow.Step.allCases where only != "settings" { SetupWindow.shared.show(step: step); try? await Task.sleep(for: .seconds(1.4)); await shoot("setup-" + String(format: "%02d", step.rawValue)); SetupWindow.shared.close(); try? await Task.sleep(for: .milliseconds(60)) }
     }
 
     /// Types into the test window (tests/TypeBox.swift), which must be in front.
@@ -136,6 +243,11 @@ enum Checks {
             print(String(format: "step %d took %.0f ms", i, spent * 1000), field.bounds(of: .init(location: 0, length: 4)).map { "at \($0)" } ?? "no position")
         }
         print("\(right)/\(steps.count) typed right")
+        // Correcting something should change the saved style. Put back afterwards.
+        let saved = Settings.shared.choices
+        Dictation.shared.learn(from: "I left because it rained.", to: "I left bc it rained.", in: Place(bundle: "com.apple.MobileSMS"))
+        print("learned from a correction:", Settings.shared.choices.styles.contains { $0.short?["because"] == "bc" })
+        Settings.shared.choices = saved
     }
 
     static func squash(_ s: String) -> String { s.lowercased().filter { !$0.isWhitespace && !",.!?;:\"“”".contains($0) } }

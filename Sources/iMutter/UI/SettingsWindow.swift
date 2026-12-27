@@ -68,9 +68,11 @@ struct Banner<Content: View>: View {
     var body: some View { ZStack { Sky(); content }.frame(height: height).frame(maxWidth: .infinity).clipShape(.rect(cornerRadius: 16)) }
 }
 
+/// A line being said and what it turns into, in a banner.
 private struct BannerText: View {
-    let beats: [LiveText.Beat]
-    var body: some View { Banner(height: 128) { LiveText(beats: beats, size: 23, weight: .semibold).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 26) } }
+    let examples: [Example]
+    var follows = true
+    var body: some View { Banner(height: 138) { SpokenShow(examples: examples, follows: follows, quoteSize: 15.5) { $0.frame(maxWidth: .infinity, minHeight: 60, alignment: .topLeading) }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 26).padding(.top, 14) } }
 }
 
 struct StyleQuiz: View {
@@ -78,7 +80,7 @@ struct StyleQuiz: View {
     @Binding var shown: String
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Picker("Kind of app", selection: $shown) { ForEach(c.styles) { Text($0.name).tag($0.name) } }.pickerStyle(.segmented).labelsHidden()
+            Segments(title: "Kind of app", value: $shown, options: c.styles.map { ($0.name, $0.name) }, icons: ["message", "envelope", "doc.text"])
             if let i = c.styles.firstIndex(where: { $0.name == shown }) {
                 Text(WritingStyle.phrase).font(.system(size: 14)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true)
                 TextField("Retype the sentence your way", text: $c.styles[i].example, axis: .vertical).lineLimit(3...5).font(.system(size: 15)).textFieldStyle(PlainField())
@@ -107,21 +109,91 @@ private struct Learned: View {
     }
 }
 
+/// Short ways to write common phrases. Tap one to use it, and change the short form if yours is different.
+struct ShorthandPicker: View {
+    @Binding var style: WritingStyle
+    @State private var phrase = ""
+    @State private var short = ""
+    private static let usual: Set<String> = ["because", "I don’t know", "to be honest", "not gonna lie", "right now", "oh my god", "what the f***", "though", "by the way", "on my way"]
+    private var all: [(String, String)] {
+        let known = Set(WritingStyle.shorthand.map(\.0))
+        return (style.short ?? [:]).filter { !known.contains($0.key) }.sorted { $0.key < $1.key } + WritingStyle.shorthand
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Button("Use the usual ones") { withAnimation { var new = style.short ?? [:]; for (long, s) in WritingStyle.shorthand where Self.usual.contains(long) && new[long] == nil { new[long] = s }; style.short = new } }
+                Button("Clear") { withAnimation { style.short = nil } }.disabled(style.short?.isEmpty != false)
+            }.buttonStyle(QuietButton(small: true))
+            LazyVGrid(columns: [.init(.adaptive(minimum: 184), spacing: 8)], spacing: 8) { ForEach(all, id: \.0) { long, usual in tile(long, usual) } }
+            HStack(spacing: 8) {
+                TextField("Your own phrase", text: $phrase)
+                Image(systemName: "arrow.right").foregroundStyle(faint)
+                TextField("Short", text: $short).frame(width: 84).onSubmit(add)
+                Button("Add", action: add).buttonStyle(QuietButton(small: true)).disabled(phrase.trimmingCharacters(in: .whitespaces).isEmpty || short.trimmingCharacters(in: .whitespaces).isEmpty)
+            }.textFieldStyle(PlainField())
+        }
+    }
+    private func add() {
+        let p = phrase.trimmingCharacters(in: .whitespaces), s = short.trimmingCharacters(in: .whitespaces)
+        guard !p.isEmpty, !s.isEmpty else { return }
+        withAnimation { style.short = (style.short ?? [:]).merging([p: s]) { $1 } }
+        phrase = ""
+        short = ""
+    }
+    private func tile(_ long: String, _ usual: String) -> some View {
+        let mine = style.short?[long], isOn = mine != nil
+        return HStack(spacing: 6) {
+            Button { withAnimation(.easeOut(duration: 0.15)) { var new = style.short ?? [:]; new[long] = isOn ? nil : usual; style.short = new } } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.system(size: 15)).foregroundStyle(isOn ? accent : edge)
+                    Text(long).font(.system(size: 13)).lineLimit(1).minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                }.contentShape(.rect)
+            }.buttonStyle(.plain).accessibilityLabel("\(long), short form \(mine ?? usual)").accessibilityAddTraits(isOn ? .isSelected : [])
+            if isOn { TextField("Short", text: Binding { mine ?? "" } set: { style.short?[long] = $0 }).textFieldStyle(.plain).font(.system(size: 13.5, weight: .semibold)).multilineTextAlignment(.trailing).frame(width: 50) } else { Text(usual).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(faint) }
+        }.padding(.horizontal, 11).frame(height: 38).background(isOn ? accent.opacity(0.13) : card, in: .rect(cornerRadius: 11)).overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(isOn ? accent : .clear, lineWidth: 1.5))
+    }
+}
+
+/// Every sound at once. Click one to hear it.
 struct SoundPicker: View {
     @Binding var c: Choices
     @Binding var playedAt: Date?
-    private let abouts: [Choices.Sounds: (String, String)] = [.glass: ("Two clear chimes", "bell"), .bubbly: ("Little water drops", "drop"), .felt: ("Soft wooden mallets", "music.note"), .tap: ("A quick, quiet knock", "hand.tap"), .off: ("Silence", "speaker.slash")]
     var body: some View {
-        VStack(spacing: 8) {
-            ForEach(Choices.Sounds.allCases, id: \.self) { s in
-                Option(title: s.rawValue, about: abouts[s]?.0 ?? "", isOn: c.sounds == s, icon: abouts[s]?.1 ?? "") { c.sounds = s; Chime.preview(s); playedAt = s == .off ? nil : Date() }
-                if c.sounds == s, s != .off {
-                    HStack(spacing: 12) {
-                        Image(systemName: "speaker.fill").foregroundStyle(faint).accessibilityHidden(true)
-                        Slider(value: Binding { c.volume(s) } set: { c.volumes[s.rawValue] = $0 }, in: 0...1) { Text("\(s.rawValue) volume") } onEditingChanged: { if !$0 { Chime.play(.start, as: s); playedAt = Date() } }.labelsHidden()
-                        Text(c.volume(s), format: .percent.precision(.fractionLength(0))).monospacedDigit().frame(width: 42, alignment: .trailing)
-                    }.font(.system(size: 13)).padding(.horizontal, 15).padding(.vertical, 4).transition(.opacity)
-                }
+        VStack(alignment: .leading, spacing: 10) {
+            group("Softer", Choices.Sounds.soft)
+            group("Brighter", Choices.Sounds.bright).padding(.top, 8)
+            tile(.off).padding(.top, 8)
+        }
+    }
+    private func group(_ title: String, _ sounds: [Choices.Sounds]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.system(size: 14, weight: .semibold))
+            LazyVGrid(columns: [.init(.adaptive(minimum: 184), spacing: 8)], spacing: 8) { ForEach(sounds, id: \.self) { tile($0) } }
+        }
+    }
+    private func tile(_ s: Choices.Sounds) -> some View {
+        let isOn = c.sounds == s
+        return Button { c.sounds = s; Chime.preview(s); playedAt = s == .off ? nil : Date() } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) { Text(s.rawValue).font(.system(size: 14, weight: .medium)).foregroundStyle(ink); Text(s.about).font(.system(size: 11.5)).foregroundStyle(faint).lineLimit(1).minimumScaleFactor(0.85) }
+                Spacer(minLength: 0)
+                if s == .off { Image(systemName: "speaker.slash").foregroundStyle(faint) } else { HStack(spacing: 2) { ForEach(0..<7) { i in Capsule().fill(isOn ? accent : edge.opacity(0.7)).frame(width: 2.5, height: 3 + 17 * Chime.shape(s)[i * 4]) } }.accessibilityHidden(true) }
+            }.padding(.horizontal, 12).frame(height: 50).background(isOn ? accent.opacity(0.13) : card, in: .rect(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(isOn ? accent : .clear, lineWidth: 1.5)).contentShape(.rect)
+        }.buttonStyle(.plain).accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// How big the bubble is, shown live on the real screen.
+struct SizeRow: View {
+    @Binding var c: Choices
+    var body: some View {
+        Row(title: "Size") {
+            HStack(spacing: 11) {
+                Circle().strokeBorder(faint, lineWidth: 1.5).frame(width: 9)
+                Slider(value: $c.bubbleSize, in: 24...90) { Text("Bubble size") }.labelsHidden().frame(width: 170)
+                Circle().strokeBorder(faint, lineWidth: 1.5).frame(width: 19)
             }
         }
     }
@@ -139,7 +211,7 @@ private struct SoundsPage: View {
     @Binding var c: Choices
     @State private var playedAt: Date?
     var body: some View {
-        Banner { SoundStage(style: c.sounds, playedAt: playedAt, tall: 84) }
+        Banner(height: 190) { SoundStage(c: $c, playedAt: $playedAt, tall: 70) }
         SoundPicker(c: $c, playedAt: $playedAt)
         MusicCard(c: $c)
     }
@@ -171,11 +243,8 @@ private struct General: View {
     @Binding var c: Choices
     @State private var login = LoginItem.isOn
     var body: some View {
-        Card(title: "Shortcuts") {
-            Row(title: "Talk", about: "Hold to talk. Let go to finish.") { Keys(keys: ["Fn", "Space"]) }
-            Row(title: "Hands-free", about: "Tap twice to start, once to stop. Esc cancels.") { Keys(keys: ["Fn", "Space", "×2"]) }
-            Row(title: "Literal", about: "Types exactly what you say.") { Keys(keys: ["Fn", "Shift", "Space"]) }
-        }
+        KeysCard(c: $c, title: "Keys")
+        Text("Tap the talk keys twice to go hands-free, and once more to stop. Esc cancels.").font(.system(size: 12.5)).foregroundStyle(faint).padding(.horizontal, 4)
         Card(title: "App") {
             Switch("Open at login", on: $login).onChange(of: login) { LoginItem.set(login); login = LoginItem.isOn }
             MicrophonePick(c: $c)
@@ -188,14 +257,14 @@ private struct General: View {
 struct MicrophonePick: View {
     @Binding var c: Choices
     var body: some View {
-        Pick("Microphone", "", $c.microphone, [("", "Same as my Mac")] + AudioDevices.inputs().map { ($0.uid, $0.name) } + (c.microphone.isEmpty || AudioDevices.inputs().contains { $0.uid == c.microphone } ? [] : [(c.microphone, "Not connected")]))
+        Pick("Microphone", "", $c.microphone, [("", "Same as my Mac")] + AudioDevices.inputs().map { ($0.uid, $0.name) } + (c.microphone.isEmpty || AudioDevices.inputs().contains { $0.uid == c.microphone } ? [] : [(c.microphone, "Not connected")]), isLong: true)
     }
 }
 
 private struct Talking: View {
     @Binding var c: Choices
     var body: some View {
-        BannerText(beats: c.thinkOutLoud ? Scenes.waits : c.fixesCorrections ? Scenes.live : Scenes.editing(false)).id("\(c.thinkOutLoud)\(c.fixesCorrections)")
+        BannerText(examples: c.fixesCorrections ? Scenes.live : Scenes.plain, follows: !c.thinkOutLoud).id("\(c.thinkOutLoud)\(c.fixesCorrections)")
         Card(title: "While you talk") {
             Switch("Fix “wait, I meant…” as I go", on: $c.fixesCorrections)
             Switch("Voice edits", "“Scratch that”, “change Tuesday to Thursday”, or select text and say how to change it.", on: $c.voiceEdits)
@@ -276,7 +345,7 @@ enum Apps {
 private struct CleanupPage: View {
     @Binding var c: Choices
     var body: some View {
-        BannerText(beats: Scenes.fillers(c.fillers)).id(c.fillers)
+        BannerText(examples: Scenes.fillers(c.fillers)).id(c.fillers)
         Card(title: "Fix") {
             Pick("Filler words", "um, uh, like, you know", $c.fillers)
             Switch("Final check when I let go", "One last pass over everything you said, if it needs it.", on: $c.finalCheck)
@@ -300,11 +369,18 @@ private struct StylePage: View {
             Text("Retype this the way you would").font(.system(size: 14, weight: .semibold))
             StyleQuiz(c: $c, shown: $shown)
         }
+        if let i = c.styles.firstIndex(where: { $0.name == shown }) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Short forms").font(.system(size: 14, weight: .semibold))
+                ShorthandPicker(style: $c.styles[i])
+            }
+        }
+        Card { Switch("Learn from my corrections", "Fix something iMutter typed, like “because” to “bc” or a capital letter, and it does it your way from then on.", on: $c.learnsStyle) }
         Card(title: "Which style where") {
             ForEach(c.styleForApp.keys.sorted(), id: \.self) { id in
                 Row(title: Apps.name(id)) {
                     HStack {
-                        Picker(Apps.name(id), selection: Binding { c.styleForApp[id] ?? c.otherStyle } set: { c.styleForApp[id] = $0 }) { ForEach(c.styles) { Text($0.name).tag($0.name) } }.labelsHidden().fixedSize().tint(ink)
+                        Segments(title: Apps.name(id), value: Binding { c.styleForApp[id] ?? c.otherStyle } set: { c.styleForApp[id] = $0 }, options: c.styles.map { ($0.name, $0.name) }, fills: false).fixedSize()
                         Button("Remove", systemImage: "minus.circle") { c.styleForApp[id] = nil }.labelStyle(.iconOnly).buttonStyle(.borderless)
                     }
                 }
@@ -386,17 +462,18 @@ private struct BubblePage: View {
     var body: some View {
         Banner(height: 230) {
             VStack(spacing: 0) {
-                BubbleOverWords(words: ["mutter mutter"], size: 96, type: 62, state: state).id(c.bend)
-                Picker("Preview", selection: $state) { Text("Listening").tag(Dictation.State.listening); Text("Thinking").tag(Dictation.State.thinking); Text("Error").tag(Dictation.State.error) }.pickerStyle(.segmented).labelsHidden().fixedSize().padding(.bottom, 16)
+                QuoteShow(examples: Scenes.bubble, bubble: 100, type: 42, state: state).id(c.bend)
+                Segments(title: "Preview", value: $state, options: [(.listening, "Listening"), (.thinking, "Thinking"), (.error, "Error")], fills: false).fixedSize().padding(.bottom, 16)
             }
         }
         Card(title: "Look") {
             Switch("Show the bubble", "While listening, thinking, or if something’s wrong.", on: $c.showsBubble)
             Pick("Glass", "How much it bends what’s behind it.", $c.bend)
             Pick("Where", $c.corner)
-            Pick("Size", $c.size)
+            SizeRow(c: $c)
             Switch("Changed words shimmer", "In apps that say where their text is.", on: $c.shimmer)
         }
+        Text("The real bubble is on your screen now. Drag it to any corner.").font(.system(size: 12.5)).foregroundStyle(faint).padding(.horizontal, 4).onAppear { Overlay.shared.isPreviewing = true }.onDisappear { Overlay.shared.isPreviewing = false }
     }
 }
 
@@ -434,7 +511,7 @@ private struct PrivacyPage: View {
         }
         Card(title: "Permissions") {
             Row(title: "Microphone", about: "To hear you.") { if MicrophoneAccess.isAllowed { Text("Allowed").foregroundStyle(faint) } else { Button("Allow") { SetupWindow.shared.show(onlyMissing: true) } } }
-            Row(title: "Accessibility", about: "To notice Fn-Space and type for you.") { if AX.isAllowed { Text("Allowed").foregroundStyle(faint) } else { Button("Allow") { SetupWindow.shared.show(onlyMissing: true) } } }
+            Row(title: "Accessibility", about: "To notice your talk keys and type for you.") { if AX.isAllowed { Text("Allowed").foregroundStyle(faint) } else { Button("Allow") { SetupWindow.shared.show(onlyMissing: true) } } }
         }.id(tick).task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(1)); tick += 1 } }
     }
 }

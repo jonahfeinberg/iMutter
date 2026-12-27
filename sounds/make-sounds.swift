@@ -171,18 +171,31 @@ func save(_ l: Sound, _ r: Sound, _ url: URL) throws {
     try d.write(to: url)
 }
 
+/// A lower, falling version of the stop sound, played twice, for when something goes wrong.
+func trouble(_ stop: Sound) -> Sound {
+    let slow = 1.33
+    var out = Sound(repeating: 0, count: Int(Double(stop.count) * slow) + Int(0.14 * rate))
+    for (k, at) in [0, Int(0.14 * rate)].enumerated() {
+        for i in 0..<Int(Double(stop.count - 1) * slow) { let x = Double(i) / slow, j = Int(x), f = x - Double(j); out[at + i] += (stop[j] * (1 - f) + stop[min(j + 1, stop.count - 1)] * f) * (k == 0 ? 0.75 : 1) }
+    }
+    return out
+}
+/// The app can only turn sounds down, so it gets louder files than the web page.
+let louder = CommandLine.arguments.contains("--app") ? 1.75 : 1.0
+
 let folder = URL(filePath: CommandLine.arguments[1])
 for (name, length, amount, make) in all {
-    for up in [true, false] {
+    for kind in ["start", "stop", "error"] {
         var dry = blank(length)
-        make(&dry, up)
+        make(&dry, kind == "start")
+        if kind == "error" { dry = trouble(dry) }
         var l = room(dry, amount, seed: 1234567), r = room(dry, amount, seed: 7654321)
         // Equal loudness: match the loudest 40 ms, with a ceiling on the peak.
         let w = Int(0.04 * rate)
         let loudest = stride(from: 0, to: l.count - w, by: w / 4).map { s in (l[s..<s + w].reduce(0) { $0 + $1 * $1 } / Double(w)).squareRoot() }.max()!
-        let peak = max(l.map(abs).max()!, r.map(abs).max()!), gain = min((softOnes.contains(name) ? 0.085 : 0.16) / loudest, 0.8 / peak)
+        let peak = max(l.map(abs).max()!, r.map(abs).max()!), gain = min((softOnes.contains(name) ? 0.085 : 0.16) / loudest, 0.56 / peak) * louder
         for i in l.indices { let end = ease(Double(l.count - i) / (0.06 * rate)); l[i] *= gain * end; r[i] *= gain * end }
-        try save(l, r, folder.appending(path: "\(name)-\(up ? "start" : "stop").wav"))
-        print(name, up ? "start" : "stop", String(format: "peak %.2f loud %.3f", peak * gain, loudest * gain))
+        try save(l, r, folder.appending(path: "\(name)-\(kind).wav"))
+        print(name, kind, String(format: "peak %.2f loud %.3f", peak * gain, loudest * gain))
     }
 }

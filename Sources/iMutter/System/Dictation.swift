@@ -33,6 +33,8 @@ final class Dictation {
     @ObservationIgnored private var clipboard: String?
     @ObservationIgnored private var startsAgain: Bool?
     @ObservationIgnored private var checkedEarlier = false
+    @ObservationIgnored private var watching: Task<Void, Never>?
+    @ObservationIgnored private var lastSeen: String?
     @ObservationIgnored private var isCaught = false
 
     private var choices: Choices { Settings.shared.choices }
@@ -61,7 +63,7 @@ final class Dictation {
         if !isCaught {
             guard let new = TypingField() else { return fail("There’s nowhere to type.") }
             if c.skipsPasswords, new.isPassword { return fail("iMutter doesn’t type in password fields.") }
-            learnFromFixes()
+            finishWatching()
             field = new
         } else { field = nil }
         var rules = CleanRules(fillers: c.fillers, fixesCorrections: c.fixesCorrections, voiceEdits: c.voiceEdits, lists: c.lists, emoji: c.emoji, math: c.math, dates: c.dates)
@@ -187,6 +189,7 @@ final class Dictation {
         }
         if let blank = made.blank { field.select(blank) }
         previous = (field, text, Date())
+        watchForFixes()
         if sends { try? await Task.sleep(for: .milliseconds(60)); if field.isInFront { field.pressReturn() }; previous = nil }
         let kept = Rules.finish(composer?.plain(raw) ?? raw, choices: choices, place: field.place).text
         end()
@@ -279,10 +282,46 @@ final class Dictation {
 
     // MARK: Learning
 
-    /// Looks at the last dictation again. A name the person changed by hand is remembered.
-    func learnFromFixes() {
-        guard choices.learnsFromFixes, let previous, let now = previous.field.currentText() else { return }
-        for (heard, word) in Self.fixes(from: previous.text, to: now) {
+    /// Keeps an eye on what was just typed for a minute. A sent message is gone from its box, so the last version seen is what counts.
+    private func watchForFixes() {
+        watching?.cancel()
+        lastSeen = nil
+        guard choices.learnsFromFixes || choices.learnsStyle, let field = previous?.field else { return }
+        watching = Task {
+            for _ in 0..<85 {
+                try? await Task.sleep(for: .milliseconds(700))
+                if Task.isCancelled { return }
+                guard let now = field.currentText(), !now.isEmpty else { break }
+                lastSeen = now
+            }
+            if !Task.isCancelled { finishWatching() }
+        }
+    }
+
+    private func finishWatching() {
+        watching?.cancel()
+        watching = nil
+        let now = previous?.field.currentText().flatMap { $0.isEmpty ? nil : $0 } ?? lastSeen
+        lastSeen = nil
+        guard let now, let previous, now != previous.text else { return }
+        learn(from: previous.text, to: now, in: previous.field.place)
+    }
+
+    /// Remembers a name the person fixed by hand, or the way they like things written.
+    func learn(from old: String, to now: String, in place: Place) {
+        if choices.learnsStyle, let name = Rules.styleFor(place, choices)?.name, let i = choices.styles.firstIndex(where: { $0.name == name }) {
+            let before = choices.styles[i]
+            var new = before
+            let learned = new.learn(from: old.trimmingCharacters(in: .whitespacesAndNewlines), to: now.trimmingCharacters(in: .whitespacesAndNewlines))
+            if !learned.isEmpty {
+                Settings.shared.choices.styles[i] = new
+                self.previous?.text = now
+                say("Learned: \(learned.joined(separator: ", ")).", button: "Undo") { if let i = Settings.shared.choices.styles.firstIndex(where: { $0.id == before.id }) { Settings.shared.choices.styles[i] = before } }
+                return
+            }
+        }
+        guard choices.learnsFromFixes else { return }
+        for (heard, word) in Self.fixes(from: old, to: now) {
             var c = choices
             if let i = c.words.firstIndex(where: { $0.word == word }) {
                 guard !c.words[i].heardAs.contains(heard) else { continue }
@@ -301,8 +340,8 @@ final class Dictation {
         return zip(a, b).compactMap { x, y in
             let x = x.trimmingCharacters(in: trim), y = y.trimmingCharacters(in: trim)
             guard x != y, x.count > 2, y.count > 2, y.first!.isUppercase, Phrase.bare(x) != Phrase.bare(y), Rules.isProper(y), Phrase.distance(x.lowercased(), y.lowercased()) <= max(2, y.count / 2) || Phrase.distance(Rules.sound(x), Rules.sound(y)) <= 1 else { return nil }
-            // A common word can't always be turned into a name.
-            return Rules.isProper(x) ? (x, y) : nil
+            // Only a word that isn't one at all gets replaced from now on. "Tuesday" to "Thursday" is just a change of plan.
+            return Rules.isUnknown(x) ? (x, y) : nil
         }
     }
 }

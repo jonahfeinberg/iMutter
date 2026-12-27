@@ -88,6 +88,11 @@ enum Rules {
         return checker.checkSpelling(of: word.lowercased(), startingAt: 0, language: "en", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location != NSNotFound
     }
 
+    /// Not a word or a known name, with or without a capital.
+    static func isUnknown(_ word: String) -> Bool {
+        isProper(word) && NSSpellChecker.shared.checkSpelling(of: word.prefix(1).uppercased() + word.dropFirst().lowercased(), startingAt: 0, language: "en", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location != NSNotFound
+    }
+
     /// True for people and places, even ones that are also in the dictionary, like "Maya".
     static func isName(_ word: String) -> Bool {
         let bare = word.replacingOccurrences(of: #"['’]s$"#, with: "", options: .regularExpression)

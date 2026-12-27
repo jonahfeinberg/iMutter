@@ -43,20 +43,33 @@ struct Shine: View {
     }
 }
 
-/// The bubble itself. It wobbles with the voice, swirls while thinking and turns red for errors.
+/// The bubble itself. It floats in with a wobble, moves with the voice, swirls while thinking, turns red for errors,
+/// and pops when it's done.
 final class BubbleView: NSView {
+    /// The view is this much wider than the bubble, to leave room for wobbling and droplets.
+    static let room: CGFloat = 2.6
     private let body = NSView(), holder = NSView()
     private var shine: NSHostingView<Shine>!
     private var link: CADisplayLink?
-    private var level = 0.0, shown = 0.0, shrink = 1.0, turn = 0.0, lastTime = 0.0
+    private var level = 0.0, shrink = 1.0, turn = 0.0, lastTime = 0.0
     private var made: (Choices.Bend, CGFloat)?
     private let read: () -> (state: Dictation.State, level: Double)
     private var state = Dictation.State.idle
 
+    /// Springs for size and height, and how far through the pop it is.
+    private var scale = 0.0, scaleSpeed = 0.0, lift = 0.0, liftSpeed = 0.0, alpha = 0.0
+    private var pop: Double?
+    private let droplets: [CAShapeLayer] = (0..<9).map { _ in CAShapeLayer() }, ring = CAShapeLayer()
+    /// 1 floats up from below, -1 drops from above.
+    var from = 1.0
+    /// Lets the person drag the bubble to another corner.
+    var onDrop: ((CGPoint) -> Void)?
+
     init(size: CGFloat = 40, read: @escaping () -> (state: Dictation.State, level: Double)) {
         self.read = read
-        super.init(frame: .init(x: 0, y: 0, width: size * 1.8, height: size * 1.8))
+        super.init(frame: .init(x: 0, y: 0, width: size * Self.room, height: size * Self.room))
         wantsLayer = true
+        layer?.masksToBounds = false
         body.wantsLayer = true
         holder.wantsLayer = true
         shine = NSHostingView(rootView: Shine(state: .idle))
@@ -64,6 +77,7 @@ final class BubbleView: NSView {
         addSubview(body)
         body.addSubview(holder)
         body.addSubview(shine)
+        for d in droplets + [ring] { d.opacity = 0; layer?.addSublayer(d) }
         resize(size)
     }
 
@@ -72,9 +86,12 @@ final class BubbleView: NSView {
     private var size: CGFloat = 40
     func resize(_ new: CGFloat) {
         size = new
-        setFrameSize(.init(width: new * 1.8, height: new * 1.8))
-        body.frame = .init(x: new * 0.4, y: new * 0.4, width: new, height: new)
+        setFrameSize(.init(width: new * Self.room, height: new * Self.room))
+        body.layer?.transform = CATransform3DIdentity
+        body.frame = .init(x: new * (Self.room - 1) / 2, y: new * (Self.room - 1) / 2, width: new, height: new)
+        holder.layer?.transform = CATransform3DIdentity
         holder.frame = body.bounds
+        shine.layer?.transform = CATransform3DIdentity
         shine.frame = .init(x: 0, y: 0, width: 40, height: 40)
         made = nil
     }
@@ -99,33 +116,98 @@ final class BubbleView: NSView {
     }
 
     func setRunning(_ on: Bool) { link?.isPaused = !on }
-    var isGone: Bool { shown < 0.02 }
+
+    // MARK: Dragging
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { onDrop != nil && super.hitTest(point) != nil ? self : nil }
+    override func mouseDragged(with event: NSEvent) {
+        guard onDrop != nil, let window else { return }
+        window.setFrameOrigin(.init(x: window.frame.minX + event.deltaX, y: window.frame.minY - event.deltaY))
+    }
+    override func mouseUp(with event: NSEvent) { if let window { onDrop?(.init(x: window.frame.midX, y: window.frame.midY)) } }
+    override func resetCursorRects() { if onDrop != nil { addCursorRect(body.frame, cursor: .openHand) } }
+
+    // MARK: Movement
+
+    private func appear(_ calm: Bool) {
+        pop = nil
+        for d in droplets + [ring] { d.opacity = 0 }
+        guard alpha < 0.5 else { return }
+        (scale, scaleSpeed, lift, liftSpeed) = calm ? (1, 0, 0, 0) : (0.12, 5, -Double(size) * 0.72 * from, Double(size) * 3 * from)
+    }
 
     @objc private func step() {
         setGlass()
         let (state, loud) = read()
-        if state != self.state { self.state = state; shine.rootView = Shine(state: state) }
         let now = CACurrentMediaTime(), dt = min(now - lastTime, 0.05), calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         lastTime = now
+        if state != self.state {
+            if self.state == .idle { appear(calm) } else if state == .idle { pop = 0 }
+            self.state = state
+            if state != .idle { shine.rootView = Shine(state: state) }
+        }
         level += ((state == .listening && !calm ? loud : 0.12) - level) * min(dt * 12, 1)
-        shown += ((state == .idle ? 0 : 1) - shown) * min(dt * 11, 1)
         turn += calm ? 0 : dt * (0.6 + level * 2.2)
-        // A stretch along a slowly turning line, like a soap bubble wobbling.
-        let stretch = 0.02 + 0.15 * level * (0.75 + 0.25 * sin(now * 9)), h = size / 2, grow = (0.6 + 0.4 * shown) * (1 + 0.06 * level)
-        var t = CATransform3DMakeTranslation(h, h, 0)
-        t = CATransform3DRotate(t, turn, 0, 0, 1)
-        t = CATransform3DScale(t, (1 + stretch) * grow, (1 - stretch) * grow, 1)
-        t = CATransform3DRotate(t, -turn, 0, 0, 1)
-        t = CATransform3DTranslate(t, -h, -h, 0)
+        // Small steps keep the springs steady even when a frame is late.
+        for _ in 0..<4 where pop == nil && state != .idle {
+            let d = dt / 4
+            scaleSpeed += (240 * (1 - scale) - 15 * scaleSpeed) * d
+            scale += scaleSpeed * d
+            liftSpeed += (150 * -lift - 13 * liftSpeed) * d
+            lift += liftSpeed * d
+        }
+        var bigger = max(scale, 0.02)
+        if state != .idle { alpha = min(1, alpha + dt * 9) }
+        if let p = pop {
+            let next = p + dt / (calm ? 0.2 : 0.42)
+            pop = next
+            bigger *= calm ? 1 : 1 + 0.26 * min(next / 0.28, 1)
+            alpha = max(0, 1 - max(0, next - (calm ? 0 : 0.14)) / (calm ? 1 : 0.16))
+            if !calm { splash(next) }
+            if next >= 1 { pop = nil; alpha = 0; scale = 0 }
+        }
+
+        // A stretch along a slowly turning line, like a soap bubble wobbling, plus a squash from moving up and down.
+        let h = size / 2, soft = 0.02 + 0.15 * level * (0.75 + 0.25 * sin(now * 9)), grow = bigger * (1 + 0.06 * level)
+        let speed = max(-0.24, min(0.24, abs(liftSpeed) / Double(size) * 0.055 - scaleSpeed * 0.018))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        var t = CATransform3DMakeTranslation(h, h + lift, 0)
+        t = CATransform3DScale(t, 1 - speed, 1 + speed, 1)
+        t = CATransform3DRotate(t, turn, 0, 0, 1)
+        t = CATransform3DScale(t, (1 + soft) * grow, (1 - soft) * grow, 1)
+        t = CATransform3DRotate(t, -turn, 0, 0, 1)
+        t = CATransform3DTranslate(t, -h, -h, 0)
         body.layer?.transform = t
         holder.layer?.masksToBounds = false
         holder.layer?.transform = CATransform3DMakeScale(shrink, shrink, 1)
         shine.layer?.transform = CATransform3DMakeScale(size / 40, size / 40, 1)
         CATransaction.commit()
-        body.alphaValue = shown
-        body.isHidden = isGone
+        body.alphaValue = alpha
+        body.isHidden = alpha < 0.01
+    }
+
+    /// The film breaks: a thin ring spreads and small drops fly out and fall.
+    private func splash(_ p: Double) {
+        let q = min(max((p - 0.14) / 0.86, 0), 1), out = 1 - pow(1 - q, 3), c = CGPoint(x: bounds.midX, y: bounds.midY + lift), s = Double(size)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (i, d) in droplets.enumerated() {
+            let a = Double(i) / Double(droplets.count) * 2 * .pi + 0.35 + Double(i % 3) * 0.14, far = s * (0.55 + (0.42 + 0.13 * Double(i * 7 % 4) / 3) * out), r = s * (0.042 + 0.022 * Double(i * 5 % 3)) * (1 - 0.55 * q)
+            d.path = CGPath(ellipseIn: .init(x: c.x + cos(a) * far - r, y: c.y + sin(a) * far - r - s * 0.2 * q * q, width: r * 2, height: r * 2), transform: nil)
+            d.fillColor = CGColor(srgbRed: 0.93, green: 0.97, blue: 1, alpha: 0.95)
+            d.strokeColor = CGColor(srgbRed: 0.2, green: 0.36, blue: 0.62, alpha: 0.4)
+            d.lineWidth = 0.6
+            d.opacity = p < 0.14 ? 0 : Float(1 - q * q)
+        }
+        let r = s * (0.6 + 0.3 * out)
+        ring.path = CGPath(ellipseIn: .init(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2), transform: nil)
+        ring.fillColor = nil
+        ring.strokeColor = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.85)
+        ring.lineWidth = s * 0.035 * (1 - q)
+        ring.opacity = p < 0.14 ? 0 : Float(pow(1 - q, 1.6))
+        CATransaction.commit()
     }
 }
 
@@ -142,8 +224,11 @@ struct BubblePreview: NSViewRepresentable {
             return (holder.state, 0.5 + 0.35 * sin(n * 5.1) * sin(n * 2.3) + 0.15 * sin(n * 9.7))
         }
     }
-    func updateNSView(_ v: BubbleView, context: Context) { context.coordinator.state = state }
-    func sizeThatFits(_ p: ProposedViewSize, nsView: BubbleView, context: Context) -> CGSize? { .init(width: size * 1.8, height: size * 1.8) }
+    func updateNSView(_ v: BubbleView, context: Context) {
+        context.coordinator.state = state
+        if abs(v.frame.width - size * BubbleView.room) > 0.5 { v.resize(size) }
+    }
+    func sizeThatFits(_ p: ProposedViewSize, nsView: BubbleView, context: Context) -> CGSize? { .init(width: size * BubbleView.room, height: size * BubbleView.room) }
 }
 
 private struct NoticeView: View {
@@ -200,7 +285,14 @@ final class Overlay {
     var isOverMessage: Bool { message.isVisible && !message.ignoresMouseEvents && message.frame.contains(NSEvent.mouseLocation) }
 
     func begin() {
-        view = BubbleView { (Dictation.shared.state, Double(Dictation.shared.level)) }
+        view = BubbleView { [weak self] in
+            let d = Dictation.shared
+            if d.state == .idle, let self, self.isPreviewing, Settings.shared.choices.showsBubble {
+                let n = CACurrentMediaTime()
+                return (.listening, 0.42 + 0.3 * sin(n * 5.1) * sin(n * 2.3) + 0.12 * sin(n * 9.7))
+            }
+            return (d.state, Double(d.level))
+        }
         bubble.contentView = view
         bubble.ignoresMouseEvents = true
         glint.ignoresMouseEvents = true
@@ -209,6 +301,24 @@ final class Overlay {
         message.contentView = host
         Dictation.shared.onShimmer = { [weak self] rects in rects.forEach { self?.shine($0) } }
         watch()
+    }
+
+    /// Shows the real bubble while its settings are open, so it can be sized and dragged to a corner.
+    var isPreviewing = false {
+        didSet {
+            guard isPreviewing != oldValue, view != nil else { return }
+            bubble.ignoresMouseEvents = !isPreviewing
+            view.onDrop = isPreviewing ? { [weak self] in self?.drop(at: $0) } : nil
+            bubble.invalidateCursorRects(for: view)
+            update()
+        }
+    }
+
+    private func drop(at p: CGPoint) {
+        guard let area = (bubble.screen ?? NSScreen.main)?.visibleFrame else { return }
+        let right = p.x > area.midX, top = p.y > area.midY
+        Settings.shared.choices.corner = top ? (right ? .topRight : .topLeft) : (right ? .bottomRight : .bottomLeft)
+        update()
     }
 
     private func watch() {
@@ -222,24 +332,29 @@ final class Overlay {
 
     private func update() {
         let c = Settings.shared.choices, d = Dictation.shared
-        let size: CGFloat = switch c.size { case .small: 30; case .medium: 40; case .large: 56 }
-        let screen = NSScreen.main ?? NSScreen.screens[0], area = screen.visibleFrame, side = size * 1.8, edge: CGFloat = 6
-        if abs(view.frame.width - side) > 0.5 { view.resize(size); bubble.setContentSize(.init(width: side, height: side)) }
+        let size = CGFloat(min(max(c.bubbleSize, 24), 90)), full = size * BubbleView.room, side = size * 1.8 + 6
+        let screen = NSScreen.main ?? NSScreen.screens[0], area = screen.visibleFrame, near = size * 0.9 + 6
+        if abs(view.frame.width - full) > 0.5 { view.resize(size); bubble.setContentSize(.init(width: full, height: full)) }
         var spot = switch c.corner {
-        case .bottomRight, .typing: CGPoint(x: area.maxX - side - edge, y: area.minY + edge)
-        case .bottomLeft: CGPoint(x: area.minX + edge, y: area.minY + edge)
-        case .topRight: CGPoint(x: area.maxX - side - edge, y: area.maxY - side - edge)
-        case .topLeft: CGPoint(x: area.minX + edge, y: area.maxY - side - edge)
+        case .bottomRight, .typing: CGPoint(x: area.maxX - near, y: area.minY + near)
+        case .bottomLeft: CGPoint(x: area.minX + near, y: area.minY + near)
+        case .topRight: CGPoint(x: area.maxX - near, y: area.maxY - near)
+        case .topLeft: CGPoint(x: area.minX + near, y: area.maxY - near)
         }
         if c.corner == .typing, d.isActive, let field = d.field, let caret = field.bounds(of: .init(location: 0, length: 1)) {
-            spot = CGPoint(x: max(area.minX, caret.minX - side), y: min(max(area.minY, caret.midY - side / 2), area.maxY - side))
+            spot = CGPoint(x: max(area.minX + near, caret.minX - near), y: min(max(area.minY + near, caret.midY), area.maxY - near))
         }
-        if d.state != .idle, c.showsBubble {
-            if d.state == .listening || !bubble.isVisible { bubble.setFrameOrigin(spot) }
+        view.from = spot.y > area.midY ? -1 : 1
+        let origin = CGPoint(x: spot.x - full / 2, y: spot.y - full / 2), previews = isPreviewing && d.state == .idle
+        if d.state != .idle || previews, c.showsBubble {
+            if bubble.isVisible, previews {
+                NSAnimationContext.runAnimationGroup { $0.duration = 0.38; $0.timingFunction = .init(controlPoints: 0.2, 1.1, 0.3, 1); bubble.animator().setFrameOrigin(origin) }
+            } else if d.state == .listening || !bubble.isVisible { bubble.setFrameOrigin(origin) }
             view.setRunning(true)
             bubble.orderFrontRegardless()
         } else if bubble.isVisible {
-            Task { try? await Task.sleep(for: .milliseconds(500)); if d.state == .idle || !Settings.shared.choices.showsBubble { bubble.orderOut(nil); view.setRunning(false) } }
+            // Time for the pop to finish.
+            Task { try? await Task.sleep(for: .milliseconds(650)); if (d.state == .idle && !isPreviewing) || !Settings.shared.choices.showsBubble { bubble.orderOut(nil); view.setRunning(false) } }
         }
         (message.contentView as? NSHostingView<NoticeView>)?.rootView = NoticeView(notice: d.notice)
         message.ignoresMouseEvents = d.notice?.button == nil

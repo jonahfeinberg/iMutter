@@ -13,6 +13,9 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/llama"
 cp "$BIN" "$APP/Contents/MacOS/iMutter"
 cp logo/menubar.svg logo/menubar-listening.svg "$APP/Contents/Resources/"
+mkdir -p "$APP/Contents/Resources/sounds"
+swiftc -O sounds/make-sounds.swift -o .build/make-sounds
+.build/make-sounds "$APP/Contents/Resources/sounds" --app > /dev/null
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
