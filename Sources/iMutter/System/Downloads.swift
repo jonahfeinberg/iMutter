@@ -105,27 +105,3 @@ private final class Fetch: NSObject, URLSessionDownloadDelegate, @unchecked Send
 
     func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) { if let error { done?.resume(throwing: error); done = nil } }
 }
-
-/// Looks on GitHub for a newer version, only when asked.
-@MainActor @Observable
-final class Updates {
-    static let shared = Updates()
-    static let page = URL(string: "https://github.com/jonahfeinberg/iMutter/releases")!
-    private(set) var message = ""
-    private(set) var found: URL?
-    static var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1" }
-
-    func check() {
-        message = "Checking…"
-        found = nil
-        Task {
-            struct Release: Decodable { let tag_name: String, html_url: URL }
-            var request = URLRequest(url: URL(string: "https://api.github.com/repos/jonahfeinberg/iMutter/releases/latest")!)
-            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            guard let (data, response) = try? await URLSession.shared.data(for: request) else { message = "Couldn’t reach GitHub. Check your internet."; return }
-            guard (response as? HTTPURLResponse)?.statusCode == 200, let release = try? JSONDecoder().decode(Release.self, from: data) else { message = "No updates have been published yet."; return }
-            let new = release.tag_name.trimmingCharacters(in: .init(charactersIn: "v"))
-            if new.compare(Self.version, options: .numeric) == .orderedDescending, release.html_url.host() == "github.com" { found = release.html_url; message = "Version \(new) is ready." } else { message = "You have the newest version." }
-        }
-    }
-}

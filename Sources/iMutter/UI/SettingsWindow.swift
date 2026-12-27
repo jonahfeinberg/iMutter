@@ -538,7 +538,7 @@ private struct PrivacyPage: View {
     @State private var tick = 0
     var body: some View {
         Banner(height: 178) { QuoteShow(examples: Scenes.privacy, bubble: 104, type: 38) }
-        Label("Nothing you say leaves this Mac. The internet is only used to download models and to check for updates when you ask.", systemImage: "lock.fill").font(.system(size: 13)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+        Label("Nothing you say leaves this Mac. The internet is only used to download models, and to check for updates during setup or when you ask.", systemImage: "lock.fill").font(.system(size: 13)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
         Card(title: "Your words") {
             Pick("Keep history", "", $c.history).onChange(of: c.history) { History.shared.tidy() }
             Row(title: "Clear history", about: "Removes recent dictations now.") { Button("Clear") { History.shared.clear() } }
@@ -634,7 +634,10 @@ private struct AboutPage: View {
             }.foregroundStyle(deep)
         }
         Card {
-            Row(title: "Updates", about: u.message.isEmpty ? "From GitHub, only when you ask." : u.message) { HStack { if let page = u.found { Button("Get it") { NSWorkspace.shared.open(page) } }; Button("Check for updates") { u.check() } } }
+            Row(title: "Updates", about: u.message.isEmpty ? "From GitHub, during setup or when you ask." : u.message) { HStack {
+                if u.found != nil { Button(u.failed ? "Open GitHub" : "Update") { u.failed ? u.openPage() : u.install() }.disabled(u.isBusy) }
+                if u.found == nil || u.failed { Button(u.failed ? "Try again" : "Check for updates") { u.failed ? u.install() : u.check() }.disabled(u.isBusy) }
+            } }
             Row(title: "Made by") { Link("Jonah Feinberg", destination: URL(string: "https://jonahfeinberg.com")!).foregroundStyle(accentText).pointerStyle(.link) }
             Row(title: "Contact") { Text(verbatim: "jonah@jonahfeinberg.com").foregroundStyle(ink).textSelection(.enabled) }
             Row(title: "License", about: "Free and open source.") { Text("MIT") }

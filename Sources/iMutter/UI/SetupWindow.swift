@@ -4,13 +4,16 @@ import SwiftUI
 @MainActor
 final class SetupWindow: NSObject, NSWindowDelegate {
     static let shared = SetupWindow()
-    enum Step: Int, CaseIterable { case hello, permissions, models, timing, cleanup, edits, style, shorthand, sounds, music, bubble, sending, privacy, practice, done }
+    enum Step: Int, CaseIterable { case hello, update, permissions, models, timing, cleanup, edits, style, shorthand, sounds, music, bubble, sending, privacy, practice, done }
     private var window: NSWindow?
+    /// The page that's showing.
+    fileprivate(set) var step = Step.hello
 
     func close() { window?.close() }
 
     func show(onlyMissing: Bool = false, step: Step = .hello) {
         if let window, window.isVisible { Windows.shared.show(window); return }
+        if !onlyMissing { Updates.shared.check(quietly: true) }
         let view = SetupView(onlyMissing: onlyMissing, step: onlyMissing ? .permissions : step) { [weak self] in self?.close() }
         let made = appWindow("Set up iMutter", size: .init(width: 960, height: 640), resizes: false, view)
         made.delegate = self
@@ -30,6 +33,7 @@ private struct SetupView: View {
     @State var step: Step
     let close: () -> Void
     @State private var settings = Settings.shared
+    @State private var updates = Updates.shared
     @State private var goesBack = false
     @State private var style = "Texting"
     @State private var playedAt: Date?
@@ -37,7 +41,7 @@ private struct SetupView: View {
 
     var body: some View {
         ZStack {
-            if step == .hello { Hello { go(1) }.transition(.opacity) } else if step == .done { AllSet { settings.choices.didSetup = true; close(); SettingsWindow.shared.show(.general) }.transition(.opacity) } else {
+            if step == .hello { Hello { Task { await updates.settle(); if step == .hello { go(1) } } }.transition(.opacity) } else if step == .done { AllSet { settings.choices.didSetup = true; close(); SettingsWindow.shared.show(.general) }.transition(.opacity) } else {
                 HStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 0) {
                         ScrollView {
@@ -51,13 +55,13 @@ private struct SetupView: View {
                 }
             }
         }
-        .onChange(of: step, initial: true) { Overlay.shared.isPreviewing = step == .bubble }
+        .onChange(of: step, initial: true) { SetupWindow.shared.step = step; Overlay.shared.isPreviewing = step == .bubble }
         .onChange(of: step) { if step == .practice { practice.begin() } else { practice.end() } }
         .onAppear { if step == .practice { practice.begin() } }
         .onDisappear { practice.end() }
     }
 
-    private var steps: [Step] { Step.allCases.filter { $0 != .models || !Downloads.shared.isReady || step == .models } }
+    private var steps: [Step] { Step.allCases.filter { $0 == step || ($0 != .models || !Downloads.shared.isReady) && ($0 != .update || updates.found != nil) } }
     private func go(_ by: Int) {
         guard let at = steps.firstIndex(of: step), steps.indices.contains(at + by) else { return }
         goesBack = by < 0
@@ -74,10 +78,13 @@ private struct SetupView: View {
             }
             HStack(spacing: 10) {
                 if onlyMissing { Spacer(); Button("Done", action: close).buttonStyle(MainButton()).keyboardShortcut(.defaultAction) } else {
-                    Button("Back") { go(-1) }.buttonStyle(QuietButton())
+                    Button("Back") { go(-1) }.buttonStyle(QuietButton()).disabled(step == .update && updates.isBusy)
                     Spacer()
                     if step.rawValue >= Step.timing.rawValue, step.rawValue < Step.practice.rawValue { Button("Keep the rest as is") { goesBack = false; withAnimation(.smooth(duration: 0.5)) { step = .practice } }.buttonStyle(.plain).foregroundStyle(faint).padding(.trailing, 8) }
-                    Button(step == .practice ? "Finish" : "Continue") { go(1) }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction)
+                    if step == .update {
+                        Button("Skip") { go(1) }.buttonStyle(.plain).foregroundStyle(faint).padding(.trailing, 8).disabled(updates.isBusy)
+                        Button(updates.isBusy ? "Updating…" : updates.failed ? "Try again" : "Update") { updates.install() }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction).disabled(updates.isBusy)
+                    } else { Button(step == .practice ? "Finish" : "Continue") { go(1) }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction) }
                 }
             }
         }.padding(.horizontal, 40).padding(.bottom, 30).padding(.top, 12)
@@ -95,6 +102,15 @@ private struct SetupView: View {
         let c = $settings.choices
         VStack(alignment: .leading, spacing: 0) {
             switch step {
+            case .update:
+                heading("There’s a newer iMutter", "Get it now, before you set everything up. iMutter closes for a second, then opens again.")
+                Card {
+                    Row(title: "You have") { Text(Updates.version).foregroundStyle(faint) }
+                    Row(title: "Newest") { Text(updates.found?.version ?? Updates.version).fontWeight(.semibold) }
+                }
+                if updates.isBusy { HStack(spacing: 9) { ProgressView().controlSize(.small); Text(updates.message) }.font(.system(size: 14)).foregroundStyle(faint).padding(.top, 18) } else if updates.failed {
+                    HStack(spacing: 14) { Label(updates.message, systemImage: "exclamationmark.triangle").font(.system(size: 14)); Button("Open GitHub") { updates.openPage() } }.padding(.top, 18)
+                }
             case .permissions: PermissionsStep(onlyMissing: onlyMissing, heading: heading)
             case .models:
                 heading("Give it a brain", "iMutter thinks on your Mac, so it needs one big download. You can keep going while it runs.")
@@ -158,6 +174,7 @@ private struct SetupView: View {
         @Bindable var settings = settings
         let c = settings.choices
         switch step {
+        case .update: QuoteShow(examples: Scenes.hello, bubble: 150, type: 48)
         case .permissions: PermissionStage()
         case .models: QuoteShow(examples: Scenes.models, bubble: 150, type: 48)
         case .timing: scene(Scenes.live, follows: !c.thinkOutLoud).id(c.thinkOutLoud)

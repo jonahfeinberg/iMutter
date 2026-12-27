@@ -16,6 +16,8 @@ enum Checks {
             case "extras": try await extras(Array(rest.dropFirst()))
             case "windows": await windows(rest[1], only: rest.count > 2 ? rest[2] : "")
             case "type": await type()
+            case "update": await update(rest[1])
+            case "setup": await setup(rest[1])
             case "keys": await keys()
             case "learn": await learn()
             case "memory": try await memory()
@@ -422,5 +424,43 @@ enum Checks {
             if picked.map(\.labels) == [want], picked[0].problem == nil { right += 1 } else { print("DIFF \(name): \(picked.map(\.labels))") }
         }
         print("keys \(right)/\(all) right")
+    }
+
+    /// Updates this copy of the app from a pretend release. Only try it on a copy.
+    @MainActor
+    private static func update(_ feed: String) async {
+        let u = Updates.shared
+        await u.look(at: URL(string: feed)!, host: "127.0.0.1")
+        print("look:", u.message)
+        guard u.found != nil else { return }
+        let done = await u.replace()
+        print("replace:", done, u.message)
+        if done { u.reopen(quit: false) }
+    }
+
+    /// Goes through the start of setup by pressing Return, like a new user would, and updates if it's offered.
+    @MainActor
+    private static func setup(_ picture: String) async {
+        let s = SetupWindow.shared, u = Updates.shared
+        func window() -> NSWindow? { NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) } }
+        func enter() {
+            guard let w = window(), let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36) else { return print("no window") }
+            if !w.performKeyEquivalent(with: e) { print("Return did nothing") }
+        }
+        s.show()
+        try? await Task.sleep(for: .milliseconds(ProcessInfo.processInfo.environment["FAST"] == nil ? 1500 : 150))
+        let start = Date()
+        enter()
+        while s.step == .hello, Date().timeIntervalSince(start) < 5 { try? await Task.sleep(for: .milliseconds(50)) }
+        print("after Get started:", s.step, String(format: "(%.1f s)", Date().timeIntervalSince(start)), "found:", u.found?.version ?? "nothing", "message:", u.message)
+        try? await Task.sleep(for: .milliseconds(900))
+        func shoot(_ name: String) { let p = Process(); p.executableURL = URL(filePath: "/usr/sbin/screencapture"); p.arguments = ["-x", "-o", "-l", "\(window()?.windowNumber ?? 0)", picture + name + ".png"]; try? p.run(); p.waitUntilExit() }
+        shoot("")
+        guard s.step == .update else { return }
+        enter()
+        try? await Task.sleep(for: .milliseconds(100))
+        while u.isBusy { try? await Task.sleep(for: .milliseconds(20)) }
+        print("after Update:", u.message)
+        if u.failed { try? await Task.sleep(for: .milliseconds(400)); shoot("-failed") } else { try? await Task.sleep(for: .seconds(5)); print("still open") }
     }
 }
