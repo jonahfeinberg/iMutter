@@ -1,0 +1,123 @@
+# corrections
+The party is on Friday, wait, Saturday.	The party is on Saturday.
+I'll take the chicken, actually, the fish.	I'll take the fish.
+The store closes at nine, no, ten.	The store closes at ten.|The store closes at 10.
+She lives in Austin, I mean Dallas, with her brother.	She lives in Dallas with her brother.|She lives in Dallas, with her brother.
+The blue team, sorry, the red team won last night.	The red team won last night.
+I have two dogs, I mean three dogs.	I have three dogs.|I have 3 dogs.
+We should paint the kitchen yellow, or actually white.	We should paint the kitchen white.
+Tell Nina, no, tell Marcus that dinner is ready.	Tell Marcus that dinner is ready.
+He got a B, wait, no, an A on the test.	He got an A on the test.
+Ask your mom, I mean your dad, if you can come.	Ask your dad if you can come.|Ask your dad, if you can come.
+I ran three miles. Wait, no, four miles.	I ran four miles.|I ran 4 miles.
+The movie starts at six thirty, wait, seven thirty.	The movie starts at 7:30.|The movie starts at seven thirty.
+Let's order pizza, no, tacos, no, sushi.	Let's order sushi.
+Give the keys to Anna. Oops, I mean give them to Eva.	Give the keys to Eva.|Give them to Eva.
+I need a ride to school, I mean to practice.	I need a ride to practice.
+# keep
+Wait for the beep and then talk.	Wait for the beep and then talk.
+Actually, that sounds great.	Actually, that sounds great.
+Sorry, what did you say?	Sorry, what did you say?
+What do you mean by that?	What do you mean by that?
+I mean, it could be worse.	I mean, it could be worse.|It could be worse.
+No one told me.	No one told me.
+He said no, thank you.	He said no, thank you.
+Is it raining? No, it's just windy.	Is it raining? No, it's just windy.
+Not today, but maybe tomorrow.	Not today, but maybe tomorrow.
+I would rather stay home.	I would rather stay home.
+Make it stop.	Make it stop.
+He started over from the beginning.	He started over from the beginning.
+I don't want to replace my phone.	I don't want to replace my phone.
+Please delete that photo of me.	Please delete that photo of me.
+I need to change my shoes.	I need to change my shoes.
+I had tea instead of coffee.	I had tea instead of coffee.
+Give me five reasons to visit Rome.	Give me five reasons to visit Rome.|Give me 5 reasons to visit Rome.
+Who won the game last night?	Who won the game last night?
+Yeah, no, I totally agree.	Yeah, no, I totally agree.|Yeah, I totally agree.
+You mean the one by the station?	You mean the one by the station?
+# edits
+I'll be there at five. Change five to six.	I'll be there at six.|I'll be there at 6.
+Dear Tom, thanks for the gift. Replace Tom with Tim.	Dear Tim, thanks for the gift.
+See you Monday. Delete that. See you Tuesday.	See you Tuesday.
+I'm on my way. The traffic is bad. Delete the last sentence.	I'm on my way.
+She is a good singer. Change good to great.	She is a great singer.
+Bring snacks. Add drinks after snacks.	Bring snacks and drinks.|Bring snacks, drinks.
+Call me later. Forget that. Text me later.	Text me later.
+I'm bringing chips. Scratch that, cookies.	I'm bringing cookies.
+Hi Sarah, the meeting is at two. Change Sarah to Sandra.	Hi Sandra, the meeting is at two.|Hi Sandra, the meeting is at 2.
+I hate mornings. Change hate to love.	I love mornings.
+# emoji
+Good job thumbs up emoji.	Good job 👍
+We won trophy emoji.	We won 🏆
+That's so sad crying emoji.	That's so sad 😢|That's so sad 😭
+It's so hot sun emoji.	It's so hot ☀️|It's so hot 🌞|It's so hot ☀
+I'm shocked exploding head emoji.	I'm shocked 🤯
+Yes one hundred emoji.	Yes 💯
+Going to the beach palm tree emoji wave emoji.	Going to the beach 🌴🌊|Going to the beach 🌴 🌊
+He sent me a weird emoji.	He sent me a weird emoji.
+Go team soccer ball emoji.	Go team ⚽|Go team ⚽️
+Ghost emoji.	👻
+# numbers
+It starts at eight fifteen AM.	It starts at 8:15 AM.
+It costs four dollars and fifty cents.	It costs $4.50.
+Call five five five, one two three four.	Call 555-1234.
+We raised two thousand dollars.	We raised $2,000.|We raised $2000.
+The flight is at eleven forty five PM.	The flight is at 11:45 PM.
+It's on December twenty fifth.	It's on December 25.|It's on December 25th.
+One of us has to go.	One of us has to go.
+Lunch is at noon.	Lunch is at noon.
+Let's meet at quarter past four.	Let's meet at 4:15.|Let's meet at quarter past four.
+He owes me a hundred bucks.	He owes me $100.|He owes me a hundred bucks.|He owes me 100 bucks.
+# math
+Five times six equals thirty.	5 × 6 = 30
+X cubed minus one.	x³ - 1|x³ − 1
+A squared plus B squared equals C squared.	a² + b² = c²
+Ten divided by two equals five.	10 ÷ 2 = 5|10 / 2 = 5
+Y equals M X plus B.	y = mx + b
+Plus, it's cheaper.	Plus, it's cheaper.
+Three times a week.	Three times a week.|3 times a week.
+# fillers
+Um, I don't know.	I don't know.
+I was, um, thinking about it.	I was thinking about it.
+You know, I think you're right.	I think you're right.|You know, I think you're right.
+I, I don't think so.	I don't think so.
+Can you, uh, can you hear me?	Can you hear me?
+Would you like some water?	Would you like some water?
+He looks just like his dad.	He looks just like his dad.
+I like it.	I like it.
+She's kind of shy.	She's kind of shy.
+It's been a long, long time.	It's been a long, long time.
+Bye bye.	Bye bye.
+Basically, we lost.	Basically, we lost.|We lost.
+And um the thing is uh we're out of money.	And the thing is we're out of money.|The thing is we're out of money.
+# lists
+Buy milk, eggs, and bread.	Buy milk, eggs, and bread.
+Make a bulleted list. Run. Swim. Bike.	- Run\n- Swim\n- Bike
+First, preheat the oven. Second, mix the flour. Third, bake it.	1. Preheat the oven\n2. Mix the flour\n3. Bake it|First, preheat the oven. Second, mix the flour. Third, bake it.|1. Preheat the oven.\n2. Mix the flour.\n3. Bake it.
+That was my first time there.	That was my first time there.
+It's on my list.	It's on my list.
+# format
+Hello new line how are you?	Hello\nhow are you?
+Open quote be brave close quote is my motto.	"Be brave" is my motto.
+This is a bold move.	This is a bold move.
+Hashtag throwback.	#throwback
+Please read this, make please bold.	**Please** read this.
+That's a good sign.	That's a good sign.
+The price is dollar sign five.	The price is $5.
+Go to example dot com slash help.	Go to example.com/help.
+# mixups
+Your going to love this.	You're going to love this.
+Its not fair.	It's not fair.
+I might of left it there.	I might have left it there.|I might've left it there.
+Turn right at your right hand side.	Turn right at your right hand side.|Turn right at your right-hand side.|Turn right at your right side.
+Is that your car over there?	Is that your car over there?
+Your welcome.	You're welcome.
+There is a lot to do.	There is a lot to do.
+Its all good.	It's all good.
+# code
+The function is camel case get user name.	The function is getUserName.
+Rename it to pascal case main view.	Rename it to MainView.
+Set the variable kebab case page title.	Set the variable page-title.
+# long
+So I talked to my teacher today and she said that if I turn in the essay by Friday I can still get full credit, but, um, I also have a math test on Thursday so I might need your help.	So I talked to my teacher today and she said that if I turn in the essay by Friday I can still get full credit, but I also have a math test on Thursday so I might need your help.
+I was thinking that maybe, like, we could do the, um, the presentation together, and then you could do the slides and I could do the talking.	I was thinking that maybe we could do the presentation together, and then you could do the slides and I could do the talking.

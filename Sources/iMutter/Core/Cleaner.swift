@@ -19,7 +19,7 @@ enum Cleaner {
     /// Words that hint at a correction, an edit, an emoji, a symbol or formatting.
     private static let corrections = #"\b(wait|sorry|actually|i mean|i meant|meant|or rather|make (that|it)|no no|oops|correction|not .{1,20} but|hold on|never ?mind|let me rephrase|start over)\b|\b(no|nope|nah),|, (or )?no\b"#
     /// Mix-ups that sound the same out loud.
-    private static let mixups = #"\b(should|could|would|must|might)(n['’]t)? of\b(?! course)|\bits (a|an|the|been|not|so|too|very|really|just|going|gonna|okay|ok|fine|time|my|your|all)\b|\bit['’]s own\b|\byour (welcome|right|wrong|kidding|going|gonna|not)\b|\b(their|there) (going|coming|not|gonna)\b|\bover they['’]re\b"#
+    private static let mixups = #"\b(should|could|would|must|might)(n['’]t)? of\b(?! course)|\bits (a|an|the|been|not|so|too|very|really|just|going|gonna|okay|ok|fine|time|my|your|all|about)\b|\bit['’]s own\b|\byour (so|too|very|really|the|a|an|welcome|right|wrong|kidding|going|gonna|not)\b|\b(their|there) (going|coming|not|gonna)\b|\bover they['’]re\b"#
     private static let edits = #"\b(scratch that|scratch|delete|undo|change|replace|instead( of)?|remove|swap|take out|strike that|forget that|add .{1,40} (after|before|to))\b"#
     private static let shapes = #"\b(emoji|emoticon|kaomoji|symbol|quote|quotes|unquote|parenthes[ie]s|bracket|bold|italics?|all caps|capital|caps|uppercase|lowercase|bullet|bullets|list|numbered|first(ly)?|second(ly)?|new ?line|new paragraph|next line|hashtag|hyphen|slash|backslash|underscore|dash|colon|semicolon|ampersand|percent|asterisk|arrow|sign|spelled|spell|clipboard)\b"#
     private static let math = #"\b(squared|cubed|to the power|plus|minus|times|divided by|equals|square root|pi|degrees|greater than|less than|over)\b"#
@@ -41,7 +41,7 @@ enum Cleaner {
         // A very long sentence usually needs better punctuation.
         if s.split(whereSeparator: { ".!?\n".contains($0) }).contains(where: { Phrase.words(String($0)).count > 30 }) { return true }
         // The same word twice in a row, or a false start.
-        return Phrase.matches(#"\b(\w+)[, ]+\1\b"#, s) || s.contains("-- ") || s.contains("...")
+        return Phrase.matches(#"\b(\w+)[, ]+\1\b"#, s.lowercased()) || s.contains("-- ") || s.contains("...")
     }
 
     /// True if this reaches back and changes something said before.
@@ -97,17 +97,72 @@ enum Cleaner {
         ("I like that they like to sing.", "I like that they like to sing."),
         ("You can walk or, uh, bike, or, um, take the bus.", "You can walk or bike, or take the bus."),
         ("Never mind, it's fine.", "Never mind, it's fine."),
+        ("Never mind, don't worry.", "Never mind, don't worry."),
+        ("I told her, no, and that's final.", "I told her, no, and that's final."),
+        ("The square root of sixteen is four.", "√16 = 4"),
         ("Its a pity, I should of kept it in it's box.", "It's a pity, I should have kept it in its box."),
+        ("Eight times three equals twenty four.", "8 × 3 = 24"),
+        ("Twelve divided by four.", "12 ÷ 4"),
+        ("B squared minus four equals zero.", "b² - 4 = 0"),
+        ("I've seen it three times, plus the trailer.", "I've seen it three times, plus the trailer."),
+        ("We made it airplane emoji.", "We made it ✈️"),
+        ("So proud of you one hundred emoji.", "So proud of you 💯"),
+        ("Thanks for coming new line talk soon.", "Thanks for coming\nTalk soon"),
+        ("He gave a bold answer.", "He gave a bold answer."),
+        ("Pack a towel. Add sunscreen after towel.", "Pack a towel and sunscreen."),
+        ("Save 3, no, 4 seats.", "Save 4 seats."),
+        ("My locker is two, no, seven, three, one.", "My locker is 731."),
+        ("The phone is at forty percent.", "The phone is at 40%."),
+        ("Hi all, new paragraph, the trip is on.", "Hi all,\n\nThe trip is on."),
+        ("It's like a maze in here.", "It's like a maze in here."),
+        ("That was really hard, make really italic.", "That was *really* hard."),
+        ("Name it snake case page id.", "Name it page_id."),
+        ("Pi times D.", "π × d"),
         ("The variable is snake case total count.", "The variable is total_count."),
     ]
 
-    static func clean(_ raw: String, _ r: CleanRules, names: [String] = []) async throws -> String {
+    /// "I can't come. Scratch that. I'll be there at eight." With a whole new sentence after it, the one before simply goes.
+    /// Anything shorter, like "scratch that, twelve", swaps a detail and needs the model.
+    static func scratched(_ s: String) -> String {
+        let command = #"(?:(?<=[.!?,])\s+(?:scratch|strike|delete|undo|forget) that|(?<!\b(?:to|can|you|just|not|don't|don’t|never|should|could|would|will|i|we))\s+(?:scratch|strike) that)(?:[.!]\s+|,\s+(?=(?:i|i['’]\w+|we|we['’]\w+|let['’]s|he|she|they|it|it['’]s|you)\b))"#
+        var s = s
+        while let hit = s.range(of: command, options: [.regularExpression, .caseInsensitive]) {
+            let next = s[hit.upperBound...], clause = next.prefix { !",.!?".contains($0) }
+            guard Phrase.words(String(clause)).count >= 3 else { break }
+            var before = s[..<hit.lowerBound]
+            while let last = before.last, ".!?, ".contains(last) { before.removeLast() }
+            let kept = before.range(of: #"[.!?]\s+(?=[^.!?]*$)"#, options: .regularExpression).map { String(before[..<$0.upperBound]) } ?? ""
+            s = kept + next.prefix(1).uppercased() + next.dropFirst()
+        }
+        return s
+    }
+
+    static func clean(_ heard: String, _ r: CleanRules, names: [String] = []) async throws -> String {
+        let raw = r.voiceEdits ? scratched(heard) : heard
+        if raw != heard, !needsModel(raw, r) { return raw }
         guard Phrase.words(raw).count > 0 else { return "" }
+        // Taking back the only sentence leaves nothing.
+        if r.voiceEdits, Phrase.matches(#"^[^.!?]+[.!?] (delete|remove) the last sentence[.!]?$"#, raw) { return "" }
         var messages = [["role": "system", "content": system(r)]]
         for (said, wanted) in shots { messages += [["role": "user", "content": said], ["role": "assistant", "content": wanted]] }
         messages.append(["role": "user", "content": raw])
         let answer = try await LanguageModel.shared.ask(messages, longest: Phrase.words(raw).count * 3 + 60)
-        return isSafe(answer, for: raw) ? answer : raw
+        guard isSafe(answer, for: raw) else { return raw }
+        // "I had to scratch that" is about an itch, not an edit, so losing it means the model misread it.
+        let talking = #"\b(to|can|you|didn['’]t|don['’]t|never|should|could|would|will) (scratch|delete|undo|forget) that\b"#
+        if Phrase.matches(talking, raw), !Phrase.matches(talking, answer), !Phrase.matches(#"(^|[.!?,]\s+)(scratch|strike|delete|undo|forget) that\b"#, raw) { return raw }
+        var out = unmarked(answer, for: raw)
+        // "He had had a long day" is right as it is.
+        if Phrase.matches(#"\bhad had\b"#, raw), !Phrase.matches(#"\bhad had\b"#, out), let hit = out.range(of: #"\bhad\b"#, options: .regularExpression) { out.replaceSubrange(hit, with: "had had") }
+        // A stumble the model left in. "Had had" and "that that" can be right, so they aren't here.
+        return r.fillers == .all ? out : out.replacingOccurrences(of: #"\b(we|the|a|and|he|they|my|to),? \1\b"#, with: "$1", options: [.regularExpression, .caseInsensitive])
+    }
+
+    /// "A bold move" isn't a request for bold, so marks only stay when someone asked for them.
+    static func unmarked(_ answer: String, for raw: String) -> String {
+        let asks = #"\b(make|put|turn|set|write|say|type)\b.*\b(bold|italics?)\b|\bin (bold|italics?)\b|\b(bold|italics?)( the)? (word|text|that|this|it)\b"#
+        guard !Phrase.matches(asks, raw), Phrase.matches(#"\b(bold|italics?)\b"#, raw) else { return answer }
+        return answer.replacingOccurrences(of: #"(\*\*|\*|_)(\S(?:.*?\S)?)\1"#, with: "$2", options: .regularExpression)
     }
 
     /// Cleaning only removes, fixes or converts. An answer full of new words means the model replied instead.
