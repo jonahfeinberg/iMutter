@@ -516,3 +516,14 @@ if (sounds) {
     try { await pair[0].play() } catch (err) { if (playing === pair && err.name !== 'AbortError') { stop(); $('.status', sounds).textContent = 'That sound didn’t load. Try again in a moment.' } }
   }
 }
+
+// The newest version and its size, straight from GitHub. Without an answer, the page just doesn't name a version.
+(() => {
+  const version = document.querySelector('[data-version]'), size = document.querySelector('[data-size]');
+  if (!version) return;
+  fetch('https://api.github.com/repos/jonahfeinberg/iMutter/releases/latest').then(r => r.ok ? r.json() : null).then(release => {
+    const number = /^v?(\d+(?:\.\d+)*)$/.exec(release?.tag_name ?? '')?.[1], file = release?.assets?.find(a => a.name === 'iMutter.zip');
+    if (number) version.textContent = ' ' + number;
+    if (size && file?.size) size.textContent = Math.round(file.size / 1048576) + ' MB';
+  }).catch(() => {});
+})();
