@@ -202,19 +202,21 @@ enum Checks {
         window.contentView = root
         window.orderFrontRegardless()
         try? await Task.sleep(for: .milliseconds(500))
-        for (name, state) in [("in", Dictation.State.listening), ("pop", .idle)] {
+        // Exact frames, 1/40 of a second apart.
+        view.setRunning(false)
+        for (name, state) in [("a-open", Dictation.State.listening), ("b-close", .idle)] {
             say.state = state
-            var shots: [Process] = []
-            for i in 0..<14 {
+            for i in 0..<21 {
+                for _ in 0..<3 { view.advance(0.025 / 3) }
+                CATransaction.flush()
+                try? await Task.sleep(for: .milliseconds(60))
                 let p = Process()
                 p.executableURL = URL(filePath: "/usr/sbin/screencapture")
                 p.arguments = ["-x", "-o", "-l", "\(window.windowNumber)", folder + "/\(name)-" + String(format: "%02d", i) + ".png"]
                 try? p.run()
-                shots.append(p)
-                try? await Task.sleep(for: .milliseconds(38))
+                while p.isRunning { try? await Task.sleep(for: .milliseconds(10)) }
             }
-            while shots.contains(where: \.isRunning) { try? await Task.sleep(for: .milliseconds(50)) }
-            try? await Task.sleep(for: .milliseconds(600))
+            for _ in 0..<60 { view.advance(0.02) }
         }
         window.close()
     }

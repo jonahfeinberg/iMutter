@@ -43,23 +43,25 @@ struct Shine: View {
     }
 }
 
-/// The bubble itself. It floats in with a wobble, moves with the voice, swirls while thinking, turns red for errors,
-/// and pops when it's done.
+/// The bubble itself. It swells up as if it's being blown, moves with the voice, swirls while thinking, turns red for
+/// errors, and snaps shut when it's done. It's solid the whole time: only its shape moves.
 final class BubbleView: NSView {
-    /// The view is this much wider than the bubble, to leave room for wobbling and droplets.
+    /// The view is this much wider than the bubble, to leave room for wobbling and floating up.
     static let room: CGFloat = 2.6
     private let body = NSView(), holder = NSView()
     private var shine: NSHostingView<Shine>!
     private var link: CADisplayLink?
-    private var level = 0.0, shrink = 1.0, turn = 0.0, lastTime = 0.0
+    private var level = 0.0, shrink = 1.0, turn = 0.0, lastTime = 0.0, clock = 0.0
     private var made: (Choices.Bend, CGFloat)?
     private let read: () -> (state: Dictation.State, level: Double)
     private var state = Dictation.State.idle
 
-    /// Springs for size and height, and how far through the pop it is.
-    private var scale = 0.0, scaleSpeed = 0.0, lift = 0.0, liftSpeed = 0.0, alpha = 0.0
-    private var pop: Double?
-    private let droplets: [CAShapeLayer] = (0..<9).map { _ in CAShapeLayer() }, ring = CAShapeLayer()
+    /// Springs for size, height and wobble. Wobble makes it wide one moment and tall the next.
+    private var scale = Spring(pull: 190, drag: 18), lift = Spring(pull: 150, drag: 19), wobble = Spring(pull: 820, drag: 10)
+    private var hasFilled = false
+    /// Seconds since it started closing, and how big it was then.
+    private var closing: Double?
+    private var closedFrom = 1.0
     /// 1 floats up from below, -1 drops from above.
     var from = 1.0
     /// Lets the person drag the bubble to another corner.
@@ -77,7 +79,7 @@ final class BubbleView: NSView {
         addSubview(body)
         body.addSubview(holder)
         body.addSubview(shine)
-        for d in droplets + [ring] { d.opacity = 0; layer?.addSublayer(d) }
+        body.isHidden = true
         resize(size)
     }
 
@@ -111,7 +113,7 @@ final class BubbleView: NSView {
         link?.invalidate()
         link = nil
         guard window != nil else { return }
-        link = displayLink(target: self, selector: #selector(step))
+        link = displayLink(target: self, selector: #selector(tick))
         link?.add(to: .main, forMode: .common)
     }
 
@@ -130,51 +132,74 @@ final class BubbleView: NSView {
 
     // MARK: Movement
 
-    private func appear(_ calm: Bool) {
-        pop = nil
-        for d in droplets + [ring] { d.opacity = 0 }
-        guard alpha < 0.5 else { return }
-        (scale, scaleSpeed, lift, liftSpeed) = calm ? (1, 0, 0, 0) : (0.12, 5, -Double(size) * 0.72 * from, Double(size) * 3 * from)
+    private struct Spring {
+        let pull: Double, drag: Double
+        var at = 0.0, speed = 0.0
+        init(pull: Double, drag: Double) { self.pull = pull; self.drag = drag }
+        mutating func step(_ d: Double, to goal: Double) { speed += (pull * (goal - at) - drag * speed) * d; at += speed * d }
     }
 
-    @objc private func step() {
-        setGlass()
-        let (state, loud) = read()
-        let now = CACurrentMediaTime(), dt = min(now - lastTime, 0.05), calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    private static let swell = 0.08, snap = 0.14
+
+    private func open() {
+        // Coming back while it's still closing carries on from the size it has.
+        if closing == nil { (scale.at, scale.speed) = (0, 1.5); (lift.at, lift.speed) = (-Double(size) * 0.42 * from, 0) }
+        closing = nil
+        hasFilled = false
+        // Tall and narrow at first, like a drop being pulled off a wand.
+        wobble.speed = -3.4
+    }
+
+    @objc private func tick() {
+        let now = CACurrentMediaTime(), dt = min(now - lastTime, 0.05)
         lastTime = now
+        advance(dt)
+    }
+
+    /// Moves everything on by some seconds.
+    func advance(_ dt: Double) {
+        setGlass()
+        let (state, loud) = read(), calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if state != self.state {
-            if self.state == .idle { appear(calm) } else if state == .idle { pop = 0 }
+            if self.state == .idle { open() } else if state == .idle { closing = 0; closedFrom = scale.at } else { wobble.speed += 3 }
             self.state = state
             if state != .idle { shine.rootView = Shine(state: state) }
         }
+        clock += dt
         level += ((state == .listening && !calm ? loud : 0.12) - level) * min(dt * 12, 1)
         turn += calm ? 0 : dt * (0.6 + level * 2.2)
-        // Small steps keep the springs steady even when a frame is late.
-        for _ in 0..<4 where pop == nil && state != .idle {
-            let d = dt / 4
-            scaleSpeed += (240 * (1 - scale) - 15 * scaleSpeed) * d
-            scale += scaleSpeed * d
-            liftSpeed += (150 * -lift - 13 * liftSpeed) * d
-            lift += liftSpeed * d
-        }
-        var bigger = max(scale, 0.02)
-        if state != .idle { alpha = min(1, alpha + dt * 9) }
-        if let p = pop {
-            let next = p + dt / (calm ? 0.2 : 0.42)
-            pop = next
-            bigger *= calm ? 1 : 1 + 0.26 * min(next / 0.28, 1)
-            alpha = max(0, 1 - max(0, next - (calm ? 0 : 0.14)) / (calm ? 1 : 0.16))
-            if !calm { splash(next) }
-            if next >= 1 { pop = nil; alpha = 0; scale = 0 }
-        }
 
-        // A stretch along a slowly turning line, like a soap bubble wobbling, plus a squash from moving up and down.
-        let h = size / 2, soft = 0.02 + 0.15 * level * (0.75 + 0.25 * sin(now * 9)), grow = bigger * (1 + 0.06 * level)
-        let speed = max(-0.24, min(0.24, abs(liftSpeed) / Double(size) * 0.055 - scaleSpeed * 0.018))
+        if let t = closing.map({ $0 + dt }) {
+            closing = t
+            // A quick breath out, then it snaps to nothing, faster and faster.
+            let x = (t - Self.swell) / Self.snap
+            scale.at = closedFrom * (x < 0 ? 1 + 0.09 * sin((1 + x * Self.snap / Self.swell) * .pi / 2) : 1.09 * max(0, 1 - x * x * x))
+            scale.speed = 0
+            // It squeezes tall as it goes.
+            if x > 0 { wobble.speed -= 26 * dt }
+            if t > Self.swell + Self.snap { closing = nil; scale.at = 0 }
+        } else if state != .idle {
+            // Small steps keep the springs steady even when a frame is late.
+            for _ in 0..<6 {
+                scale.step(dt / 6, to: 1)
+                lift.step(dt / 6, to: 0)
+                if !hasFilled, scale.at >= 1 { hasFilled = true; wobble.speed += 3.2 }
+            }
+        }
+        for _ in 0..<6 { wobble.step(dt / 6, to: 0) }
+        if calm {
+            // Without motion, a plain fade is kinder.
+            alphaValue += ((closing == nil && state != .idle ? 1 : 0) - alphaValue) * min(dt * 14, 1)
+            (scale.at, lift.at, wobble.at) = (state == .idle && closing == nil ? 0 : 1, 0, 0)
+        } else { alphaValue = 1 }
+
+        // A stretch along a slowly turning line, like a soap bubble in a breeze, on top of the wobble.
+        let h = size / 2, soft = (0.02 + 0.15 * level * (0.75 + 0.25 * sin(clock * 9))) * min(scale.at, 1), grow = max(scale.at, 0.001) * (1 + 0.06 * level)
+        let wide = max(-0.2, min(0.2, wobble.at))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        var t = CATransform3DMakeTranslation(h, h + lift, 0)
-        t = CATransform3DScale(t, 1 - speed, 1 + speed, 1)
+        var t = CATransform3DMakeTranslation(h, h + lift.at, 0)
+        t = CATransform3DScale(t, 1 + wide, 1 - wide, 1)
         t = CATransform3DRotate(t, turn, 0, 0, 1)
         t = CATransform3DScale(t, (1 + soft) * grow, (1 - soft) * grow, 1)
         t = CATransform3DRotate(t, -turn, 0, 0, 1)
@@ -183,30 +208,7 @@ final class BubbleView: NSView {
         holder.layer?.masksToBounds = false
         holder.layer?.transform = CATransform3DMakeScale(shrink, shrink, 1)
         shine.layer?.transform = CATransform3DMakeScale(size / 40, size / 40, 1)
-        CATransaction.commit()
-        body.alphaValue = alpha
-        body.isHidden = alpha < 0.01
-    }
-
-    /// The film breaks: a thin ring spreads and small drops fly out and fall.
-    private func splash(_ p: Double) {
-        let q = min(max((p - 0.14) / 0.86, 0), 1), out = 1 - pow(1 - q, 3), c = CGPoint(x: bounds.midX, y: bounds.midY + lift), s = Double(size)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        for (i, d) in droplets.enumerated() {
-            let a = Double(i) / Double(droplets.count) * 2 * .pi + 0.35 + Double(i % 3) * 0.14, far = s * (0.55 + (0.42 + 0.13 * Double(i * 7 % 4) / 3) * out), r = s * (0.042 + 0.022 * Double(i * 5 % 3)) * (1 - 0.55 * q)
-            d.path = CGPath(ellipseIn: .init(x: c.x + cos(a) * far - r, y: c.y + sin(a) * far - r - s * 0.2 * q * q, width: r * 2, height: r * 2), transform: nil)
-            d.fillColor = CGColor(srgbRed: 0.93, green: 0.97, blue: 1, alpha: 0.95)
-            d.strokeColor = CGColor(srgbRed: 0.2, green: 0.36, blue: 0.62, alpha: 0.4)
-            d.lineWidth = 0.6
-            d.opacity = p < 0.14 ? 0 : Float(1 - q * q)
-        }
-        let r = s * (0.6 + 0.3 * out)
-        ring.path = CGPath(ellipseIn: .init(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2), transform: nil)
-        ring.fillColor = nil
-        ring.strokeColor = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.85)
-        ring.lineWidth = s * 0.035 * (1 - q)
-        ring.opacity = p < 0.14 ? 0 : Float(pow(1 - q, 1.6))
+        body.isHidden = scale.at < 0.03
         CATransaction.commit()
     }
 }
