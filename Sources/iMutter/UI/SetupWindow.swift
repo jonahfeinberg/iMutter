@@ -191,7 +191,7 @@ private struct Hello: View {
         ZStack {
             Sky()
             VStack(spacing: 0) {
-                QuoteShow(examples: Scenes.hello, bubble: 210, type: 60).frame(height: 350)
+                QuoteShow(examples: Scenes.hello, bubble: 152, type: 54).frame(height: 350)
                 VStack(spacing: 13) {
                     Text("You mutter, it gets typed!").font(.system(size: 42, weight: .bold)).tracking(-1.2)
                     Text("Hold \(Settings.shared.choices.talkKey.words) in any app and talk. iMutter types as you go, and fixes it when you change your mind.").font(.system(size: 16.5)).lineSpacing(3).multilineTextAlignment(.center).frame(maxWidth: 480).opacity(0.85)
@@ -209,7 +209,7 @@ private struct AllSet: View {
         ZStack {
             Sky()
             VStack(spacing: 0) {
-                QuoteShow(examples: Scenes.done, bubble: 190, type: 60).frame(height: 330)
+                QuoteShow(examples: Scenes.done, bubble: 152, type: 58).frame(height: 330)
                 VStack(spacing: 13) {
                     Text("You’re all set! Enjoy iMutter.").font(.system(size: 42, weight: .bold)).tracking(-1.2)
                     HStack(spacing: 8) { Text("Hold"); Keys(keys: Settings.shared.choices.talkKey.labels); Text("anywhere to start.") }.font(.system(size: 16.5))

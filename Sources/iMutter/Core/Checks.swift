@@ -164,7 +164,7 @@ enum Checks {
     @MainActor
     private static func scenes(_ folder: String) async {
         let show = VStack(spacing: 0) {
-            QuoteShow(examples: Scenes.hello, bubble: 210, type: 60).frame(height: 330)
+            QuoteShow(examples: Scenes.hello, bubble: 152, type: 54).frame(height: 330)
             HStack(spacing: 0) { QuoteShow(examples: Scenes.privacy, bubble: 150, type: 48).frame(width: 450); SpokenShow(examples: Scenes.live, quoteSize: 21) { $0.frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading).padding().background(.white) }.padding(20) }.frame(height: 300)
         }.frame(width: 900).background(Color(red: 0.75, green: 0.89, blue: 1))
         let window = NSWindow(contentRect: .init(x: 100, y: 100, width: 900, height: 630), styleMask: .borderless, backing: .buffered, defer: false)
@@ -172,13 +172,14 @@ enum Checks {
         window.level = .floating
         window.contentView = NSHostingView(rootView: show)
         window.orderFrontRegardless()
-        for i in 0..<16 {
+        for i in 0..<48 {
             let p = Process()
             p.executableURL = URL(filePath: "/usr/sbin/screencapture")
             p.arguments = ["-x", "-o", "-l", "\(window.windowNumber)", folder + "/scene-" + String(format: "%02d", i) + ".png"]
             try? p.run()
-            try? await Task.sleep(for: .milliseconds(775))
+            try? await Task.sleep(for: .milliseconds(200))
         }
+        try? await Task.sleep(for: .seconds(1))
         window.close()
     }
 
@@ -234,7 +235,15 @@ enum Checks {
             process.waitUntilExit()
         }
         Overlay.shared.begin()
-        for page in SettingsWindow.Page.allCases where only != "setup" { SettingsWindow.shared.show(page); await shoot("settings-" + page.rawValue.replacingOccurrences(of: " ", with: "-")) }
+        for page in SettingsWindow.Page.allCases where only != "setup" { SettingsWindow.shared.show(page); let name = "settings-" + page.rawValue.replacingOccurrences(of: " ", with: "-")
+            await shoot(name)
+            // The bottom of the page too.
+            func scroller(_ v: NSView?) -> NSScrollView? { (v as? NSScrollView) ?? v?.subviews.lazy.compactMap { scroller($0) }.first }
+            if let s = scroller(NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) }?.contentView), let page = s.documentView, page.frame.height > s.contentView.bounds.height + 8 {
+                s.contentView.scroll(to: .init(x: 0, y: page.isFlipped ? page.frame.height - s.contentView.bounds.height : 0))
+                await shoot(name + "-end")
+            }
+        }
         print("in the Dock while open:", NSApp.activationPolicy() == .regular)
         SettingsWindow.shared.close()
         try? await Task.sleep(for: .milliseconds(600))

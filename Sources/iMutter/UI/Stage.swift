@@ -39,54 +39,6 @@ private struct Clock {
 
 private func ease(_ x: Double) -> Double { let t = min(max(x, 0), 1); return t * t * (3 - 2 * t) }
 
-/// Big quoted words. The bubble sweeps over them and leaves the typed result behind it.
-struct QuoteShow: View {
-    let examples: [Example]
-    var bubble: CGFloat = 180
-    var type: CGFloat = 56
-    var state = Dictation.State.listening
-    @Environment(\.accessibilityReduceMotion) private var calm
-    @State private var start = Date()
-    private let length = 6.2
-    var body: some View {
-        GeometryReader { g in
-            TimelineView(.animation) { c in
-                let clock = Clock(c.date, since: start, count: examples.count, length: length), t = clock.time
-                let example = examples[clock.index % examples.count], forward = clock.index % 2 == 0
-                let sweep = ease((t - 2.1) / 1.5), across = forward ? sweep : 1 - sweep
-                let edge = min(0.5, 0.56 * bubble / g.size.width), x = g.size.width * (edge + (1 - 2 * edge) * across)
-                // The line starts behind the bubble and ends ahead of it, so nothing shows early or gets left over.
-                let line = x + (across - 0.5) * (bubble * 1.12 + 60)
-                let now = c.date.timeIntervalSince(start), y = g.size.height * 0.5 + 7 * sin(now * 1.3), leaving = 1 - ease((t - length + 0.35) / 0.35)
-                ZStack {
-                    said(example, t).mask { side(line, g.size.width, keepsRight: forward) }.opacity(calm && t > 2.6 ? 0 : 1)
-                    got(example).opacity(leaving).mask { side(line, g.size.width, keepsRight: !forward) }.opacity(calm ? (t > 2.6 ? 1 : 0) : 1)
-                    if !calm { BubblePreview(state: state, size: bubble).position(x: x, y: y) }
-                }.frame(width: g.size.width, height: g.size.height)
-            }
-        }
-        .accessibilityElement().accessibilityLabel(examples.map { "You say: \($0.said). It types: \($0.got)" }.joined(separator: ". "))
-    }
-
-    private func said(_ e: Example, _ t: Double) -> some View {
-        let words = ("“" + e.said + "”").components(separatedBy: " ")
-        var out = AttributedString()
-        for (i, word) in words.enumerated() {
-            var piece = AttributedString((i == 0 ? "" : " ") + word)
-            piece.foregroundColor = deep.opacity(0.66 * ease((t - Double(i) * 1.5 / Double(words.count)) / 0.28))
-            out += piece
-        }
-        return Text(out).font(.system(size: type * 0.8, weight: .medium)).tracking(-type * 0.02).multilineTextAlignment(.center).lineSpacing(-2).padding(.horizontal, 40)
-    }
-    private func got(_ e: Example) -> some View {
-        Text(e.got).font(.system(size: type * 1.08, weight: .bold)).tracking(-type * 0.032).foregroundStyle(deep).multilineTextAlignment(.center).padding(.horizontal, 40)
-    }
-    /// Shows only what's on one side of a line that travels under the bubble.
-    private func side(_ at: CGFloat, _ width: CGFloat, keepsRight: Bool) -> some View {
-        Rectangle().padding(.horizontal, -24).offset(x: keepsRight ? at + 24 : at - width - 24).blur(radius: 7)
-    }
-}
-
 /// Words lighting up as they're said, with the page filling in to match.
 struct SpokenShow<Page: View>: View {
     let examples: [Example]

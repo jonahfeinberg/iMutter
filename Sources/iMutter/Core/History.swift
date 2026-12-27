@@ -24,6 +24,8 @@ final class History {
     private init() {
         totals = UserDefaults.standard.data(forKey: "totals").flatMap { try? JSONDecoder().decode(Totals.self, from: $0) } ?? Totals()
         recent = (try? Data(contentsOf: Paths.history)).flatMap { try? JSONDecoder().decode([Dictated].self, from: $0) } ?? []
+        // Made-up numbers, for pictures of the Stats page.
+        if ProcessInfo.processInfo.environment["IMUTTER_STATS"] != nil { totals = Totals(words: 12_480, seconds: 5_310, dictations: 214, corrections: 37, wordCounts: ["thursday": 48, "awesome": 41, "practice": 29, "tomorrow": 22, "pizza": 13], letters: ["e": 900], emoji: ["🔥": 12]) }
         // Words left over from a crash.
         if let lost = try? String(contentsOf: Paths.unfinished, encoding: .utf8), !lost.isEmpty { recent.insert(Dictated(app: "Recovered", raw: lost, text: lost), at: 0) }
         try? FileManager.default.removeItem(at: Paths.unfinished)

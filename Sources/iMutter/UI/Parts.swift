@@ -20,6 +20,8 @@ let edge = pair(0x8C9BAE, 0x8290A3)
 let paper = pair(0xFFFFFF, 0x15181E)
 let side = pair(0xF3F7FC, 0x1B1F27)
 let card = pair(0xF4F7FB, 0x222833)
+/// Groups of settings: nearly the page's own color, with a thin outline.
+let panel = pair(0xFCFDFF, 0x1C212A)
 let field = pair(0xFFFFFF, 0x15181E)
 let line = pair(0xDCE4EE, 0x3B4452)
 let ink = pair(0x0C1B2E, 0xF1F5FA)
@@ -71,7 +73,7 @@ struct Card<Content: View>: View {
                         row
                     }
                 }
-            }.background(card, in: .rect(cornerRadius: 14))
+            }.background(panel, in: .rect(cornerRadius: 15)).overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(line.opacity(0.75)))
         }
     }
 }
@@ -123,7 +125,14 @@ struct Switch: View {
     var about = ""
     @Binding var on: Bool
     init(_ title: String, _ about: String = "", on: Binding<Bool>) { self.title = title; self.about = about; _on = on }
-    var body: some View { Row(title: title, about: about) { Toggle(title, isOn: $on).labelsHidden().toggleStyle(.switch).tint(accent) } }
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovers = false
+    var body: some View {
+        Row(title: title, about: about) { Toggle(title, isOn: $on).labelsHidden().toggleStyle(.switch).tint(accent) }
+            .background(hovers && isEnabled ? accent.opacity(0.05) : .clear, in: .rect(cornerRadius: 14)).contentShape(.rect)
+            // The whole row works, not just the little switch.
+            .onTapGesture { if isEnabled { withAnimation(.easeOut(duration: 0.18)) { on.toggle() } } }.onHover { hovers = $0 }.animation(.easeOut(duration: 0.12), value: hovers)
+    }
 }
 
 /// A row of choices with a pill that slides to the one you pick.

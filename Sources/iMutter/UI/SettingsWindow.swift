@@ -30,11 +30,12 @@ final class SettingsWindow {
 
 private struct SettingsView: View {
     @Bindable var model: SettingsWindow.Model
+    @Namespace private var space
     private let groups: [[SettingsWindow.Page]] = [[.general, .talking, .cleanup, .style], [.words, .snippets, .bubble, .sounds], [.models, .privacy, .plugins, .stats, .about]]
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 13) {
-                ForEach(groups, id: \.self) { pages in VStack(spacing: 2) { ForEach(pages, id: \.self) { SideRow(page: $0, isOn: model.page == $0) { model.page = $0 } } } }
+                ForEach(groups, id: \.self) { pages in VStack(spacing: 2) { ForEach(pages, id: \.self) { SideRow(page: $0, isOn: model.page == $0, space: space) { model.page = $0 } } } }
                 Spacer(minLength: 0)
                 HStack(spacing: 4) { Text("Made by").foregroundStyle(faint); Link("Jonah Feinberg", destination: URL(string: "https://jonahfeinberg.com")!).foregroundStyle(accentText).pointerStyle(.link) }.font(.system(size: 12.5)).padding(.leading, 10)
             }
@@ -45,18 +46,19 @@ private struct SettingsView: View {
                     PageView(page: model.page).buttonStyle(QuietButton(small: true))
                 }.frame(maxWidth: 620, alignment: .leading).padding(.horizontal, 36).padding(.top, 40).padding(.bottom, 36).frame(maxWidth: .infinity)
             }.id(model.page).transition(.opacity)
-        }.animation(.easeOut(duration: 0.18), value: model.page)
+        }.animation(.spring(duration: 0.32, bounce: 0.12), value: model.page)
     }
 }
 
 private struct SideRow: View {
-    let page: SettingsWindow.Page, isOn: Bool, pick: (SettingsWindow.Page) -> Void
+    let page: SettingsWindow.Page, isOn: Bool, space: Namespace.ID, pick: (SettingsWindow.Page) -> Void
     @State private var hovers = false
     var body: some View {
         Button { pick(page) } label: {
             HStack(spacing: 10) { Image(systemName: page.icon).font(.system(size: 13.5, weight: .medium)).frame(width: 20).foregroundStyle(isOn ? .white : mark); Text(page.rawValue).fontWeight(isOn ? .semibold : .regular) }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 33)
-                .foregroundStyle(isOn ? .white : ink).background(isOn ? accent : hovers ? accent.opacity(0.09) : .clear, in: .rect(cornerRadius: 9)).contentShape(.rect)
+                .foregroundStyle(isOn ? .white : ink)
+                .background { if isOn { RoundedRectangle(cornerRadius: 9).fill(accent).matchedGeometryEffect(id: "page", in: space) } else if hovers { RoundedRectangle(cornerRadius: 9).fill(accent.opacity(0.09)) } }.contentShape(.rect)
         }.buttonStyle(.plain).onHover { hovers = $0 }.accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
@@ -114,10 +116,17 @@ struct ShorthandPicker: View {
     @Binding var style: WritingStyle
     @State private var phrase = ""
     @State private var short = ""
+    @State private var showsAll = false
     private static let usual: Set<String> = ["because", "I don’t know", "to be honest", "not gonna lie", "right now", "oh my god", "what the f***", "though", "by the way", "on my way"]
     private var all: [(String, String)] {
         let known = Set(WritingStyle.shorthand.map(\.0))
         return (style.short ?? [:]).filter { !known.contains($0.key) }.sorted { $0.key < $1.key } + WritingStyle.shorthand
+    }
+    /// The ones in use, and enough common ones to fill a few rows.
+    private var some: [(String, String)] {
+        let picked = Set((style.short ?? [:]).keys)
+        var left = max(0, 9 - picked.count)
+        return all.filter { if picked.contains($0.0) { return true }; left -= 1; return left >= 0 }
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -125,7 +134,8 @@ struct ShorthandPicker: View {
                 Button("Use the usual ones") { withAnimation { var new = style.short ?? [:]; for (long, s) in WritingStyle.shorthand where Self.usual.contains(long) && new[long] == nil { new[long] = s }; style.short = new } }
                 Button("Clear") { withAnimation { style.short = nil } }.disabled(style.short?.isEmpty != false)
             }.buttonStyle(QuietButton(small: true))
-            LazyVGrid(columns: [.init(.adaptive(minimum: 184), spacing: 8)], spacing: 8) { ForEach(all, id: \.0) { long, usual in tile(long, usual) } }
+            LazyVGrid(columns: [.init(.adaptive(minimum: 184), spacing: 8)], spacing: 8) { ForEach(showsAll ? all : some, id: \.0) { long, usual in tile(long, usual) } }
+            if some.count < all.count { Button(showsAll ? "Show fewer" : "Show all \(all.count)", systemImage: showsAll ? "chevron.up" : "chevron.down") { withAnimation(.easeOut(duration: 0.22)) { showsAll.toggle() } }.buttonStyle(QuietButton(small: true)) }
             HStack(spacing: 8) {
                 TextField("Your own phrase", text: $phrase)
                 Image(systemName: "arrow.right").foregroundStyle(faint)
@@ -243,12 +253,12 @@ private struct General: View {
     @Binding var c: Choices
     @State private var login = LoginItem.isOn
     var body: some View {
+        Banner(height: 178) { KeyStage(keys: c.talkKey) }
         KeysCard(c: $c, title: "Keys")
-        Text("Tap the talk keys twice to go hands-free, and once more to stop. Esc cancels.").font(.system(size: 12.5)).foregroundStyle(faint).padding(.horizontal, 4)
+        LookPicker(look: $c.look)
         Card(title: "App") {
             Switch("Open at login", on: $login).onChange(of: login) { LoginItem.set(login); login = LoginItem.isOn }
             MicrophonePick(c: $c)
-            Pick("Appearance", $c.look).onChange(of: c.look) { Look.update() }
             Row(title: "Setup guide", about: "Go through permissions and choices again.") { Button("Replay") { SetupWindow.shared.show() } }
         }
     }
@@ -333,7 +343,7 @@ struct SendItCard: View {
 
 @MainActor
 enum Apps {
-    static func name(_ id: String) -> String { NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? (id == "com.hnc.Discord" ? "Discord" : id) }
+    static func name(_ id: String) -> String { NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? (["com.hnc.Discord": "Discord", "net.whatsapp.WhatsApp": "WhatsApp"][id] ?? id.split(separator: ".").last.map(String.init) ?? id) }
     static func choose() -> String? {
         let panel = NSOpenPanel()
         panel.directoryURL = URL(filePath: "/Applications")
@@ -396,6 +406,7 @@ private struct WordsPage: View {
     @State private var new = ""
     @State private var listening: UUID?
     var body: some View {
+        BannerText(examples: [Example(said: "ask zeez if I mutter is open", got: "Ask Aziz if iMutter is open.", mark: "Aziz")])
         Card(title: "Always spell these right") {
             ForEach(c.words) { word in
                 Row(title: word.word, about: listening == word.id ? "Listening. Say it once…" : word.heardAs.isEmpty ? "Say it so iMutter knows how it sounds to the speech model." : "Also heard as " + word.heardAs.map { "“\($0)”" }.joined(separator: ", ")) {
@@ -440,7 +451,13 @@ private struct WordsPage: View {
 
 private struct SnippetsPage: View {
     @Binding var c: Choices
+    /// The person's own snippets, or one to show the idea.
+    private var shown: [Example] {
+        let mine = c.snippets.filter { !$0.say.isEmpty && !$0.get.isEmpty }.prefix(4).map { Example(said: $0.say, got: $0.get) }
+        return mine.isEmpty ? [Example(said: "running late", got: "Running late, be there in [minutes]!")] : Array(mine)
+    }
     var body: some View {
+        BannerText(examples: shown, follows: false).id(shown.map(\.got))
         Card(title: "Say this, get that") {
             ForEach($c.snippets) { $s in
                 HStack {
@@ -483,14 +500,18 @@ private struct ModelsPage: View {
     @State private var loaded = false
     @State private var used = 0
     var body: some View {
+        Banner(height: 172) {
+            MemoryStage(used: used, isLoaded: loaded, canLoad: d.language == .ready) {
+                Task { if loaded { await LanguageModel.shared.unload() } else { try? await LanguageModel.shared.load() }; loaded = await LanguageModel.shared.isLoaded; used = await LanguageModel.shared.memory() + LanguageModel.footprint(getpid()) }
+            }
+        }
         Card(title: "On this Mac") {
             Row(title: "Listening", about: "Parakeet by NVIDIA, about 465 MB.") { DownloadStatus(status: d.speech, get: d.getSpeech) }
-            Row(title: "Understanding", about: "Gemma 4 by Google, 5.2 GB. A smaller one is planned.") { DownloadStatus(status: d.language, get: d.getLanguage) }
+            Row(title: "Understanding", about: "Gemma 4 by Google, 5.2 GB.") { DownloadStatus(status: d.language, get: d.getLanguage) }
         }
         Card(title: "Memory") {
             Pick("Unload when idle", "Frees about 3 GB. The next use takes a moment longer.", $c.unloadMinutes, unloadTimes)
             Switch("Unload on low battery", on: $c.unloadsOnLowBattery)
-            Row(title: used == 0 ? "Right now" : "Using \((Double(used) / 1e9).formatted(.number.precision(.fractionLength(1)))) GB right now", about: loaded ? "Gemma is loaded." : "Gemma isn’t loaded. It loads when you talk.") { Button(loaded ? "Unload" : "Load") { Task { if loaded { await LanguageModel.shared.unload() } else { try? await LanguageModel.shared.load() }; loaded = await LanguageModel.shared.isLoaded } }.disabled(d.language != .ready) }
         }.task { while !Task.isCancelled { loaded = await LanguageModel.shared.isLoaded; used = await LanguageModel.shared.memory() + LanguageModel.footprint(getpid()); try? await Task.sleep(for: .seconds(2)) } }
     }
 }
@@ -499,8 +520,9 @@ private struct PrivacyPage: View {
     @Binding var c: Choices
     @State private var tick = 0
     var body: some View {
+        Banner(height: 178) { QuoteShow(examples: Scenes.privacy, bubble: 104, type: 38) }
+        Label("Nothing you say leaves this Mac. The internet is only used to download models and to check for updates when you ask.", systemImage: "lock.fill").font(.system(size: 13)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
         Card(title: "Your words") {
-            Row(title: "Nothing you say leaves this Mac", about: "The internet is only used to download models and when you press Check for updates.") { Label { Text("Private") } icon: { Image(systemName: "lock.fill").foregroundStyle(.green) } }
             Pick("Keep history", "", $c.history).onChange(of: c.history) { History.shared.tidy() }
             Row(title: "Clear history", about: "Removes recent dictations now.") { Button("Clear") { History.shared.clear() } }
             Switch("Turn off in password fields", on: $c.skipsPasswords)
@@ -521,9 +543,16 @@ private struct PluginsPage: View {
     @Binding var c: Choices
     @State private var all = Plugin.all()
     var body: some View {
-        Card(title: "Installed") {
+        if all.isEmpty {
+            VStack(spacing: 7) {
+                Image(systemName: "puzzlepiece.extension").font(.system(size: 30, weight: .light)).foregroundStyle(mark).padding(.bottom, 4)
+                Text("No plugins yet").font(.system(size: 16, weight: .semibold))
+                Text("Drop a plugin into the folder and it shows up here.").font(.system(size: 13)).foregroundStyle(faint)
+            }.frame(maxWidth: .infinity).padding(.vertical, 34)
+        }
+        Card(title: all.isEmpty ? "" : "Installed") {
             ForEach(all) { p in Switch(p.info.name, p.info.about ?? "", on: Binding { c.pluginsOn.contains(p.id) } set: { on in c.pluginsOn.removeAll { $0 == p.id }; if on { c.pluginsOn.append(p.id) } }) }
-            Row(title: all.isEmpty ? "No plugins yet" : "Plugins folder", about: "Each plugin is a folder with a script that changes your finished text. Only turn on ones you trust: they can do anything a program can.") {
+            Row(title: "Plugins folder", about: "Each plugin is a folder with a script that changes your finished text. Only turn on ones you trust: they can do anything a program can.") {
                 HStack { Button("Reload") { all = Plugin.all() }; Button("Open folder") { NSWorkspace.shared.open(Paths.plugins) } }
             }
         }
@@ -537,31 +566,142 @@ private struct StatsPage: View {
     @State private var h = History.shared
     var body: some View {
         let t = h.totals, saved = max(0, Double(t.words) / 40 * 60 - t.seconds)
-        Card(title: "So far") {
-            number("Words spoken", "", t.words.formatted())
-            number("Time saved", "Compared with typing 40 words a minute.", Duration.seconds(saved).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
-            number("Speaking speed", "", t.seconds > 5 ? "\(Int(Double(t.words) / t.seconds * 60)) words a minute" : "Not yet")
+        let words = t.wordCounts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.prefix(5)
+        Banner(height: 178) {
+            VStack(spacing: 3) {
+                Text(t.words, format: .number).font(.system(size: 64, weight: .bold)).tracking(-2).monospacedDigit().contentTransition(.numericText())
+                Text(t.words == 0 ? "words so far. Hold \(Settings.shared.choices.talkKey.words) and say something." : t.words == 1 ? "word spoken instead of typed" : "words spoken instead of typed").font(.system(size: 15, weight: .medium))
+            }.foregroundStyle(deep).accessibilityElement(children: .combine)
         }
-        Card(title: "Fun facts") {
-            number("Most used word", "Not counting words like “the”.", t.wordCounts.max { $0.value < $1.value }.map { "“\($0.key)”" } ?? "Not yet")
-            number("Most used letter", "", t.letters.max { $0.value < $1.value }?.key ?? "Not yet")
-            number("Most used emoji", "", t.emoji.max { $0.value < $1.value }?.key ?? "Not yet")
-            number("Times you changed your mind", "", t.corrections.formatted())
-            Row(title: "Start over") { Button("Reset stats") { h.clearStats() } }
+        LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 10), count: 3), spacing: 10) {
+            tile("Time saved", Duration.seconds(saved).formatted(.units(allowed: [.hours, .minutes], width: .narrow)))
+            tile("Words a minute", t.seconds > 5 ? "\(Int(Double(t.words) / t.seconds * 60))" : "–")
+            tile("Minds changed", t.corrections.formatted())
+            tile("Top emoji", t.emoji.max { $0.value < $1.value }?.key ?? "–")
+            tile("Top letter", t.letters.max { $0.value < $1.value }?.key.uppercased() ?? "–")
+            tile("Times you talked", t.dictations.formatted())
         }
+        if let most = words.first?.value {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Words you say most").font(.system(size: 14, weight: .semibold))
+                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 9) {
+                    ForEach(Array(words), id: \.key) { word, count in
+                        GridRow {
+                            Text(word).lineLimit(1)
+                            GeometryReader { g in Capsule().fill(accent).frame(width: max(8, g.size.width * Double(count) / Double(most))) }.frame(height: 8)
+                            Text(count, format: .number).monospacedDigit().foregroundStyle(faint).gridColumnAlignment(.trailing)
+                        }.accessibilityElement(children: .combine)
+                    }
+                }
+            }
+        }
+        HStack { Text("Time saved is compared with typing 40 words a minute.").font(.system(size: 12.5)).foregroundStyle(faint); Spacer(); Button("Reset stats") { withAnimation { h.clearStats() } }.disabled(t.words == 0) }.padding(.horizontal, 4)
     }
-    private func number(_ title: String, _ about: String, _ value: String) -> some View { Row(title: title, about: about) { Text(value).font(.system(size: 15)).monospacedDigit() } }
+    private func tile(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(value).font(.system(size: 25, weight: .semibold)).tracking(-0.5).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(ink)
+            Text(title).font(.system(size: 12.5)).foregroundStyle(faint)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 15).padding(.vertical, 13).background(panel, in: .rect(cornerRadius: 15)).overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(line.opacity(0.75))).accessibilityElement(children: .combine)
+    }
 }
 
 private struct AboutPage: View {
     @State private var u = Updates.shared
     var body: some View {
-        Card(title: "iMutter") {
-            Row(title: "Version") { Text(Updates.version) }
+        Banner(height: 250) {
+            VStack(spacing: 0) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96).accessibilityHidden(true)
+                Text("iMutter").font(.system(size: 30, weight: .bold)).tracking(-0.8).padding(.top, 6)
+                Text("You mutter, it gets typed!").font(.system(size: 15, weight: .medium)).padding(.top, 1)
+                Text("Version \(Updates.version)").font(.system(size: 12.5)).opacity(0.8).padding(.top, 8)
+            }.foregroundStyle(deep)
+        }
+        Card {
             Row(title: "Updates", about: u.message.isEmpty ? "From GitHub, only when you ask." : u.message) { HStack { if let page = u.found { Button("Get it") { NSWorkspace.shared.open(page) } }; Button("Check for updates") { u.check() } } }
-            Row(title: "Contact") { Text("jonah@jonahfeinberg.com").textSelection(.enabled) }
             Row(title: "Made by") { Link("Jonah Feinberg", destination: URL(string: "https://jonahfeinberg.com")!).foregroundStyle(accentText).pointerStyle(.link) }
+            Row(title: "Contact") { Text(verbatim: "jonah@jonahfeinberg.com").foregroundStyle(ink).textSelection(.enabled) }
             Row(title: "License", about: "Free and open source.") { Text("MIT") }
+        }
+    }
+}
+
+// MARK: Pictures for the pages
+
+/// The talk keys, being pressed the ways that work.
+private struct KeyStage: View {
+    let keys: Shortcut
+    @Environment(\.accessibilityReduceMotion) private var calm
+    @State private var start = Date()
+    /// What to say, and when the keys are down, in seconds.
+    private static let ways: [(String, [ClosedRange<Double>])] = [("Hold to talk, let go to finish", [0.5...2.7]), ("Tap twice to go hands-free", [0.5...0.68, 0.92...1.1])]
+    var body: some View {
+        TimelineView(.periodic(from: start, by: 1 / 30)) { time in
+            let t = max(0, time.date.timeIntervalSince(start)), way = Self.ways[Int(t / 3.4) % 2], now = t.truncatingRemainder(dividingBy: 3.4)
+            let isDown = !calm && way.1.contains { $0.contains(now) }
+            VStack(spacing: 18) {
+                HStack(spacing: 10) { ForEach(keys.labels, id: \.self) { Keycap(label: $0.lowercased(), wide: $0 == "Space", isDown: isDown) } }.animation(.easeOut(duration: 0.12), value: isDown)
+                Text(calm ? "Hold to talk, or tap twice to go hands-free" : way.0).font(.system(size: 15, weight: .medium)).foregroundStyle(deep).contentTransition(.opacity).animation(.easeOut(duration: 0.25), value: way.0)
+            }
+        }.accessibilityElement().accessibilityLabel("Hold \(keys.words) to talk, or tap twice to go hands-free. Escape cancels.")
+    }
+}
+
+/// How much memory iMutter is using, next to what this Mac has.
+private struct MemoryStage: View {
+    let used: Int, isLoaded: Bool, canLoad: Bool
+    let change: () -> Void
+    @State private var isBusy = false
+    var body: some View {
+        let all = Double(ProcessInfo.processInfo.physicalMemory) / Double(1 << 30), now = Double(used) / 1e9
+        VStack(alignment: .leading, spacing: 13) {
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("\(now.formatted(.number.precision(.fractionLength(1)))) GB").font(.system(size: 44, weight: .bold)).tracking(-1.4).monospacedDigit().contentTransition(.numericText())
+                    Text(isLoaded ? "of memory in use. Ready to go." : "of memory in use. Gemma loads when you talk.").font(.system(size: 14, weight: .medium))
+                }
+                Spacer()
+                Button { isBusy = true; change() } label: { Text(isBusy ? "One moment…" : isLoaded ? "Free it now" : "Load now").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(deep).padding(.horizontal, 15).frame(height: 32).background(.white, in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).disabled(!canLoad || isBusy)
+            }
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.75))
+                    Capsule().fill(accent).frame(width: max(10, g.size.width * min(now / all, 1)))
+                }
+            }.frame(height: 10).accessibilityHidden(true)
+            Text("This Mac has \(Int(all.rounded())) GB").font(.system(size: 12.5, weight: .medium)).frame(maxWidth: .infinity, alignment: .trailing)
+        }.foregroundStyle(deep).padding(.horizontal, 26).environment(\.colorScheme, .light)
+            .animation(.spring(duration: 0.6, bounce: 0.1), value: used).onChange(of: isLoaded) { isBusy = false }
+            .task(id: isBusy) { if isBusy { try? await Task.sleep(for: .seconds(20)); isBusy = false } }
+    }
+}
+
+/// Little windows to pick white, dark or automatic from.
+private struct LookPicker: View {
+    @Binding var look: Choices.Look
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("Appearance").font(.system(size: 14, weight: .semibold)).padding(.leading, 2)
+            HStack(spacing: 12) { ForEach(Choices.Look.allCases, id: \.self) { tile($0) } }
+        }
+    }
+    private func tile(_ l: Choices.Look) -> some View {
+        let isOn = look == l
+        return Button { look = l; Look.update() } label: {
+            VStack(spacing: 8) {
+                ZStack {
+                    if l != .dark { page(dark: false) }
+                    if l == .dark { page(dark: true) }
+                    if l == .system { page(dark: true).mask(alignment: .trailing) { GeometryReader { g in Rectangle().frame(width: g.size.width / 2).offset(x: g.size.width / 2) } } }
+                }.frame(height: 88).clipShape(.rect(cornerRadius: 11)).overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(isOn ? accent : line, lineWidth: isOn ? 2.5 : 1))
+                Text(l.rawValue).font(.system(size: 13, weight: isOn ? .semibold : .medium)).foregroundStyle(isOn ? mark : faint)
+            }.contentShape(.rect)
+        }.buttonStyle(.plain).accessibilityLabel("Appearance: \(l.rawValue)").accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+    private func page(dark: Bool) -> some View {
+        let text = dark ? Color.white.opacity(0.3) : deep.opacity(0.16)
+        return HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) { Capsule().fill(accent).frame(height: 8); ForEach(0..<3) { _ in Capsule().fill(text).frame(height: 5) }; Spacer(minLength: 0) }.padding(9).frame(width: 46).background(dark ? Color(white: 0.17) : Color(red: 0.95, green: 0.97, blue: 0.99))
+            VStack(alignment: .leading, spacing: 7) { Sky().frame(height: 26).clipShape(.rect(cornerRadius: 5)); Capsule().fill(text).frame(height: 5); Capsule().fill(text).frame(width: 52, height: 5); Spacer(minLength: 0) }.padding(9).background(dark ? Color(white: 0.09) : .white)
         }
     }
 }
