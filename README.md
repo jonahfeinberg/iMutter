@@ -42,7 +42,7 @@ It understands how you would type in different scenarios, so things like texts d
 
 Your voice and words never leave your Mac. Everything is stored locally; there's no funny tracking here! :)
 
-The only time iMutter connects to the internet is when you click **Check for updates**.
+The only times iMutter connects to the internet are to download the models during setup, and when you click **Check for updates**.
 
 ## How it works
 
