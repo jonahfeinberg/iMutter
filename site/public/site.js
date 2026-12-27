@@ -228,39 +228,84 @@ if (both && !calm.matches) {
   }, .55)
 }
 
-// Words bouncing around inside a Mac. They can't get out.
+// Words floating around inside a Mac as soft bubbles. Grab one, throw it, or click to pop it. They can't get out.
 const mac = $('[data-mac]')
 if (mac) {
-  const screen = $('.screen', mac), all = $$('.bubble', mac).map((el, i) => ({ el, vx: [46, -38, 30][i], vy: [30, 42, -48][i], sx: 0, sy: 0 }))
-  let W, H, last = 0, frame = 0, seen = false
+  const screen = $('.screen', mac), more = ['Hey Maya!', 'tbh', '7:30', 'uh,', 'glue', '😴', 'Friday', 'wait,'], K = 170, SPRING = 20, DAMP = 4.6
+  const all = $$('.ball', mac).map((el, i) => ({
+    el, glass: $('i', el), label: $('b', el), x: null, y: null, vx: [30, -26, 14, -20, 24][i], vy: [16, 24, -28, -14, -18][i],
+    // How it's stretched: a is wide or tall, b is along the diagonals. Both spring back, which makes the wobble.
+    a: 0, b: 0, va: 0, vb: 0, size: 1, popped: null, phase: i * 1.7,
+  }))
+  const icon = b => b.label.classList.toggle('icon', /\p{Extended_Pictographic}/u.test(b.label.textContent) && !/\d/.test(b.label.textContent))
+  all.forEach(icon)
+  let W, H, last = 0, frame = 0, seen = false, held = null, clock = 0
   const size = () => {
     const w = screen.clientWidth, h = screen.clientHeight
-    all.forEach(b => { b.r = b.el.offsetWidth / 2; b.x = b.x === undefined ? b.el.offsetLeft + b.r : b.x * w / W; b.y = b.y === undefined ? b.el.offsetTop + b.r : b.y * h / H; b.el.style.left = b.el.style.top = 0 })
+    for (const b of all) {
+      b.full = b.el.offsetWidth / 2
+      b.x = b.x === null ? b.el.offsetLeft + b.full : b.x * w / W; b.y = b.y === null ? b.el.offsetTop + b.full : b.y * h / H
+      b.el.style.left = b.el.style.top = 0
+    }
     W = w; H = h; put()
   }
-  const put = () => all.forEach(b => {
-    b.x = clamp(b.x, b.r, W - b.r); b.y = clamp(b.y, b.r, H - b.r)
-    b.el.style.transform = `translate(${b.x - b.r}px, ${b.y - b.r}px) scale(${1 - b.sx + b.sy * .7}, ${1 - b.sy + b.sx * .7})`
-  })
+  const hit = (b, nx, ny, force, h) => {
+    b.vx += nx * force * h; b.vy += ny * force * h
+    b.va -= force * h * .017 * (nx * nx - ny * ny); b.vb -= force * h * .017 * 2 * nx * ny
+  }
+  const step = h => {
+    for (const b of all) {
+      const r = b.r = Math.max(1, b.full * b.size)
+      if (held?.b === b) { b.vx += ((held.x - b.x) * 190 - b.vx * 22) * h; b.vy += ((held.y - b.y) * 190 - b.vy * 22) * h }
+      else {
+        // It wanders slowly by itself. Anything faster than that came from a throw, and wears off.
+        b.vx += 16 * Math.sin(clock * .5 + b.phase) * h; b.vy += 16 * Math.cos(clock * .43 + b.phase * 2) * h
+        const speed = Math.hypot(b.vx, b.vy) || 1, want = clamp(speed, 20, 40)
+        const k = 1 + (want / speed - 1) * 1.3 * h
+        b.vx *= k; b.vy *= k
+      }
+      if (b.x < r) hit(b, 1, 0, K * (r - b.x), h)
+      if (b.x > W - r) hit(b, -1, 0, K * (b.x - W + r), h)
+      if (b.y < r) hit(b, 0, 1, K * (r - b.y), h)
+      if (b.y > H - r) hit(b, 0, -1, K * (b.y - H + r), h)
+    }
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      const a = all[i], b = all[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, over = a.r + b.r - d
+      if (over <= 0) continue
+      const heavy = a.r * a.r + b.r * b.r, f = 260 * over
+      hit(a, -dx / d, -dy / d, f * 2 * b.r * b.r / heavy, h); hit(b, dx / d, dy / d, f * 2 * a.r * a.r / heavy, h)
+    }
+    for (const b of all) {
+      b.x += b.vx * h; b.y += b.vy * h
+      const deep = b.r * .66
+      if (b.x < deep || b.x > W - deep) { b.x = clamp(b.x, deep, W - deep); b.vx *= .5 }
+      if (b.y < deep || b.y > H - deep) { b.y = clamp(b.y, deep, H - deep); b.vy *= .5 }
+      b.va += (-SPRING * SPRING * b.a - DAMP * b.va) * h; b.vb += (-SPRING * SPRING * b.b - DAMP * b.vb) * h
+      b.a = clamp(b.a + b.va * h, -.2, .2); b.b = clamp(b.b + b.vb * h, -.2, .2)
+    }
+  }
+  const put = () => {
+    for (const b of all) {
+      const r = b.r = Math.max(.01, b.full * b.size), left = Math.min(r, b.x), right = Math.min(r, W - b.x), up = Math.min(r, b.y), down = Math.min(r, H - b.y)
+      // Pressed against an edge it goes flat on that side and bulges the other way.
+      const w = (left + right) / 2 / r, h = (up + down) / 2 / r, sx = w / Math.sqrt(h), sy = h / Math.sqrt(w)
+      const cx = b.x + (right - left) / 2, cy = b.y + (down - up) / 2, s = b.size
+      b.el.style.transform = `translate(${cx - b.full}px, ${cy - b.full}px)`
+      b.glass.style.transform = `matrix(${s * sx * (1 + b.a)}, ${s * b.b}, ${s * b.b}, ${s * sy * (1 - b.a)}, 0, 0)`
+      const soft = (v, k) => 1 + (v - 1) * k
+      b.label.style.transform = `matrix(${s * soft(sx, .5) * (1 + b.a * .4)}, ${s * b.b * .4}, ${s * b.b * .4}, ${s * soft(sy, .5) * (1 - b.a * .4)}, 0, 0)`
+    }
+  }
   const tick = now => {
     frame = 0
-    const dt = Math.min((now - last) / 1000, .04); last = now
-    for (const b of all) {
-      b.x += b.vx * dt; b.y += b.vy * dt; b.sx *= Math.exp(-7 * dt); b.sy *= Math.exp(-7 * dt)
-      const hard = v => Math.min(.2, .07 + Math.abs(v) / 900)
-      if (b.x < b.r && b.vx < 0 || b.x > W - b.r && b.vx > 0) { b.sx = hard(b.vx); b.vx *= -1 }
-      if (b.y < b.r && b.vy < 0 || b.y > H - b.r && b.vy > 0) { b.sy = hard(b.vy); b.vy *= -1 }
-      // A push from the mouse wears off.
-      const speed = Math.hypot(b.vx, b.vy), k = speed > 62 ? Math.exp(-1.1 * dt) : 1
-      b.vx *= k; b.vy *= k
+    const dt = Math.min((now - last) / 1000, .04), n = Math.ceil(dt * 240); last = now; clock += dt
+    for (const b of all) if (b.popped !== null) {
+      const was = b.popped, p = b.popped += dt
+      if (was < .5 && p >= .5) { more.push(b.label.textContent); b.label.textContent = more.shift(); icon(b) }
+      b.size = p < .07 ? 1 + .1 * Math.sin(p / .07 * Math.PI / 2) : p < .19 ? 1.1 * (1 - ((p - .07) / .12) ** 3) : p < .5 ? 0 : Math.max(0, settle((p - .5) / .7))
+      if (p > 2) { b.popped = null; b.size = 1 }
     }
-    all.forEach((a, i) => all.slice(i + 1).forEach(b => {
-      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, over = a.r + b.r - d
-      if (over <= 0) return
-      const nx = dx / d, ny = dy / d, p = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny
-      a.x -= nx * over / 2; a.y -= ny * over / 2; b.x += nx * over / 2; b.y += ny * over / 2
-      if (p > 0) { a.vx -= p * nx; a.vy -= p * ny; b.vx += p * nx; b.vy += p * ny }
-    }))
+    for (let i = 0; i < n; i++) step(dt / n)
     put(); go()
   }
   const go = () => { if (!frame && seen && !calm.matches && !document.hidden) frame = requestAnimationFrame(tick) }
@@ -269,10 +314,131 @@ if (mac) {
   new ResizeObserver(() => { if (screen.clientWidth !== W) size() }).observe(screen)
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; wake() }).observe(mac)
   document.addEventListener('visibilitychange', wake); calm.addEventListener('change', wake)
-  screen.onpointermove = e => {
-    const r = screen.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top
-    for (const b of all) { const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy) || 1; if (d < b.r + 4) { b.vx = dx / d * 260; b.vy = dy / d * 260 } }
+  const spot = e => { const r = screen.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height] }
+  for (const b of all) {
+    b.el.onpointerdown = e => {
+      if (calm.matches || b.popped !== null) return
+      const [x, y] = spot(e)
+      b.el.setPointerCapture(e.pointerId)
+      held = { b, x: b.x, y: b.y, dx: b.x - x, dy: b.y - y, from: [e.clientX, e.clientY], at: performance.now(), far: 0 }
+    }
+    b.el.onpointermove = e => {
+      if (held?.b !== b) return
+      const [x, y] = spot(e)
+      held.x = x + held.dx; held.y = y + held.dy; held.far = Math.max(held.far, Math.hypot(e.clientX - held.from[0], e.clientY - held.from[1]))
+    }
+    b.el.onpointerup = () => { if (held?.b === b) { if (held.far < 6 && performance.now() - held.at < 400) b.popped = 0; held = null } }
+    b.el.onpointercancel = () => { if (held?.b === b) held = null }
   }
+}
+
+// The sky: slow folds of light that move faster while you scroll and brighten near the mouse. Without it, the plain gradient shows.
+const shader = `precision highp float;
+uniform vec2 r, m; uniform float t, on;
+void main() {
+  vec2 p = gl_FragCoord.xy / r; float wide = min(r.x / r.y, 2.2);
+  vec2 a = vec2(p.x * wide, p.y) * 1.5;
+  for (int i = 0; i < 3; i++) { float k = float(i); a += (.42 - k * .09) * sin(a.yx * (1.5 + k * .75) + vec2(t * .21 + k, -t * .17 + k * 2.1)); }
+  float deep = smoothstep(.15, 1.35, p.x * .72 + (1. - p.y) * .62 + .2 * sin(a.x * 1.4 + a.y));
+  float side = smoothstep(.45, 1.5, (1. - p.x) * .7 + (1. - p.y) * .8 + .16 * sin(a.y * 1.8));
+  float fold = pow(.5 + .5 * sin(a.x * 2.1 + a.y * 2.7), 3.);
+  vec3 c = mix(vec3(.80, .925, 1.), vec3(.55, .795, 1.), side);
+  c = mix(c, vec3(.33, .645, 1.), deep * .95);
+  vec2 g = (p - vec2(.5, .68)) * vec2(1.5, 1.7), h = (p - m) * vec2(wide, 1.);
+  c = mix(c, vec3(.975, .992, 1.), clamp(exp(-dot(g, g) * 3.2) * .8 + fold * .34 * (1. - deep * .55) + on * .34 * exp(-dot(h, h) * 9.), 0., .96));
+  c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
+  gl_FragColor = vec4(c, 1.);
+}`
+function water(el) {
+  const canvas = document.createElement('canvas'), gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'low-power' })
+  if (!gl) return null
+  const make = (type, text) => { const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(program, s) }
+  const program = gl.createProgram()
+  make(gl.VERTEX_SHADER, 'attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }'); make(gl.FRAGMENT_SHADER, shader)
+  gl.linkProgram(program)
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null
+  gl.useProgram(program); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
+  gl.enableVertexAttribArray(0); gl.bindAttribLocation(program, 0, 'p'); gl.vertexAttribPointer(gl.getAttribLocation(program, 'p'), 2, gl.FLOAT, false, 0, 0)
+  const at = Object.fromEntries(['r', 'm', 't', 'on'].map(n => [n, gl.getUniformLocation(program, n)]))
+  const me = { el, seen: false, m: [.5, .5], on: 0, draw(t) {
+    // It's all soft, so a small picture stretched up looks the same and costs far less.
+    const w = Math.ceil(el.clientWidth / 3), h = Math.ceil(el.clientHeight / 3)
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h) }
+    gl.uniform2f(at.r, w, h); gl.uniform2f(at.m, ...me.m); gl.uniform1f(at.t, t); gl.uniform1f(at.on, me.on); gl.drawArrays(gl.TRIANGLES, 0, 3)
+  } }
+  canvas.className = 'water'
+  canvas.addEventListener('webglcontextlost', () => { canvas.remove(); me.lost = true })
+  me.draw(8); el.prepend(canvas)
+  return me
+}
+
+// Everything that answers to scrolling shares one loop: the sky, the section edges, and things at different depths.
+{
+  const skies = $$('section.sky').map(water).filter(Boolean), svg = 'http://www.w3.org/2000/svg', edges = []
+  const edge = (el, up) => {
+    const s = document.createElementNS(svg, 'svg'), path = document.createElementNS(svg, 'path')
+    s.setAttribute('class', up ? 'edge up' : 'edge'); s.setAttribute('viewBox', '0 0 100 90'); s.setAttribute('preserveAspectRatio', 'none'); s.setAttribute('aria-hidden', 'true')
+    s.append(path); el.append(s); edges.push({ path, up })
+  }
+  $$('.hero, .head').forEach(el => edge(el)); $$('.styles, .trust').forEach(el => { edge(el, true); edge(el) })
+  const floats = $$('[data-float]').map(el => ({ el, k: +el.dataset.float, loose: el.classList.contains('drop') })), sinks = $$('[data-sink]').map(el => ({ el, k: +el.dataset.sink })), lid = $('.lid')
+  let soft = scrollY, speed = 0, bend = 0, vb = 0, clock = 8, last = 0, frame = 0, mouse = null, mx = 0, tall = innerHeight, lidAt = 0, drawn = 0
+  const place = el => { let y = 0; for (let e = el; e; e = e.offsetParent) y += e.offsetTop; return y }
+  const rest = () => Math.min(34, innerWidth * .03)
+  const curve = () => { for (const e of edges) { const h = clamp(rest() + (e.up ? -bend : bend), 0, 84).toFixed(2); e.path.setAttribute('d', `M0 0V${h}Q50 ${-h} 100 ${h}V0Z`) } }
+  const layout = () => {
+    tall = innerHeight
+    floats.forEach(f => { f.at = place(f.el) + f.el.offsetHeight / 2 })
+    if (lid) lidAt = place(lid) + lid.offsetHeight / 2
+    curve(); go()
+  }
+  const move = () => {
+    const middle = soft + tall / 2, stretch = clamp(speed / 9000, -.14, .14)
+    for (const f of floats) {
+      const far = f.at - middle
+      if (Math.abs(far) > tall * 1.4) continue
+      f.el.style.translate = `${f.loose ? (mx * f.k * -34).toFixed(2) : 0}px ${(clamp(far, -tall, tall) * f.k).toFixed(2)}px`
+      if (f.loose) f.el.style.scale = `${1 - Math.abs(stretch) * .7} ${1 + Math.abs(stretch)}`
+    }
+    if (soft < tall * 1.3) for (const s of sinks) s.el.style.translate = `0 ${(Math.max(0, soft) * s.k).toFixed(2)}px`
+    if (lid) lid.style.setProperty('--open', smooth((soft + tall * 1.02 - lidAt) / (tall * .42)).toFixed(4))
+  }
+  const tick = now => {
+    frame = 0
+    const dt = Math.min((now - last) / 1000, .05) || .016; last = now
+    const before = soft
+    soft += (scrollY - soft) * (1 - Math.exp(-11 * dt))
+    if (Math.abs(scrollY - soft) < .1) soft = scrollY
+    speed += ((soft - before) / dt - speed) * (1 - Math.exp(-14 * dt))
+    const wasX = mx; mx += ((mouse ? mouse[0] / innerWidth - .5 : 0) - mx) * (1 - Math.exp(-4 * dt))
+    for (let i = 0; i < 4; i++) { vb += ((clamp(speed * .016, -34, 46) - bend) * 170 - vb * 8) * dt / 4; bend += vb * dt / 4 }
+    if (Math.abs(bend) + Math.abs(vb) > .05) curve()
+    if (soft !== before || Math.abs(speed) > 1 || Math.abs(wasX - mx) > .0002) move()
+    clock += dt * (1 + Math.min(5, Math.abs(speed) / 420))
+    // The sky moves slowly, so half the frames is plenty.
+    if (now - drawn > 30) {
+      drawn = now
+      for (const s of skies) if (s.seen && !s.lost) {
+        const r = s.el.getBoundingClientRect(), inside = mouse && mouse[1] > r.top && mouse[1] < r.bottom
+        if (inside) { s.m[0] += (mouse[0] / r.width - s.m[0]) * .09; s.m[1] += (1 - (mouse[1] - r.top) / r.height - s.m[1]) * .09 }
+        s.on += ((inside ? 1 : 0) - s.on) * .06
+        s.draw(clock)
+      }
+    }
+    go()
+  }
+  const busy = () => skies.some(s => s.seen && !s.lost) || soft !== scrollY || Math.abs(speed) > 1 || Math.abs(bend) + Math.abs(vb) > .05
+  const go = () => { if (!frame && !calm.matches && !document.hidden && busy()) frame = requestAnimationFrame(tick) }
+  const wake = () => { if (!frame) last = performance.now(); go() }
+  const still = () => { if (!calm.matches) { layout(); move(); return wake() } floats.concat(sinks).forEach(f => { f.el.style.translate = f.el.style.scale = '' }); lid?.style.removeProperty('--open'); bend = vb = 0; curve() }
+  const watch = new IntersectionObserver(all => { for (const e of all) skies.find(s => s.el === e.target).seen = e.isIntersecting; wake() })
+  skies.forEach(s => watch.observe(s.el))
+  addEventListener('scroll', wake, { passive: true }); document.addEventListener('visibilitychange', wake)
+  addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mouse = [e.clientX, e.clientY]; if (skies.length) wake() } }, { passive: true })
+  document.documentElement.addEventListener('pointerleave', () => { mouse = null })
+  new ResizeObserver(still).observe(document.body); addEventListener('resize', still); calm.addEventListener('change', still)
+  still()
 }
 
 $$('.bars').forEach(b => { if (!calm.matches) { b.classList.add('ready'); once(b, () => b.classList.add('playing'), .8) } })

@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>iMutter: you mutter, it gets typed</title>
-<meta name="description" content="Free Mac dictation by Jonah Feinberg. Hold Fn and Space, talk, and iMutter types it and fixes it when you change your mind. It all runs on your Mac.">
+<meta name="description" content="Free Mac dictation by Jonah Feinberg. Hold Fn and Space, talk, and iMutter types it and fixes it when you change your mind. Everything runs locally!">
 <meta name="author" content="Jonah Feinberg">
 <meta name="theme-color" content="#c9ebff">
 <meta property="og:title" content="iMutter: you mutter, it gets typed">
-<meta property="og:description" content="Free Mac dictation by Jonah Feinberg. Hold Fn and Space, talk, and iMutter types it and fixes it when you change your mind. It all runs on your Mac.">
+<meta property="og:description" content="Free Mac dictation by Jonah Feinberg. Hold Fn and Space, talk, and iMutter types it and fixes it when you change your mind. Everything runs locally!">
 <meta property="og:type" content="website">
 <link rel="icon" type="image/png" href="img/favicon.png">
 <link rel="stylesheet" href="site.css">
@@ -29,19 +29,21 @@
 </header>
 <main id="main">
 <section class="hero sky">
-  <div class="show" data-show>
+  <div class="show" data-show data-sink=".2">
     <p class="still">“um, let’s meet Tuesday, wait, I meant Thursday” <span>becomes</span> <strong>Let’s meet Thursday.</strong></p>
   </div>
   <div class="intro wrap">
     <h1>You mutter, it gets typed!</h1>
     <div>
-      <p class="lead">Hold <kbd>fn</kbd> <kbd>space</kbd> in any Mac app and talk. It types while you talk, and fixes it if you change your mind.</p>
+      <p class="lead">Hold <kbd>fn</kbd> <kbd>space</kbd> in any app and talk. It types while you talk, and fixes it if you change your mind. Everything runs locally!</p>
       <p class="act"><a class="button" href="#download">Download for Mac</a> <span>Free, by <a href="https://jonahfeinberg.com">Jonah Feinberg</a></span></p>
     </div>
   </div>
 </section>
 
 <section class="wrap messy">
+  <i class="bubble drop" data-float=".34" style="--s:170px;right:2%;top:9%" aria-hidden="true"></i>
+  <i class="bubble drop" data-float=".6" style="--s:46px;right:21%;top:22%" aria-hidden="true"></i>
   <h2>Ramble. It’ll sort it out.</h2>
   <div class="said">
     <h3>What was said</h3>
@@ -54,17 +56,18 @@
 </section>
 
 <section class="styles sky">
+  <i class="bubble drop" data-float="-.22" style="--s:250px;right:-70px;top:12%" aria-hidden="true"></i>
   <div class="wrap">
     <div class="copy">
       <h2>Texts sound like texts. Emails sound like emails.</h2>
-      <p>I don’t text the way I email, so it doesn’t either. Show it how you type and it copies you, even stuff like <b>omw</b> and <b>tbh</b>.</p>
+      <p>It understands how you would type in different scenarios, so your texts don’t look like professional emails. You can even turn on stuff like <b>omw</b> and <b>tbh</b>!</p>
     </div>
     <div class="both">
-      <div class="mail">
+      <div class="mail" data-float=".05">
         <p class="to">To: Maya</p>
         <p>Hey Maya! I’m running late, so don’t wait for me. Can you meet at 7:30 PM instead? I think Sam’s coming too.</p>
       </div>
-      <p class="text">hey maya! im running late so dont wait for me. can you meet at 7:30pm instead? i think sams coming too</p>
+      <p class="text" data-float="-.09">hey maya! im running late so dont wait for me. can you meet at 7:30pm instead? i think sams coming too</p>
     </div>
   </div>
 </section>
@@ -73,10 +76,10 @@
   <div class="copy">
     <h2>Make it yours</h2>
     <ul>
-      <li><b>Your keys.</b> Don’t like Fn and Space? Change them.</li>
+      <li><b>Your keys.</b> Don’t like Fn + Space? Change it!</li>
       <li><b>Your bubble.</b> Move it, resize it, or hide it.</li>
-      <li><b>Your names.</b> Fix one once and it remembers.</li>
-      <li><b>Your shortcuts.</b> Say “running late”, get the whole message.</li>
+      <li><b>Your names.</b> Fix one once, and it remembers.</li>
+      <li><b>Your shortcuts.</b> Say “running late”, and it types the whole message.</li>
     </ul>
   </div>
   <div class="window"><img src="img/general.webp" width="1800" height="1320" alt="iMutter’s General settings, showing the talk keys and a choice of white, dark, or matching your Mac." loading="lazy"></div>
@@ -85,18 +88,20 @@
 <section class="trust" id="open">
   <div class="wrap">
     <div class="claim">
-      <h2><span>It never leaves your Mac.</span> <span>The code is there to prove it.</span></h2>
-      <div class="mac" data-mac aria-hidden="true"><div class="screen"><span class="bubble" style="left:8%;top:14%">um,</span><span class="bubble" style="left:52%;top:8%">Thursday</span><span class="bubble" style="left:34%;top:50%">🔥</span></div></div>
+      <h2>Your voice and words never leave your Mac.</h2>
+      <div class="mac" data-mac aria-hidden="true">
+        <div class="lid"><div class="screen"><span class="ball" style="--d:17;left:7%;top:16%"><i class="bubble"></i><b>um,</b></span><span class="ball" style="--d:25;left:60%;top:14%"><i class="bubble"></i><b>Thursday</b></span><span class="ball" style="--d:18;left:36%;top:52%"><i class="bubble"></i><b>🔥</b></span><span class="ball" style="--d:20;left:74%;top:58%"><i class="bubble"></i><b>$45</b></span><span class="ball" style="--d:16;left:14%;top:64%"><i class="bubble"></i><b>omw</b></span></div></div>
+        <div class="deck"></div>
+      </div>
     </div>
     <div class="reasons">
       <div>
         <h3>Private</h3>
-        <p>Everything runs on your computer. No account, no servers. I never see any of it.</p>
-        <p><a href="works.html#private">What goes online</a></p>
+        <p>Everything is stored locally; there’s no funny tracking here! :) It only connects to the internet to download the models during setup, and when you click <b>Check for updates</b>.</p>
       </div>
       <div>
         <h3>Open source</h3>
-        <p>Don’t take my word for it, read the code. It’s under the MIT license, so you can use it, change it and share it for free. Just keep my copyright and the license with it.</p>
+        <p>Don’t believe me? Read the code! It’s under the MIT license, so you can use it, change it, and share it. Just keep my copyright and the license with it.</p>
         <p><a href="https://github.com/jonahfeinberg/iMutter">See the code on GitHub</a></p>
       </div>
     </div>
@@ -104,13 +109,15 @@
 </section>
 
 <section class="wrap get" id="download">
+  <i class="bubble drop" data-float=".3" style="--s:120px;right:-9%;top:14%" aria-hidden="true"></i>
+  <i class="bubble drop" data-float=".55" style="--s:38px;right:5%;top:46%" aria-hidden="true"></i>
   <img src="img/icon.png" width="150" height="150" alt="iMutter’s icon: a glass letter i on blue.">
   <div>
     <h2>Get iMutter 0.1</h2>
-    <p>You need an Apple silicon Mac, macOS 27, and about 6 GB of space. 16 GB of memory is best.</p>
+    <p>Requires an Apple silicon Mac, macOS 27, and 6+ GB of space. 16+ GB of memory is best.</p>
     <p class="onphone">It’s a Mac app, so open this page on your Mac to get it.</p>
     <p class="act"><a class="button" href="download/iMutter.zip" download>Download iMutter</a> <span>23 MB</span></p>
-    <p class="note">Your Mac will block it the first time, since Apple hasn’t checked it. <a href="use.html#install">Here’s how to open it.</a></p>
+    <p class="note">Your Mac will say it can’t check it for viruses (but YOU can! welcome to open source). <a href="use.html#install">Here’s how to open it.</a></p>
   </div>
 </section>
 </main>

@@ -2,9 +2,11 @@ title: How iMutter works
 about: What happens between you talking and the words showing up.
 kind: read
 ---
-<div class="wrap page">
+<section class="head sky"><div class="wrap">
 <h1>How it works</h1>
-<p class="lead">One AI model hears you, another figures out what you meant. Both run on your Mac.</p>
+<p class="lead">One AI model hears you, and another figures out what you meant. Everything runs locally!</p>
+</div></section>
+<div class="wrap page">
 {{contents}}
 <div class="body">
 <h2>Watch it go</h2>
@@ -23,15 +25,15 @@ kind: read
   <li><div><h3>It fixed it</h3><p>Gemma, a model by Google, figures out what you meant. If it starts making stuff up, iMutter uses your own words instead.</p></div><p class="ex">We need paper and glue.</p></li>
   <li><div><h3>It typed it your way</h3><p>This is how it’d look if you text in all lowercase.</p></div><p class="ex">we need paper and glue</p></li>
 </ol>
-<p>The fixing part usually takes about 0.4 seconds on my M5 with 24 GB of memory.</p>
+<p>The fixing part usually takes ~0.4 seconds on my M5 with 24 GB of memory.</p>
 
 <h2>Making it smaller</h2>
-<p>Gemma used to take 5.6 GB of memory. Almost half of that was one giant table it barely looks at, so now that stays on the disk. Same answers, way less memory.</p>
+<p>Gemma used to take 5.6 GB of memory. Almost half of that was one giant table it barely looks at, so now that stays on the disk. Same answers, way less memory!</p>
 <div class="bars">
   <p><span>Before</span><i style="--w:100%"></i><b>5.6 GB</b></p>
   <p><span>Now</span><i class="best" style="--w:60%"></i><b>3.4 GB</b></p>
 </div>
-<p>Everything together is about 4 GB while you talk. You get most of it back when you stop.</p>
+<p>Everything together uses ~4 GB while you talk, and you get most of it back when you’re done.</p>
 
 <h2 id="private">What goes online</h2>
 <dl class="say">
@@ -39,6 +41,7 @@ kind: read
   <div><dt>Downloading the models</dt><dd>Once, during setup</dd></div>
   <div><dt>Checking for updates</dt><dd>Only when you click the button</dd></div>
 </dl>
+<p>Everything is stored locally; there’s no funny tracking here! :)</p>
 <p>It also turns off in password fields. If you add plugins, those can do whatever they want, so only use ones you trust.</p>
 </div>
 </div>
