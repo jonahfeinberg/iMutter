@@ -9,6 +9,8 @@ struct Place: Sendable {
     var appName = ""
     /// Text just before the cursor. Nil when the app doesn't say.
     var before: String?
+    /// Text just after the cursor.
+    var after: String?
     var nearbyNames: [String] = []
 
     static let codeApps: Set<String> = ["com.microsoft.VSCode", "com.apple.dt.Xcode", "com.todesktop.230313mzl4w4u92", "dev.zed.Zed", "com.sublimetext.4", "com.jetbrains.intellij", "com.jetbrains.pycharm", "com.panic.Nova"]
@@ -70,6 +72,25 @@ enum Rules {
 
     /// Capital or not, space or not, so new words fit onto what is already there.
     static func continuing(_ text: String, _ c: Choices, _ place: Place) -> String {
+        starting(ending(text, place), c, place)
+    }
+
+    /// In the middle of a sentence, new words don't end it, and they keep a space before what follows.
+    private static func ending(_ text: String, _ place: Place) -> String {
+        guard let after = place.after, let next = after.first, !next.isNewline, !text.isEmpty else { return text }
+        var s = text
+        while s.last == " " { s.removeLast() }
+        if let solid = after.first(where: { $0 != " " && $0 != "\u{A0}" }), solid.isLowercase || ",;:.?!)".contains(solid) {
+            while let last = s.last, ".,?".contains(last), !s.hasSuffix("..") { s.removeLast() }
+        }
+        if let last = s.last, !last.isWhitespace, next.isLetter || next.isNumber { s += " " }
+        return s
+    }
+
+    private static func starting(_ text: String, _ c: Choices, _ place: Place) -> String {
+        var text = text
+        // The space from last time, when this carries on from an earlier dictation.
+        if place.before?.isEmpty == false { while text.first == " " { text.removeFirst() } }
         guard let before = place.before, let last = before.last, let start = text.first, !start.isWhitespace else { return text }
         var s = text
         let solid = before.last { !$0.isWhitespace }
@@ -159,6 +180,37 @@ enum Rules {
     }
 
     // MARK: Names
+
+    /// What was heard, with the things only the exact words can tell sorted out before any cleaning.
+    static func heard(_ text: String, _ c: Choices, _ place: Place, literal: Bool = false) -> String {
+        let s = been(text, c, place)
+        return literal ? s : marks(s)
+    }
+
+    /// "How's your day been? Question mark." The speech model adds its own punctuation, so the spoken mark takes its place.
+    static func marks(_ text: String) -> String {
+        // "Put a question mark there" and "that comma" are about the mark.
+        let about = #"(?<!\b(?:a|an|the|that|this|my|your|his|her|their|our|its|no|any|every|each|another|extra|one|two|three|missing|big|giant|red|with|without|of|say|said|says|word|called|and|or|oxford)[ ,])(?<!\b(?:put|use|add|need|type|want|have|has|had|got|see|forgot|remove|delete|change|replace)[ ,])"#
+        let after = #"\b(?!['’-])(?!,? (?:emoji|symbol|sign|button|key|splice)s?\b)"#
+        let names = ["question mark": "?", "exclamation point": "!", "exclamation mark": "!", "comma": ",", "period": ".", "full stop": "."]
+        // "During that period" is common, so these two only count when they stand by themselves.
+        let pattern = #"(?:(^|[^\s,.?!])([\s,.?!]*)"# + about + #"\b((?:question mark|exclamation (?:point|mark)|comma)(?:[\s,.?!]+(?:question mark|exclamation (?:point|mark)))*)"# + after + #"|(\S)([,.?!]+\s+)(period|full stop)(?=\s*(?:[,.?!]|$)))[,.?!]*(\s*)(\p{L}?)"#
+        return Phrase.replace(pattern, in: text) { p in
+            let isStrong = p[6].isEmpty, start = isStrong ? p[1] : p[4], spaces = isStrong ? p[2] : p[5], mark = Phrase.replace(#"[\s,.?!]*\b(question mark|exclamation (?:point|mark)|comma|period|full stop)"#, in: isStrong ? p[3] : p[6]) { names[$0[1].lowercased()] }
+            if start.isEmpty, mark == "," || !p[8].isEmpty { return nil }
+            // A capital that was only there because of the speech model's own full stop goes away after a comma.
+            let next = mark != "," ? p[8].uppercased() : p[8] == "I" || !spaces.contains(where: { ".?!".contains($0) }) && !p[0].contains(". ") ? p[8] : p[8].lowercased()
+            return start + mark + (next.isEmpty ? p[7] : " " + next)
+        }
+    }
+
+    /// Runs on the words as heard, before any cleaning, so "I meant the name Ben" can still change it back.
+    /// "How's your day, Ben?" is almost always "been", which sounds the same in an American accent. Unless there's a Ben around.
+    static func been(_ text: String, _ c: Choices, _ place: Place) -> String {
+        guard text.contains("Ben"), !c.words.contains(where: { $0.word == "Ben" }), !(c.usesNearbyText && (place.nearbyNames.contains("Ben") || Phrase.matches(#"\bBen\b"#, place.before ?? ""))) else { return text }
+        let time = "day|night|morning|afternoon|evening|week|weekend|month|year|summer|winter|spring|fall|break|vacation|trip|life|school|work|class|practice|sleep"
+        return Phrase.replace(#"\b(how(?:['’]s| has) (?:(?:your|the|his|her|their|everyone['’]s) (?:\w+ )?(?:"# + time + #")|everything|it|life|school|work)|how(?:['’]ve| have) (?:you|things|they|you guys|you all|y['’]all|the kids)),? Ben\b(?!['’])"#, in: text) { $0[1] + " been" }
+    }
 
     static func fixNames(_ text: String, _ c: Choices, _ place: Place) -> String {
         var s = text

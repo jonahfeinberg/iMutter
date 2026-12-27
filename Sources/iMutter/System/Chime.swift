@@ -24,6 +24,15 @@ enum Chime {
         next = Task { try? await Task.sleep(for: .milliseconds(800)); if !Task.isCancelled { play(.stop, as: sound) } }
     }
 
+    /// The start sound as the microphone could hear it from the speakers, or nil when there is none.
+    static func leak() -> [Float]? {
+        let c = Settings.shared.choices
+        guard c.sounds != .off, c.volume(c.sounds) > 0 else { return nil }
+        if leaks[c.sounds] == nil, let url = url(.start, c.sounds) { leaks[c.sounds] = try? Checks.samples(url.path(percentEncoded: false)) }
+        return leaks[c.sounds]
+    }
+    private static var leaks: [Choices.Sounds: [Float]] = [:]
+
     static func url(_ kind: Kind, _ sound: Choices.Sounds) -> URL? { Bundle.main.url(forResource: "\(sound)-\(kind)", withExtension: "wav", subdirectory: "sounds") }
 
     private static func player(_ kind: Kind, _ sound: Choices.Sounds) -> AVAudioPlayer? {

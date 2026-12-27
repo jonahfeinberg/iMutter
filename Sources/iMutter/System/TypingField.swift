@@ -36,6 +36,8 @@ final class TypingField {
             if let all = AX.text(element, kAXValueAttribute) as NSString?, range.location <= all.length {
                 let from = max(0, range.location - 200)
                 place.before = all.substring(with: NSRange(location: from, length: range.location - from))
+                let end = min(all.length, range.location + range.length)
+                place.after = all.substring(with: NSRange(location: end, length: min(200, all.length - end)))
                 place.nearbyNames = Rules.names(in: all as String)
             }
         }
@@ -54,6 +56,7 @@ final class TypingField {
         typed = old.typed
         origin = old.origin
         place.before = old.place.before
+        place.after = old.place.after
         return true
     }
 
@@ -163,7 +166,14 @@ final class TypingField {
         let before = place.before ?? ""
         let from = max(0, origin - (before as NSString).length)
         guard all.substring(with: NSRange(location: from, length: origin - from)) == before else { return nil }
-        return all.substring(with: NSRange(location: origin, length: min(all.length - origin, (typed as NSString).length + 40)))
+        var rest = all.substring(from: origin) as NSString
+        // Leave out what was already there after the cursor.
+        if let after = place.after, !after.isEmpty {
+            let old = rest.range(of: after, options: .backwards)
+            guard old.location != NSNotFound else { return nil }
+            rest = rest.substring(to: old.location) as NSString
+        }
+        return rest.substring(to: min(rest.length, (typed as NSString).length + 40))
     }
 
     private static func shared(_ a: String, _ b: String) -> Int { zip(a, b).prefix { $0 == $1 }.count }

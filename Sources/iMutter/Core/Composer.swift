@@ -21,7 +21,7 @@ final class Composer {
 
     init(rules: CleanRules, names: [String] = []) { self.rules = rules; self.names = names }
 
-    static func changesEarlier(_ words: String) -> Bool { Phrase.matches(#"^\W*(scratch|delete|undo|change|replace|make (that|it)|wait|no|actually|remove|sorry|swap|oops)\b"#, words) }
+    static func changesEarlier(_ words: String) -> Bool { Phrase.matches(#"^\W*(scratch|delete|undo|change|replace|make (that|it)|wait|no|actually|remove|sorry|swap|oops|i meant)\b"#, words) }
 
     private var done: String { Phrase.join(frozen, clean) }
     private var tail: String { Phrase.dropping(words: aligned(), from: raw) }

@@ -55,18 +55,32 @@ actor LiveListener {
     private let boost: Bool
 
     static let rate = 16000
+    /// Nothing but little noises.
+    private static let hums = #"^\W*((mm+|m+-?h*m+|hm+|uh+|um+|yeah|oh)\W*)*$"#
     private static let frame = 320  // 20 ms
 
-    init(boost: Bool = true, keepsVoice: (@Sendable ([Float]) async -> Bool)? = nil) {
+    /// The start sound, while it can still be in what the microphone hears.
+    private var chime: [Float]?
+
+    init(boost: Bool = true, chime: [Float]? = nil, keepsVoice: (@Sendable ([Float]) async -> Bool)? = nil) {
         self.boost = boost
+        self.chime = chime
         self.keepsVoice = keepsVoice
     }
 
     func add(_ samples: [Float]) { audio += samples; all += samples }
     var seconds: Double { Double(all.count) / Double(Self.rate) }
 
+    /// Takes the start sound out, with everything heard so far to go by.
+    private func removeChime(isLast: Bool = false) {
+        guard let chime else { return }
+        audio = Echo.remove(chime, from: all)
+        if isLast || all.count >= Echo.reach(chime) { all = audio; self.chime = nil }
+    }
+
     /// Reads what's new. Nil when there is nothing worth reading.
     func read() async throws -> Heard? {
+        removeChime()
         let levels = Self.levels(audio)
         guard let top = levels.max(), top > 0.0015 else { return nil }
         loudest = max(loudest * 0.98, top)
@@ -76,12 +90,12 @@ actor LiveListener {
         let hasSpeech = levels.contains { $0 >= bar }
         guard hasSpeech else {
             // Only room noise. Keep a little lead-in and wait.
-            audio = Array(audio.suffix(Self.rate / 2))
+            if chime == nil { audio = Array(audio.suffix(Self.rate / 2)) }
             heard.quiet = max(heard.quiet, quiet)
             return heard.text.isEmpty ? nil : heard
         }
         let length = Double(audio.count) / Double(Self.rate)
-        if quiet >= 0.8, length > 1 {
+        if quiet >= 0.8, length > 1, chime == nil {
             try await settle(upTo: audio.count)
             heard.quiet = quiet
             return heard
@@ -94,6 +108,8 @@ actor LiveListener {
         }
         let reading = audio
         let text = try await SpeechEngine.shared.transcribe(prepared(reading))
+        // A hum this early is most likely what's left of the start sound. If it was real, it shows a moment later.
+        if chime != nil, Phrase.matches(Self.hums, text) { return nil }
         heard.current = text
         heard.quiet = quiet
         return heard
@@ -101,7 +117,9 @@ actor LiveListener {
 
     /// The last read after the keys are let go. Short dictations are read again as a whole, which punctuates better.
     func finish() async throws -> Heard {
-        if !audio.isEmpty, Self.levels(audio).contains(where: { $0 > 0.0025 }) {
+        removeChime(isLast: true)
+        let live = heard.text
+        if !audio.isEmpty, !heard.current.isEmpty || Self.levels(audio).contains(where: { $0 > 0.0025 }) {
             let hadPauses = !heard.settled.isEmpty
             if hadPauses, keepsVoice == nil, seconds < 14 {
                 let whole = try await SpeechEngine.shared.transcribe(prepared(all))
@@ -110,15 +128,20 @@ actor LiveListener {
             try await settle(upTo: audio.count)
         }
         heard.current = ""
+        // Words that were already on screen don't just vanish. Read it all once more, and if that finds nothing, keep them.
+        if heard.settled.isEmpty, keepsVoice == nil, !Phrase.matches(Self.hums, live) {
+            let whole = try await SpeechEngine.shared.transcribe(prepared(all))
+            heard.settled = whole.isEmpty ? live : whole
+        }
         return heard
     }
 
     private func settle(upTo count: Int) async throws {
-        let part = Array(audio.prefix(count))
+        let part = Array(audio.prefix(count)), isMine = await keepsVoice?(part) ?? true
+        // Letting go of the keys can cancel this. The sound stays until its words are safe, or they'd be gone for good.
+        let text = isMine ? try await SpeechEngine.shared.transcribe(prepared(part)) : ""
         audio.removeFirst(min(count, audio.count))
         heard.current = ""
-        if let keepsVoice, await !keepsVoice(part) { return }
-        let text = try await SpeechEngine.shared.transcribe(prepared(part))
         if !text.isEmpty { heard.settled = [heard.settled, text].filter { !$0.isEmpty }.joined(separator: " ") }
     }
 

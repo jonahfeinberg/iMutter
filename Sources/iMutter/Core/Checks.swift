@@ -12,9 +12,11 @@ enum Checks {
             case "text": try await text(rest[1])
             case "audio": for file in rest.dropFirst() { try await audio(file) }
             case "flow": for file in rest.dropFirst() { try await flow(file) }
+            case "letgo": for file in rest.dropFirst() { try await letgo(file) }
             case "extras": try await extras(Array(rest.dropFirst()))
             case "windows": await windows(rest[1], only: rest.count > 2 ? rest[2] : "")
             case "type": await type()
+            case "keys": await keys()
             case "learn": await learn()
             case "memory": try await memory()
             case "bubble": await bubble(rest[1])
@@ -37,8 +39,8 @@ enum Checks {
             let parts = line.components(separatedBy: "\t").map { $0.replacingOccurrences(of: "\\n", with: "\n") }
             guard parts.count == 2 else { continue }
             start = Date()
-            let used = Cleaner.needsModel(parts[0], rules)
-            let got = used ? try await Cleaner.clean(parts[0], rules) : parts[0]
+            let said = Rules.heard(parts[0], Choices(), Place()), used = Cleaner.needsModel(said, rules)
+            let got = used ? try await Cleaner.clean(said, rules) : said
             if used { times.append(Date().timeIntervalSince(start)) }
             let same = parts[1].components(separatedBy: "|").contains { squash($0) == squash(got) && $0.split(separator: "\n").count == got.split(separator: "\n").count }
             total += 1
@@ -71,11 +73,11 @@ enum Checks {
             let now = min(all.count, Int(Date().timeIntervalSince(start) * 16000))
             await listener.add(Array(all[at..<now]))
             at = now
-            if let heard = try await listener.read() { composer.hear(steady.take(heard), quiet: heard.quiet); show() }
+            if let heard = try await listener.read() { composer.hear(Rules.heard(steady.take(heard), choices, Place()), quiet: heard.quiet); show() }
             try await Task.sleep(for: .milliseconds(90))
         }
         let began = Date(), heard = try await listener.finish()
-        let text = Rules.finish(await composer.finish(heard.text, finalCheck: true), choices: choices, place: Place()).text
+        let text = Rules.finish(await composer.finish(Rules.heard(heard.text, choices, Place()), finalCheck: true), choices: choices, place: Place()).text
         print("FINAL", text, String(format: "(%.2f s after letting go, %d live rewrites)", Date().timeIntervalSince(began), rewrites))
     }
 
@@ -147,6 +149,27 @@ enum Checks {
         same("capital I", fix("today i went", "today I went", example: WritingStyle.lowercase).0.capitalI, true)
         same("a change of plan isn’t a spelling", Dictation.fixes(from: "See you Tuesday", to: "See you Thursday").count, 0)
         same("a name is", Dictation.fixes(from: "I saw Zeez at lunch", to: "I saw Aziz at lunch").map { "\($0) \($1)" }, ["Zeez Aziz"])
+        func been(_ said: String, _ place: Place = Place(), knows: Bool = false) -> String { var c = Choices(); if knows { c.words.append(KnownWord(word: "Ben")) }; return Rules.been(said, c, place) }
+        same("been", been("How's your day, Ben?"), "How's your day been?")
+        same("been, no comma", been("How’s your first week Ben?"), "How’s your first week been?")
+        same("how have you been", been("How have you, Ben?"), "How have you been?")
+        same("Ben, asked how it's going", been("How's it going, Ben?"), "How's it going, Ben?")
+        same("Ben's mom", been("How's your mom, Ben?"), "How's your mom, Ben?")
+        same("Ben's day", been("How's Ben's day?"), "How's Ben's day?")
+        same("How is", been("How is your day, Ben?"), "How is your day, Ben?")
+        same("writing to Ben", been("How's your day, Ben?", Place(before: "Hi Ben! ")), "How's your day, Ben?")
+        same("knows a Ben", been("How's your day, Ben?", knows: true), "How's your day, Ben?")
+        func put(_ said: String, _ before: String, _ after: String) -> String { before + Rules.finish(said, choices: Choices(), place: Place(before: before, after: after)).text + after }
+        same("middle, before the space", put("Really.", "I can't", " explain it. I"), "I can't really explain it. I")
+        same("middle, after the space", put("Really.", "I can't ", "explain it."), "I can't really explain it.")
+        same("middle, a question", put("Really?", "I can't", " explain it."), "I can't really explain it.")
+        same("middle, a name", put("Maya.", "Tell ", "about it."), "Tell Maya about it.")
+        same("middle, before a comma", put("Tomorrow.", "See you", ", maybe."), "See you tomorrow, maybe.")
+        same("between sentences", put("It was fun.", "I went.", " Then I left."), "I went. It was fun. Then I left.")
+        same("at the end", put("Really.", "I can't", ""), "I can't really.")
+        same("before a new line", put("It was fun.", "I went.", "\nThen I left."), "I went. It was fun.\nThen I left.")
+        same("carrying on", put(" Really.", "I can't", " explain it."), "I can't really explain it.")
+        same("I meant reaches back", Composer.changesEarlier("I meant really."), true)
         same("talk keys", Shortcut.talk.labels, ["Fn", "Space"])
         same("letter keys", Shortcut(key: 2, control: true, option: true).labels, ["Control", "Option", "D"])
         same("plain letters refused", Shortcut(key: 2).problem != nil, true)
@@ -225,6 +248,7 @@ enum Checks {
     /// Saves a picture of every settings page and setup step.
     @MainActor
     private static func windows(_ folder: String, only: String) async {
+        if ProcessInfo.processInfo.environment["FN"] != nil { Settings.shared.choices.talkKey = .fnAlone }
         func shoot(_ name: String) async {
             try? await Task.sleep(for: .milliseconds(450))
             guard let window = NSApp.windows.first(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { print("no window for", name); return }
@@ -295,7 +319,7 @@ enum Checks {
     private static func audio(_ path: String) async throws {
         let all = try samples(path)
         try await SpeechEngine.shared.load()
-        let listener = LiveListener()
+        let chime = ProcessInfo.processInfo.environment["CHIME"].flatMap { try? samples($0) }, listener = LiveListener(chime: chime)
         var at = 0, reads: [Double] = [], last = ""
         let start = Date()
         print("== \(URL(filePath: path).lastPathComponent) \(String(format: "%.1f s", Double(all.count) / 16000))")
@@ -315,5 +339,88 @@ enum Checks {
         reads.sort()
         print("FINAL", final.text)
         print(String(format: "read typical %.0f ms, slowest %.0f ms, last pass %.0f ms", reads[reads.count / 2] * 1000, reads.last! * 1000, Date().timeIntervalSince(began) * 1000))
+    }
+
+    /// Lets go of the keys at many different moments, also in the middle of a read. Words that were heard must never vanish.
+    private static func letgo(_ path: String) async throws {
+        let all = try samples(path) + [Float](repeating: 0.0001, count: 24000)
+        try await SpeechEngine.shared.load()
+        var lost = 0, tried = 0
+        for end in stride(from: 16000, through: all.count, by: 2000) {
+            for wait in [0, 15, 40] {
+                let listener = LiveListener()
+                var at = max(0, end - 32000), live = ""
+                await listener.add(Array(all[..<at]))
+                while at < end { let next = min(end, at + 4000); await listener.add(Array(all[at..<next])); at = next; if at < end, let heard = try await listener.read() { live = heard.text } }
+                let reading = Task { _ = try? await listener.read() }
+                try await Task.sleep(for: .milliseconds(wait))
+                reading.cancel()
+                await reading.value
+                let final = try await listener.finish().text, had = Phrase.words(live).count, got = Phrase.words(final).count
+                tried += 1
+                if had > 1, got * 2 < had { lost += 1; if lost <= 3 { print(String(format: "LOST at %.2f s:", Double(end) / 16000), live, "->", final.isEmpty ? "(nothing)" : final) } }
+            }
+        }
+        print("\(URL(filePath: path).lastPathComponent): \(tried - lost)/\(tried) kept")
+    }
+
+    /// Presses made-up keys and checks what the shortcut code does. Nothing is really typed.
+    @MainActor
+    private static func keys() async {
+        let saved = Settings.shared.choices
+        defer { Settings.shared.choices = saved }
+        var right = 0, all = 0
+        let fn = 63, space = 49, delete = 51, shift = 56, globe = 179, fnFlag = CGEventFlags.maskSecondaryFn
+        func run(_ name: String, talk: Shortcut, literal: Shortcut = .literal, _ steps: [(CGEventType, Int, CGEventFlags, Int)], _ want: String) async {
+            Settings.shared.choices.talkKey = talk
+            Settings.shared.choices.literalKey = literal
+            Settings.shared.choices.usesLiteralKey = true
+            let k = Hotkey()
+            var said: [String] = []
+            k.onStart = { said.append($0 ? "literal" : "start") }
+            k.onStop = { said.append("stop") }
+            k.onTap = { said.append("tap") }
+            k.onAbort = { said.append("abort") }
+            k.onHandsFree = { said.append("handsfree") }
+            k.onDisturb = { said.append("typed") }
+            for (type, key, flags, wait) in steps {
+                let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: type != .keyUp)!
+                e.type = type
+                e.flags = flags
+                if k.handle(type, e) { said.append("(kept)") }
+                try? await Task.sleep(for: .milliseconds(wait))
+            }
+            try? await Task.sleep(for: .milliseconds(200))
+            let got = said.joined(separator: " ")
+            all += 1
+            if got == want { right += 1 } else { print("DIFF \(name)\n  want \(want)\n  got  \(got)") }
+        }
+        let down = CGEventType.keyDown, up = CGEventType.keyUp, mod = CGEventType.flagsChanged, both: CGEventFlags = [fnFlag, .maskShift]
+        await run("hold Fn", talk: .fnAlone, [(mod, fn, fnFlag, 500), (mod, fn, [], 0)], "start stop")
+        await run("quick tap does nothing", talk: .fnAlone, [(mod, fn, fnFlag, 60), (mod, fn, [], 500)], "")
+        await run("slower tap", talk: .fnAlone, [(mod, fn, fnFlag, 190), (mod, fn, [], 0)], "start tap")
+        await run("tap twice, then stop", talk: .fnAlone, [(mod, fn, fnFlag, 60), (mod, fn, [], 100), (mod, fn, fnFlag, 60), (mod, fn, [], 500), (mod, fn, fnFlag, 60), (mod, fn, [], 0)], "start handsfree stop")
+        await run("Fn Delete still deletes", talk: .fnAlone, [(mod, fn, fnFlag, 60), (down, delete, fnFlag, 40), (up, delete, fnFlag, 40), (mod, fn, [], 0)], "typed")
+        await run("slow Fn Delete", talk: .fnAlone, [(mod, fn, fnFlag, 300), (down, delete, fnFlag, 40), (up, delete, fnFlag, 40), (mod, fn, [], 0)], "start abort typed")
+        await run("bumping a key while talking", talk: .fnAlone, [(mod, fn, fnFlag, 900), (down, delete, fnFlag, 40), (up, delete, fnFlag, 40), (mod, fn, [], 0)], "start typed stop")
+        await run("literal after Fn", talk: .fnAlone, [(mod, fn, fnFlag, 40), (mod, shift, both, 40), (down, space, both, 500), (up, space, both, 10), (mod, shift, fnFlag, 10), (mod, fn, [], 0)], "literal (kept) stop (kept)")
+        await run("literal after a slow Fn", talk: .fnAlone, [(mod, fn, fnFlag, 300), (mod, shift, both, 40), (down, space, both, 500), (up, space, both, 10), (mod, shift, fnFlag, 10), (mod, fn, [], 0)], "start abort literal (kept) stop (kept)")
+        await run("Shift then Fn is not talking", talk: .fnAlone, [(mod, shift, .maskShift, 40), (mod, fn, both, 400), (mod, fn, .maskShift, 10), (mod, shift, [], 0)], "")
+        await run("the globe key is kept", talk: .fnAlone, [(mod, fn, fnFlag, 500), (mod, fn, [], 5), (down, globe, [], 5), (up, globe, [], 0)], "start stop (kept) (kept)")
+        await run("Fn Space as before", talk: .talk, [(mod, fn, fnFlag, 200), (down, space, fnFlag, 500), (up, space, fnFlag, 10), (mod, fn, [], 0)], "start (kept) stop (kept)")
+        await run("Fn Space, Fn first", talk: .talk, [(mod, fn, fnFlag, 50), (down, space, fnFlag, 500), (mod, fn, [], 10), (up, space, [], 0)], "start (kept) stop (kept)")
+        await run("Fn Space twice", talk: .talk, [(mod, fn, fnFlag, 30), (down, space, fnFlag, 60), (up, space, fnFlag, 90), (down, space, fnFlag, 60), (up, space, fnFlag, 10), (mod, fn, [], 0)], "start (kept) tap (kept) handsfree (kept) (kept)")
+        await run("only Fn, with Fn Space set", talk: .talk, [(mod, fn, fnFlag, 400), (mod, fn, [], 0)], "")
+        // Choosing keys.
+        let none = CGEventFlags(), alone: [(CGEventType, Int, CGEventFlags)] = [(mod, fn, fnFlag), (mod, fn, none)], withSpace = [(mod, fn, fnFlag), (down, space, fnFlag), (up, space, fnFlag), (mod, fn, none)]
+        for (name, steps, want) in [("records Fn", alone, ["Fn"]), ("records Fn Space", withSpace, ["Fn", "Space"])] {
+            let k = Hotkey()
+            var picked: [Shortcut] = []
+            k.recorder = { picked.append($0) }
+            for (type, key, flags) in steps { let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: type != .keyUp)!; e.type = type; e.flags = flags; _ = k.handle(type, e) }
+            all += 1
+            if picked.map(\.labels) == [want], picked[0].problem == nil { right += 1 } else { print("DIFF \(name): \(picked.map(\.labels))") }
+        }
+        print("keys \(right)/\(all) right")
     }
 }

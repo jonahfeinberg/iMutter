@@ -137,17 +137,77 @@ enum Cleaner {
         return s
     }
 
+    /// "Billy. I meant really." With nothing else said, the new words simply take the place of the old ones.
+    static func swapped(_ s: String) -> String {
+        let sorry = #"(?:(?:oh|wait|no|nope|sorry|um|uh|oops|actually),?\s+)*I meant(?: to say)?,?\s+"#, word = #"[\w'’-]+"#
+        guard let regex = try? NSRegularExpression(pattern: "^\\s*(\(word)(?: \(word)){0,2})[,.?!]*\\s+\(sorry)(\(word)(?: \(word)){0,2})([,.?!]*)(?=\\s*$|\\s+\(sorry))", options: .caseInsensitive) else { return s }
+        var s = s
+        while let hit = regex.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)), let all = Range(hit.range, in: s), let old = Range(hit.range(at: 1), in: s).map({ String(s[$0]) }), let new = Range(hit.range(at: 2), in: s).map({ String(s[$0]) }), let end = Range(hit.range(at: 3), in: s) {
+            // "That's what I meant" and "Yes, I meant that" aren't corrections.
+            guard Phrase.words(old).count == Phrase.words(new).count, !Phrase.matches(#"(^|\s)(what|that|whatever|all|like|which|who|how|where|when|why|if|and|but|as|because|than|think|said|know|yes|yeah|yep|no|nope|sorry|wait|oh|oops|okay|ok|well|hi|hey|thanks|actually|um|uh)$"#, old), !Phrase.matches(#"^(it|that|this|every|no|well|what|to|for|by|the)\b"#, new) else { return s }
+            s = (old.first!.isUppercase ? new.prefix(1).uppercased() + new.dropFirst() : new) + s[end] + s[all.upperBound...]
+        }
+        return s
+    }
+
+    /// "How's your day, Ben? I meant been, not the name." The speech model may well write "Ben" both times.
+    static func notNames(_ s: String) -> String { isName(isNotName(s)) }
+
+    /// The other way around: "How's your day been? No, I meant the name Ben."
+    private static func isName(_ s: String) -> String {
+        let sorry = #"\s*(?:\b(?:oh|wait|no|nope|sorry|um|uh|actually),?\s+)*\bI (?:meant|mean|said)(?: to say)?,? "#, end = #"\b(?!['’])(?=\W|$)[.!?]?"#
+        let named = #"(?:(?:like |as in )?the name,? ([A-Za-z]+)|([A-Za-z]+),? (?:like |as in )?(?:the|a) (?:name|person))"#
+        // Without "the name", it's only clear when "been" was the last thing said.
+        for (pattern, isClear) in [(sorry + named + end, true), (#"(?<=\bbeen[.?!,]|\bbeen)(?i:"# + sorry + ")(Ben)" + end + #"(?!,? (?:and )?not\b)"#, false)] {
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: isClear ? .caseInsensitive : []), let hit = regex.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)), let all = Range(hit.range, in: s),
+                  let word = (1..<hit.numberOfRanges).lazy.compactMap({ Range(hit.range(at: $0), in: s) }).first.map({ s[$0].lowercased() }) else { continue }
+            let isBen = ["ben", "been", "bin"].contains(word), name = isBen ? "Ben" : word.capitalized, before = String(s[..<all.lowerBound]), old = isBen ? "been" : word
+            guard let spot = before.range(of: #"\b"# + old + #"\b(?!.*\b"# + old + #"\b)"#, options: [.regularExpression, .caseInsensitive]) else {
+                // It was already the name, so only the remark goes.
+                if before.contains(name) { return before + s[all.upperBound...] }
+                continue
+            }
+            // Talking to Ben, at the end of a sentence, takes a comma.
+            var start = before[..<spot.lowerBound]
+            let isLast = before[spot.upperBound...].first.map { ".?!".contains($0) } ?? true
+            if isBen, isLast, start.last == " ", start.dropLast().last?.isLetter == true { start = start.dropLast() + ", " }
+            return start + name + before[spot.upperBound...] + s[all.upperBound...]
+        }
+        return s
+    }
+
+    private static func isNotName(_ s: String) -> String {
+        guard let regex = try? NSRegularExpression(pattern: #"\s*(?:\b(?:oh|wait|no|sorry|um|uh),?\s+)*\bI (?:meant|mean|said)(?: to say)?,? ([A-Za-z]+),? (?:and )?not (?:the (?:name|person)|Ben)\b(?! \w)[.!]?"#, options: .caseInsensitive) else { return s }
+        var s = s
+        while let hit = regex.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)), let all = Range(hit.range, in: s), let word = Range(hit.range(at: 1), in: s).map({ s[$0].lowercased() }) {
+            let isBeen = ["ben", "been", "bin"].contains(word), before = String(s[..<all.lowerBound])
+            guard let old = before.range(of: (isBeen ? #",?\s*\bBen\b"# : #"\s*\b"# + word.capitalized + #"\b"#) + #"(?!.*\b"# + (isBeen ? "Ben" : word.capitalized) + #"\b)"#, options: .regularExpression) else {
+                // It was already right, so only the remark goes.
+                guard Phrase.matches(#"\b"# + (isBeen ? "been" : word) + #"\b"#, before) else { return s }
+                s = before + s[all.upperBound...]
+                continue
+            }
+            let isFirst = before[..<old.lowerBound].last.map { ".?!\n".contains($0) } ?? true, new = isBeen ? "been" : word
+            let space = old.lowerBound == before.startIndex ? "" : " "
+            s = before.replacingCharacters(in: old, with: space + (isFirst ? new.capitalized : new)) + s[all.upperBound...]
+        }
+        return s
+    }
+
     static func clean(_ heard: String, _ r: CleanRules, names: [String] = []) async throws -> String {
-        let raw = r.voiceEdits ? scratched(heard) : heard
+        let named = r.fixesCorrections ? swapped(notNames(heard)) : heard, raw = r.voiceEdits ? scratched(named) : named
         if raw != heard, !needsModel(raw, r) { return raw }
         guard Phrase.words(raw).count > 0 else { return "" }
+        // "Banana banana banana" is on purpose. The model only sees it once, so it can't tidy the rest away.
+        let (input, runs) = r.fillers == .all ? (raw, []) : withoutRepeats(raw)
+        if !runs.isEmpty, !needsModel(input, r) { return raw }
         // Taking back the only sentence leaves nothing.
         if r.voiceEdits, Phrase.matches(#"^[^.!?]+[.!?] (delete|remove) the last sentence[.!]?$"#, raw) { return "" }
         var messages = [["role": "system", "content": system(r)]]
         for (said, wanted) in shots { messages += [["role": "user", "content": said], ["role": "assistant", "content": wanted]] }
-        messages.append(["role": "user", "content": raw])
-        let answer = try await LanguageModel.shared.ask(messages, longest: Phrase.words(raw).count * 3 + 60)
-        guard isSafe(answer, for: raw) else { return raw }
+        messages.append(["role": "user", "content": input])
+        let cleaned = try await LanguageModel.shared.ask(messages, longest: Phrase.words(raw).count * 3 + 60)
+        guard isSafe(cleaned, for: input), !losesWords(cleaned, for: input), let answer = withRepeats(cleaned, runs, for: raw) else { return raw }
         // "I had to scratch that" is about an itch, not an edit, so losing it means the model misread it.
         let talking = #"\b(to|can|you|didn['’]t|don['’]t|never|should|could|would|will) (scratch|delete|undo|forget) that\b"#
         if Phrase.matches(talking, raw), !Phrase.matches(talking, answer), !Phrase.matches(#"(^|[.!?,]\s+)(scratch|strike|delete|undo|forget) that\b"#, raw) { return raw }
@@ -156,6 +216,46 @@ enum Cleaner {
         if Phrase.matches(#"\bhad had\b"#, raw), !Phrase.matches(#"\bhad had\b"#, out), let hit = out.range(of: #"\bhad\b"#, options: .regularExpression) { out.replaceSubrange(hit, with: "had had") }
         // A stumble the model left in. "Had had" and "that that" can be right, so they aren't here.
         return r.fillers == .all ? out : out.replacingOccurrences(of: #"\b(we|the|a|and|he|they|my|to),? \1\b"#, with: "$1", options: [.regularExpression, .caseInsensitive])
+    }
+
+    /// Little words people trip over. Any other word said twice was meant twice.
+    private static let stumbles: Set<String> = ["i", "im", "ill", "ive", "id", "the", "a", "an", "and", "or", "but", "so", "to", "of", "in", "on", "at", "for", "with", "from", "by", "as", "if", "it", "its", "is", "was", "are", "were", "be", "am", "he", "she", "we", "were", "they", "theyre", "you", "youre", "that", "thats", "this", "these", "those", "there", "my", "your", "our", "his", "her", "their", "can", "could", "would", "should", "will", "do", "does", "did", "dont", "have", "has", "had", "what", "when", "where", "how", "who", "why", "because", "not", "just", "then", "than", "like"]
+
+    /// Takes out repeats of the same word, and gives them back so they can be put back in later.
+    static func withoutRepeats(_ s: String) -> (String, [(word: String, all: String)]) {
+        // "Merry Christmas Christmas tree emoji" isn't a repeat.
+        if Phrase.matches(#"\bemoji\b"#, s) { return (s, []) }
+        var runs: [(word: String, all: String)] = []
+        let out = Phrase.replace(#"\b([\w'’]+)(?:[\s,.!?-]+\1\b)+"#, in: s) { parts in
+            let word = parts[1], bare = Phrase.bare(word)
+            guard bare.count > 1, Int(bare) == nil, !stumbles.contains(bare), ![corrections, edits, shapes, math, code, fillerWords, #"\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|oh)\b"#].contains(where: { Phrase.matches($0, word) || Phrase.matches($0, word + ",") }) else { return nil }
+            runs.append((word, parts[0]))
+            return word
+        }
+        return (out, runs)
+    }
+
+    /// Nil if a repeated word is gone and nobody asked for that.
+    private static func withRepeats(_ s: String, _ runs: [(word: String, all: String)], for raw: String) -> String? {
+        var done = "", rest = s
+        for run in runs {
+            guard let hit = rest.range(of: #"\b"# + NSRegularExpression.escapedPattern(for: run.word) + #"\b"#, options: [.regularExpression, .caseInsensitive]) else {
+                if reachesBack(raw) { continue }
+                return nil
+            }
+            let first = rest[hit].prefix(1)
+            done += rest[..<hit.lowerBound] + first + run.all.dropFirst()
+            rest = String(rest[hit.upperBound...])
+        }
+        return done + rest
+    }
+
+    /// Cleaning can only throw out most of what was said when the person took something back.
+    static func losesWords(_ answer: String, for raw: String) -> Bool {
+        if reachesBack(raw) { return false }
+        if [shapes, math, numbers, code].contains(where: { Phrase.matches($0, raw) }) { return answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let said = Phrase.words(Phrase.replace(fillerWords, in: raw) { _ in "" }).map(Phrase.bare).filter { !$0.isEmpty }
+        return Phrase.words(answer).count * 2 < said.count
     }
 
     /// "A bold move" isn't a request for bold, so marks only stay when someone asked for them.

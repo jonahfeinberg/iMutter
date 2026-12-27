@@ -12,6 +12,12 @@ enum MicrophoneAccess {
     static func openSettings(_ pane: String) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!) }
 }
 
+/// What macOS itself does when Fn is tapped, like opening the emoji picker.
+enum GlobeKey {
+    static var isBusy: Bool { (CFPreferencesCopyAppValue("AppleFnUsageType" as CFString, "com.apple.HIToolbox" as CFString) as? Int ?? 2) != 0 }
+    static func openSettings() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")!) }
+}
+
 enum LoginItem {
     static var isOn: Bool { SMAppService.mainApp.status == .enabled }
     static func set(_ on: Bool) { try? on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister() }
@@ -30,6 +36,7 @@ final class HotkeyCenter {
         hotkey.onStart = { d.start(literal: $0) }
         hotkey.onStop = { d.stop() }
         hotkey.onTap = { d.tapped() }
+        hotkey.onAbort = { d.cancel(quietly: true) }
         hotkey.onHandsFree = { d.goHandsFree() }
         hotkey.onEscape = { if d.isActive { d.cancel(); return true }; return false }
         hotkey.onDisturb = { d.disturb() }
@@ -49,7 +56,8 @@ final class HotkeyCenter {
     func record(_ done: @escaping (Shortcut) -> Void) {
         stopRecording()
         if hotkey.isRunning { hotkey.recorder = done } else {
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
+                if event.type == .flagsChanged { if event.keyCode == 63, !event.modifierFlags.contains(.function) { done(.fnAlone) }; return event }
                 if let e = event.cgEvent { done(Shortcut(e)) }
                 return nil
             }

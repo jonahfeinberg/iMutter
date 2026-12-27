@@ -241,19 +241,23 @@ struct KeyPicker: View {
 
 struct KeysCard: View {
     @Binding var c: Choices
+    @State private var globeIsBusy = GlobeKey.isBusy
     var title = ""
     /// Leaves out the explanations, for narrow places.
     var isShort = false
     var body: some View {
         Card(title: title) {
-            Row(title: "Talk", about: isShort ? "" : "Hold, or tap twice for hands-free.") { KeyPicker(title: "Talk", keys: $c.talkKey, taken: c.usesLiteralKey ? c.literalKey : nil) }
+            Row(title: "Talk", about: isShort ? "" : "Hold, or tap twice for hands-free. Fn by itself works too.") { KeyPicker(title: "Talk", keys: $c.talkKey, taken: c.usesLiteralKey ? c.literalKey : nil) }
             Row(title: "Literal", about: isShort ? "" : "Types exactly what you say. Optional.") {
                 HStack(spacing: 14) {
                     if c.usesLiteralKey { KeyPicker(title: "Literal", keys: $c.literalKey, taken: c.talkKey) }
                     Toggle("Use literal keys", isOn: $c.usesLiteralKey).labelsHidden().toggleStyle(.switch).tint(accent).disabled(!c.usesLiteralKey && c.literalKey == c.talkKey)
                 }
             }
-        }
+            if globeIsBusy, c.talkKey.isFnAlone || (c.usesLiteralKey && c.literalKey.isFnAlone) {
+                Row(title: "Your Mac uses Fn too", about: "In Keyboard settings, set “Press 🌐 key to” to “Do Nothing”.") { Button("Open") { GlobeKey.openSettings() } }
+            }
+        }.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in CFPreferencesAppSynchronize("com.apple.HIToolbox" as CFString); globeIsBusy = GlobeKey.isBusy }
     }
 }
 

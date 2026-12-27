@@ -72,7 +72,7 @@ final class Dictation {
         self.composer = composer
         composer.onChange = { [weak self] in self?.showLive() }
         let check: (@Sendable ([Float]) async -> Bool)? = c.onlyMyVoice ? { @Sendable in await Voice.shared.isMe($0) } : nil
-        let listener = LiveListener(boost: c.whisper, keepsVoice: check)
+        let listener = LiveListener(boost: c.whisper, chime: Chime.leak(), keepsVoice: check)
         self.listener = listener
         state = .listening
         if c.pausesMusic { Music.pause() }
@@ -83,7 +83,7 @@ final class Dictation {
             while !Task.isCancelled, self.round == mine, self.state == .listening {
                 await listener.add(microphone.take())
                 if let heard = try? await listener.read(), !Task.isCancelled, self.round == mine, self.state == .listening {
-                    let words = self.steady.take(heard)
+                    let words = Rules.heard(self.steady.take(heard), c, self.field?.place ?? Place(), literal: self.isLiteral)
                     self.reachEarlier(words)
                     if !self.isLiteral { composer.hear(words, quiet: heard.quiet) } else { composer.hearOnly(words) }
                     self.showLive()
@@ -115,7 +115,7 @@ final class Dictation {
     }
 
     /// Escape: take back what was typed. True if there was something to cancel.
-    func cancel() {
+    func cancel(quietly: Bool = false) {
         guard isActive else { return }
         round += 1
         loop?.cancel()
@@ -124,7 +124,7 @@ final class Dictation {
         let field = field, before = composer?.earlier ?? ""
         Task { [microphone] in microphone.stop(); await writer?.value; await field?.write(before) }
         if isCaught { catcher?("", true) }
-        end()
+        end(quietly: quietly)
     }
 
     func stop() {
@@ -141,7 +141,7 @@ final class Dictation {
             Music.resume()
             await loop?.value
             guard let heard = try? await listener.finish(), round == mine else { if round == mine { fail("iMutter couldn’t read that.") }; return }
-            var words = heard.text
+            var words = Rules.heard(heard.text, c, field?.place ?? Place(), literal: literal)
             guard !words.isEmpty else { target = nil; await writer?.value; await field?.write(composer.earlier); end(); return }
             reachEarlier(words)
             var sends = false
@@ -208,6 +208,7 @@ final class Dictation {
             if selected.first?.isLowercase == true, let first = new.first, first.isUppercase, !Rules.isProper(String(new.prefix { $0.isLetter })), Phrase.words(new).count <= 6 { new = first.lowercased() + new.dropFirst() }
             var place = field.place
             place.before = nil
+            place.after = nil
             out = Rules.finish(new, choices: Choices(from: choices, keepingStyle: false), place: place, clipboard: clipboard).text
         }
         guard let out, field.returnIfPossible(), await field.replaceSelection(with: out) else { if let out { History.copy(out) }; fail("Couldn’t change the selected text. The new version is copied."); return }
@@ -217,12 +218,13 @@ final class Dictation {
         say("Changed the selected text.", button: "Undo") { Task { if field.returnIfPossible() { await field.write(selected) } } }
     }
 
-    private func end() {
+    private func end(quietly: Bool = false) {
         state = .idle
         isHandsFree = false
         microphone.stop()
         Music.resume()
-        Chime.play(.stop)
+        // Starting again right away has its own sound, and this one would be heard by the microphone.
+        if !quietly, startsAgain == nil { Chime.play(.stop) }
         if let literal = startsAgain { startsAgain = nil; start(literal: literal) } else { HotkeyCenter.shared.reset() }
     }
 

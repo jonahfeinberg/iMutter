@@ -34,6 +34,8 @@ After an update, you might have to allow the microphone and Accessibility again.
 | Fn + Shift + Space | Types exactly what you say, ums and all |
 | Esc | Takes it all back |
 
+Want to hold just Fn? Pick new keys in Settings.
+
 Try saying "scratch that", "change Tuesday to Thursday", "new line", or "bullet eggs, bullet milk". You can also select text and say "make this shorter".
 
 It understands how you would type in different scenarios, so things like texts don't look like professional emails.
@@ -72,14 +74,14 @@ brew install llama.cpp
 | `tests` | Messy sentences and recordings |
 | `site` | The website |
 
-**Test it:** `tests/run.sh tests/*.tsv tests/big/*.tsv`. It gets 484 of 485 right. On 45 it had never seen, it got 42.
+**Test it:** `tests/run.sh tests/*.tsv tests/big/*.tsv`. It gets 558 of 559 right. On 45 it had never seen, it got 42.
 
 **Change the website:** edit `site/pages`, then run `python3 site/build.py`.
 
 **Make a release:** raise the version in `build.sh`, run `./build.sh` and `./package.sh`, push, then:
 
 ```bash
-gh release create v0.2 site/public/download/iMutter.zip --title "iMutter 0.2"
+gh release create v1.2 site/public/download/iMutter.zip --title "iMutter 1.2"
 ```
 
 ## Plugins
