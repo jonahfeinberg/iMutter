@@ -47,15 +47,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { if !hasVisibleWindows { SettingsWindow.shared.show() }; return true }
 
+    @objc func openSettings() { SettingsWindow.shared.show() }
+
     static func restart() {
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
         NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, _ in DispatchQueue.main.async { NSApp.terminate(nil) } }
     }
 
-    /// The app has no visible menus, but copy and paste in its windows need these.
+    /// Shown while one of iMutter's windows is open. Copy and paste need these too.
     private static func editMenu() -> NSMenu {
-        let main = NSMenu(), item = NSMenuItem(), edit = NSMenu(title: "Edit")
+        let main = NSMenu(), item = NSMenuItem(), edit = NSMenu(title: "Edit"), first = NSMenuItem(), app = NSMenu()
+        let settings = app.addItem(withTitle: "Settings…", action: #selector(AppDelegate.openSettings), keyEquivalent: ",")
+        settings.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
+        app.addItem(.separator())
+        app.addItem(withTitle: "Hide iMutter", action: #selector(NSApplication.hide), keyEquivalent: "h")
+        app.addItem(withTitle: "Quit iMutter", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+        first.submenu = app
+        main.addItem(first)
         for (title, action, key) in [("Undo", Selector(("undo:")), "z"), ("Cut", #selector(NSText.cut), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste), "v"), ("Select All", #selector(NSText.selectAll), "a"), ("Close", #selector(NSWindow.performClose), "w")] { edit.addItem(withTitle: title, action: action, keyEquivalent: key) }
         item.submenu = edit
         main.addItem(item)

@@ -4,11 +4,11 @@ import SwiftUI
 final class SettingsWindow {
     static let shared = SettingsWindow()
     enum Page: String, CaseIterable {
-        case general = "General", talking = "Talking", cleanup = "Cleanup", style = "Writing style", words = "Names & words", snippets = "Snippets", bubble = "Bubble", models = "Models", privacy = "Privacy", plugins = "Plugins", stats = "Stats", about = "About"
+        case general = "General", talking = "Talking", cleanup = "Cleanup", style = "Writing style", words = "Names & words", snippets = "Snippets", bubble = "Bubble", sounds = "Sounds", models = "Models", privacy = "Privacy", plugins = "Plugins", stats = "Stats", about = "About"
         var icon: String {
             switch self {
             case .general: "gearshape"; case .talking: "mic"; case .cleanup: "wand.and.stars"; case .style: "pencil"; case .words: "character.book.closed"; case .snippets: "text.append"
-            case .bubble: "bubble"; case .models: "cube"; case .privacy: "lock.shield"; case .plugins: "puzzlepiece.extension"; case .stats: "chart.bar"; case .about: "info.circle"
+            case .bubble: "bubble"; case .sounds: "speaker.wave.2"; case .models: "cube"; case .privacy: "lock.shield"; case .plugins: "puzzlepiece.extension"; case .stats: "chart.bar"; case .about: "info.circle"
             }
         }
     }
@@ -19,43 +19,122 @@ final class SettingsWindow {
     func show(_ page: Page? = nil) {
         if let page { model.page = page }
         if window == nil {
-            window = glassWindow("iMutter settings", size: .init(width: 820, height: 600), SettingsView(model: model))
-            window?.contentMinSize = .init(width: 720, height: 460)
+            window = appWindow("iMutter settings", size: .init(width: 900, height: 660), SettingsView(model: model))
+            window?.contentMinSize = .init(width: 780, height: 520)
         }
-        window?.appearance = look
-        NSApp.activate()
-        window?.makeKeyAndOrderFront(nil)
+        if let window { Windows.shared.show(window) }
     }
 
-    var look: NSAppearance? { switch Settings.shared.choices.look { case .system: nil; case .light: NSAppearance(named: .aqua); case .dark: NSAppearance(named: .darkAqua) } }
     func close() { window?.close() }
-    func updateLook() { window?.appearance = look }
 }
 
 private struct SettingsView: View {
     @Bindable var model: SettingsWindow.Model
+    private let groups: [[SettingsWindow.Page]] = [[.general, .talking, .cleanup, .style], [.words, .snippets, .bubble, .sounds], [.models, .privacy, .plugins, .stats, .about]]
     var body: some View {
-        HStack(spacing: 4) {
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(SettingsWindow.Page.allCases, id: \.self) { page in
-                    Button { model.page = page } label: {
-                        Label { Text(page.rawValue) } icon: { Image(systemName: page.icon).frame(width: 18) }
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 7)
-                            .foregroundStyle(model.page == page ? .white : .primary)
-                            .background(model.page == page ? accent : .clear, in: .rect(cornerRadius: 10)).contentShape(.rect)
-                    }.buttonStyle(.plain).accessibilityAddTraits(model.page == page ? .isSelected : [])
-                }
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 13) {
+                ForEach(groups, id: \.self) { pages in VStack(spacing: 2) { ForEach(pages, id: \.self) { SideRow(page: $0, isOn: model.page == $0) { model.page = $0 } } } }
                 Spacer(minLength: 0)
+                HStack(spacing: 4) { Text("Made by").foregroundStyle(faint); Link("Jonah Feinberg", destination: URL(string: "https://jonahfeinberg.com")!).foregroundStyle(accentText).pointerStyle(.link) }.font(.system(size: 12.5)).padding(.leading, 10)
             }
-            .padding(.horizontal, 9).padding(.top, 42).padding(.bottom, 10).frame(width: 196)
-            .glassEffect(.regular, in: .rect(cornerRadius: 18))
+            .padding(.horizontal, 12).padding(.top, 52).padding(.bottom, 18).frame(width: 206).frame(maxHeight: .infinity).background(side)
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text(model.page.rawValue).font(.system(size: 21, weight: .semibold))
-                    PageView(page: model.page)
-                }.padding(.horizontal, 20).padding(.vertical, 18).frame(maxWidth: .infinity, alignment: .leading)
-            }.id(model.page)
-        }.padding(10)
+                VStack(alignment: .leading, spacing: 24) {
+                    Text(model.page.rawValue).font(.system(size: 28, weight: .bold)).tracking(-0.6).accessibilityAddTraits(.isHeader)
+                    PageView(page: model.page).buttonStyle(QuietButton(small: true))
+                }.frame(maxWidth: 620, alignment: .leading).padding(.horizontal, 36).padding(.top, 40).padding(.bottom, 36).frame(maxWidth: .infinity)
+            }.id(model.page).transition(.opacity)
+        }.animation(.easeOut(duration: 0.18), value: model.page)
+    }
+}
+
+private struct SideRow: View {
+    let page: SettingsWindow.Page, isOn: Bool, pick: (SettingsWindow.Page) -> Void
+    @State private var hovers = false
+    var body: some View {
+        Button { pick(page) } label: {
+            HStack(spacing: 10) { Image(systemName: page.icon).font(.system(size: 13.5, weight: .medium)).frame(width: 20).foregroundStyle(isOn ? .white : mark); Text(page.rawValue).fontWeight(isOn ? .semibold : .regular) }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 33)
+                .foregroundStyle(isOn ? .white : ink).background(isOn ? accent : hovers ? accent.opacity(0.09) : .clear, in: .rect(cornerRadius: 9)).contentShape(.rect)
+        }.buttonStyle(.plain).onHover { hovers = $0 }.accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// A strip of sky at the top of a page, showing what its settings do.
+struct Banner<Content: View>: View {
+    var height: CGFloat = 150
+    @ViewBuilder var content: Content
+    var body: some View { ZStack { Sky(); content }.frame(height: height).frame(maxWidth: .infinity).clipShape(.rect(cornerRadius: 16)) }
+}
+
+private struct BannerText: View {
+    let beats: [LiveText.Beat]
+    var body: some View { Banner(height: 128) { LiveText(beats: beats, size: 23, weight: .semibold).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 26) } }
+}
+
+struct StyleQuiz: View {
+    @Binding var c: Choices
+    @Binding var shown: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Picker("Kind of app", selection: $shown) { ForEach(c.styles) { Text($0.name).tag($0.name) } }.pickerStyle(.segmented).labelsHidden()
+            if let i = c.styles.firstIndex(where: { $0.name == shown }) {
+                Text(WritingStyle.phrase).font(.system(size: 14)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true)
+                TextField("Retype the sentence your way", text: $c.styles[i].example, axis: .vertical).lineLimit(3...5).font(.system(size: 15)).textFieldStyle(PlainField())
+                HStack(spacing: 8) {
+                    ForEach([("Proper", WritingStyle.phrase), ("Relaxed", WritingStyle.relaxed), ("all lowercase", WritingStyle.lowercase)], id: \.0) { name, example in Button(name) { c.styles[i].example = example }.buttonStyle(QuietButton(small: true)) }
+                }
+                Learned(style: c.styles[i]).padding(.top, 2)
+            }
+        }
+    }
+}
+
+/// What iMutter noticed in the example.
+private struct Learned: View {
+    let style: WritingStyle
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if style.isEmpty { Text("Retype the whole sentence so iMutter can learn from it.").foregroundStyle(faint) } else {
+                LazyVGrid(columns: [.init(.flexible(), alignment: .leading), .init(.flexible(), alignment: .leading)], alignment: .leading, spacing: 7) {
+                    ForEach(style.learned, id: \.0) { name, on in Label { Text(name).foregroundStyle(on ? ink : faint) } icon: { Image(systemName: on ? "checkmark" : "minus").foregroundStyle(on ? mark : faint).frame(width: 14) } }
+                    Label { Text("Times like \(style.clockExample)") } icon: { Image(systemName: "clock").foregroundStyle(mark).frame(width: 14) }
+                    ForEach(style.swaps.sorted { $0.key < $1.key }, id: \.key) { from, to in Label { Text("“\(from)” becomes “\(to)”") } icon: { Image(systemName: "arrow.right").foregroundStyle(mark).frame(width: 14) } }
+                }
+            }
+        }.font(.system(size: 13))
+    }
+}
+
+struct SoundPicker: View {
+    @Binding var c: Choices
+    @Binding var playedAt: Date?
+    private let abouts: [Choices.Sounds: (String, String)] = [.glass: ("Two clear chimes", "bell"), .bubbly: ("Little water drops", "drop"), .felt: ("Soft wooden mallets", "music.note"), .tap: ("A quick, quiet knock", "hand.tap"), .off: ("Silence", "speaker.slash")]
+    var body: some View {
+        VStack(spacing: 8) {
+            ForEach(Choices.Sounds.allCases, id: \.self) { s in
+                Option(title: s.rawValue, about: abouts[s]?.0 ?? "", isOn: c.sounds == s, icon: abouts[s]?.1 ?? "") { c.sounds = s; Chime.preview(s); playedAt = s == .off ? nil : Date() }
+            }
+        }
+    }
+}
+
+struct MusicCard: View {
+    @Binding var c: Choices
+    @State private var wearing = AudioDevices.wearingHeadphones
+    var body: some View {
+        Card { Switch("Pause music while I talk", "Only when it’s playing out loud. With headphones in, your music keeps going.\(wearing ? " You’re wearing headphones now." : "")", on: $c.pausesMusic) }.onAppear { wearing = AudioDevices.wearingHeadphones }
+    }
+}
+
+private struct SoundsPage: View {
+    @Binding var c: Choices
+    @State private var playedAt: Date?
+    var body: some View {
+        Banner { SoundStage(style: c.sounds, playedAt: playedAt, tall: 84) }
+        SoundPicker(c: $c, playedAt: $playedAt)
+        MusicCard(c: $c)
     }
 }
 
@@ -71,6 +150,7 @@ private struct PageView: View {
         case .words: WordsPage(c: $settings.choices)
         case .snippets: SnippetsPage(c: $settings.choices)
         case .bubble: BubblePage(c: $settings.choices)
+        case .sounds: SoundsPage(c: $settings.choices)
         case .models: ModelsPage(c: $settings.choices)
         case .privacy: PrivacyPage(c: $settings.choices)
         case .plugins: PluginsPage(c: $settings.choices)
@@ -92,9 +172,7 @@ private struct General: View {
         Card(title: "App") {
             Switch("Open at login", on: $login).onChange(of: login) { LoginItem.set(login); login = LoginItem.isOn }
             MicrophonePick(c: $c)
-            Switch("Pause music while I talk", "Skipped when you’re wearing headphones or on a call.", on: $c.pausesMusic)
-            Pick("Sounds", $c.sounds).onChange(of: c.sounds) { Chime.play(.start) }
-            Pick("Appearance", $c.look).onChange(of: c.look) { SettingsWindow.shared.updateLook() }
+            Pick("Appearance", $c.look).onChange(of: c.look) { Look.update() }
             Row(title: "Setup guide", about: "Go through permissions and choices again.") { Button("Replay") { SetupWindow.shared.show() } }
         }
     }
@@ -110,10 +188,11 @@ struct MicrophonePick: View {
 private struct Talking: View {
     @Binding var c: Choices
     var body: some View {
+        BannerText(beats: c.thinkOutLoud ? Scenes.waits : c.fixesCorrections ? Scenes.live : Scenes.editing(false)).id("\(c.thinkOutLoud)\(c.fixesCorrections)")
         Card(title: "While you talk") {
             Switch("Fix “wait, I meant…” as I go", on: $c.fixesCorrections)
             Switch("Voice edits", "“Scratch that”, “change Tuesday to Thursday”, or select text and say how to change it.", on: $c.voiceEdits)
-            Switch("Think out loud", "Waits until you finish, then writes your final version. Slower.", on: $c.thinkOutLoud)
+            Switch("Think out loud", "Waits until you finish, then writes one clean version. Might feel slower.", on: $c.thinkOutLoud)
             Switch("Literal mode", "Always type exactly what I say.", on: $c.literal)
             Switch("Hear quiet speech", "Boosts your voice when you whisper.", on: $c.whisper)
         }
@@ -161,8 +240,9 @@ private struct VoiceCard: View {
 
 struct SendItCard: View {
     @Binding var c: Choices
+    var title = "Send it"
     var body: some View {
-        Card(title: "Send it") {
+        Card(title: title) {
             Switch("Say “send it” to press Return", "Only works at the very end of what you say.", on: $c.sendIt)
             if c.sendIt {
                 Pick("Works in", "", $c.sendItEverywhere, [(true, "All apps"), (false, "Only apps I choose")])
@@ -189,6 +269,7 @@ enum Apps {
 private struct CleanupPage: View {
     @Binding var c: Choices
     var body: some View {
+        BannerText(beats: Scenes.fillers(c.fillers)).id(c.fillers)
         Card(title: "Fix") {
             Pick("Filler words", "um, uh, like, you know", $c.fillers)
             Switch("Final check when I let go", "One last pass over everything you said, if it needs it.", on: $c.finalCheck)
@@ -203,30 +284,20 @@ private struct CleanupPage: View {
     }
 }
 
-struct StylesCard: View {
-    @Binding var c: Choices
-    var body: some View {
-        Card(title: "How would you type these?") {
-            ForEach($c.styles) { $style in
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("To \(style.name == "Friends" ? "a friend" : style.name == "Email" ? "someone by email" : "a teacher or your boss"): yes, I’m free, what time?").font(.system(size: 12)).foregroundStyle(.secondary)
-                    TextField(style.name, text: $style.example).textFieldStyle(.roundedBorder)
-                }.padding(.horizontal, 15).padding(.vertical, 10)
-            }
-        }
-        Text("iMutter copies your capitals, commas, apostrophes and last period. It never changes your words.").font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 4)
-    }
-}
-
 private struct StylePage: View {
     @Binding var c: Choices
+    @State private var shown = "Texting"
     var body: some View {
-        StylesCard(c: $c)
+        if let style = c.styles.first(where: { $0.name == shown }) { Banner(height: 210) { StyleStage(style: style).frame(maxWidth: 440) } }
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Retype this the way you would").font(.system(size: 14, weight: .semibold))
+            StyleQuiz(c: $c, shown: $shown)
+        }
         Card(title: "Which style where") {
             ForEach(c.styleForApp.keys.sorted(), id: \.self) { id in
                 Row(title: Apps.name(id)) {
                     HStack {
-                        Picker(Apps.name(id), selection: Binding { c.styleForApp[id] ?? c.otherStyle } set: { c.styleForApp[id] = $0 }) { ForEach(c.styles) { Text($0.name).tag($0.name) } }.labelsHidden().fixedSize()
+                        Picker(Apps.name(id), selection: Binding { c.styleForApp[id] ?? c.otherStyle } set: { c.styleForApp[id] = $0 }) { ForEach(c.styles) { Text($0.name).tag($0.name) } }.labelsHidden().fixedSize().tint(ink)
                         Button("Remove", systemImage: "minus.circle") { c.styleForApp[id] = nil }.labelStyle(.iconOnly).buttonStyle(.borderless)
                     }
                 }
@@ -251,7 +322,7 @@ private struct WordsPage: View {
                     }
                 }
             }
-            HStack { TextField("Add a name or word", text: $new).textFieldStyle(.roundedBorder).onSubmit(add); Button("Add", action: add).disabled(new.trimmingCharacters(in: .whitespaces).isEmpty) }.padding(.horizontal, 15).padding(.vertical, 10)
+            HStack { TextField("Add a name or word", text: $new).textFieldStyle(PlainField()).onSubmit(add); Button("Add", action: add).disabled(new.trimmingCharacters(in: .whitespaces).isEmpty) }.padding(.horizontal, 15).padding(.vertical, 10)
         }
         Card(title: "Learning") {
             Switch("Learn from my fixes", "If you correct a name by hand, iMutter remembers it.", on: $c.learnsFromFixes)
@@ -291,14 +362,14 @@ private struct SnippetsPage: View {
             ForEach($c.snippets) { $s in
                 HStack {
                     TextField("When I say", text: $s.say).frame(width: 150)
-                    Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                    Image(systemName: "arrow.right").foregroundStyle(faint)
                     TextField("Type this", text: $s.get, axis: .vertical)
                     Button("Remove", systemImage: "minus.circle") { c.snippets.removeAll { $0.id == s.id } }.labelStyle(.iconOnly).buttonStyle(.borderless)
-                }.textFieldStyle(.roundedBorder).padding(.horizontal, 15).padding(.vertical, 8)
+                }.textFieldStyle(PlainField()).padding(.horizontal, 15).padding(.vertical, 8)
             }
             Row(title: "New snippet") { Button("Add") { c.snippets.append(Snippet(say: "", get: "")) } }
         }
-        Text("Put blanks in [brackets]. The first one is selected after typing, so you can fill it in.").font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 4)
+        Text("Put blanks in [brackets]. The first one is selected after typing, so you can fill it in.").font(.system(size: 12.5)).foregroundStyle(faint).padding(.horizontal, 4)
     }
 }
 
@@ -306,10 +377,12 @@ private struct BubblePage: View {
     @Binding var c: Choices
     @State private var state = Dictation.State.listening
     var body: some View {
-        VStack(spacing: 10) {
-            BubblePreview(state: state, size: 64).id(c.bend)
-            Picker("Preview", selection: $state) { Text("Listening").tag(Dictation.State.listening); Text("Thinking").tag(Dictation.State.thinking); Text("Error").tag(Dictation.State.error) }.pickerStyle(.segmented).labelsHidden().fixedSize()
-        }.padding(.vertical, 14).frame(maxWidth: .infinity).background(LinearGradient(colors: [.cyan.opacity(0.35), .purple.opacity(0.35), .orange.opacity(0.35)], startPoint: .leading, endPoint: .trailing), in: .rect(cornerRadius: 16))
+        Banner(height: 230) {
+            VStack(spacing: 0) {
+                BubbleOverWords(words: ["mutter mutter"], size: 96, type: 62, state: state).id(c.bend)
+                Picker("Preview", selection: $state) { Text("Listening").tag(Dictation.State.listening); Text("Thinking").tag(Dictation.State.thinking); Text("Error").tag(Dictation.State.error) }.pickerStyle(.segmented).labelsHidden().fixedSize().padding(.bottom, 16)
+            }
+        }
         Card(title: "Look") {
             Switch("Show the bubble", "While listening, thinking, or if something’s wrong.", on: $c.showsBubble)
             Pick("Glass", "How much it bends what’s behind it.", $c.bend)
@@ -330,7 +403,7 @@ private struct ModelsPage: View {
             Row(title: "Understanding", about: "Gemma 4 by Google, 5.2 GB. A smaller one is planned.") { DownloadStatus(status: d.language, get: d.getLanguage) }
         }
         Card(title: "Memory") {
-            Pick("Unload when idle", "Frees about 5.5 GB. The next use takes a moment longer.", $c.unloadMinutes, [(1, "After 1 minute"), (10, "After 10 minutes"), (60, "After 1 hour"), (0, "Never")])
+            Pick("Unload when idle", "Frees about 5.5 GB. The next use takes a moment longer.", $c.unloadMinutes, unloadTimes)
             Switch("Unload on low battery", on: $c.unloadsOnLowBattery)
             Row(title: "Right now", about: loaded ? "Gemma is loaded." : "Gemma isn’t loaded.") { Button(loaded ? "Unload" : "Load") { Task { if loaded { await LanguageModel.shared.unload() } else { try? await LanguageModel.shared.load() }; loaded = await LanguageModel.shared.isLoaded } }.disabled(d.language != .ready) }
         }.task { while !Task.isCancelled { loaded = await LanguageModel.shared.isLoaded; try? await Task.sleep(for: .seconds(2)) } }
@@ -342,7 +415,7 @@ private struct PrivacyPage: View {
     @State private var tick = 0
     var body: some View {
         Card(title: "Your words") {
-            Row(title: "Nothing you say leaves this Mac", about: "The internet is only used to download models and when you press Check for updates.") { Label("Private", systemImage: "lock.fill").foregroundStyle(.green) }
+            Row(title: "Nothing you say leaves this Mac", about: "The internet is only used to download models and when you press Check for updates.") { Label { Text("Private") } icon: { Image(systemName: "lock.fill").foregroundStyle(.green) } }
             Pick("Keep history", "", $c.history).onChange(of: c.history) { History.shared.tidy() }
             Row(title: "Clear history", about: "Removes recent dictations now.") { Button("Clear") { History.shared.clear() } }
             Switch("Turn off in password fields", on: $c.skipsPasswords)
@@ -353,8 +426,8 @@ private struct PrivacyPage: View {
             }
         }
         Card(title: "Permissions") {
-            Row(title: "Microphone", about: "To hear you.") { if MicrophoneAccess.isAllowed { Text("Allowed").foregroundStyle(.secondary) } else { Button("Allow") { SetupWindow.shared.show(onlyMissing: true) } } }
-            Row(title: "Accessibility", about: "To notice Fn-Space and type for you.") { if AX.isAllowed { Text("Allowed").foregroundStyle(.secondary) } else { Button("Allow") { SetupWindow.shared.show(onlyMissing: true) } } }
+            Row(title: "Microphone", about: "To hear you.") { if MicrophoneAccess.isAllowed { Text("Allowed").foregroundStyle(faint) } else { Button("Allow") { SetupWindow.shared.show(onlyMissing: true) } } }
+            Row(title: "Accessibility", about: "To notice Fn-Space and type for you.") { if AX.isAllowed { Text("Allowed").foregroundStyle(faint) } else { Button("Allow") { SetupWindow.shared.show(onlyMissing: true) } } }
         }.id(tick).task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(1)); tick += 1 } }
     }
 }
@@ -402,6 +475,7 @@ private struct AboutPage: View {
             Row(title: "Version") { Text(Updates.version) }
             Row(title: "Updates", about: u.message.isEmpty ? "From GitHub, only when you ask." : u.message) { HStack { if let page = u.found { Button("Get it") { NSWorkspace.shared.open(page) } }; Button("Check for updates") { u.check() } } }
             Row(title: "Contact") { Text("jonah@jonahfeinberg.com").textSelection(.enabled) }
+            Row(title: "Made by") { Link("Jonah Feinberg", destination: URL(string: "https://jonahfeinberg.com")!).foregroundStyle(accentText).pointerStyle(.link) }
             Row(title: "License", about: "Free and open source.") { Text("MIT") }
         }
     }

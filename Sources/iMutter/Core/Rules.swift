@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import NaturalLanguage
 
 /// Where the words are going.
 struct Place: Sendable {
@@ -64,18 +65,7 @@ enum Rules {
 
     static func style(_ text: String, _ c: Choices, _ place: Place, isFinal: Bool) -> String {
         guard let style = styleFor(place, c), !text.contains("```") else { return text }
-        var s = text
-        if !style.capitals {
-            let keep = Set(c.words.map(\.word))
-            s = Phrase.replace(#"(^|[.!?]\s+|\n(?:- |\d+\. )?)([A-Z])(\w*)"#, in: s) { p in
-                keep.contains(p[2] + p[3]) || isProper(p[2] + p[3]) ? p[0] : p[1] + p[2].lowercased() + p[3]
-            }
-            s = Phrase.replace(#"\bI(?='|\b)"#, in: s) { _ in "i" }
-        }
-        if !style.apostrophes { s = Phrase.replace(#"\b(\w+)['’](m|t|s|re|ll|ve|d)\b"#, in: s) { p in p[2].lowercased() == "s" && !["it", "that", "what", "he", "she", "there", "let"].contains(p[1].lowercased()) ? p[0] : p[1] + p[2] } }
-        if !style.commas { s = s.replacingOccurrences(of: ", ", with: " ") }
-        if isFinal, !style.lastPeriod, s.hasSuffix("."), !s.hasSuffix("..") { s.removeLast() }
-        return s
+        return style.apply(text, keeping: Set(c.words.map(\.word)), isFinal: isFinal)
     }
 
     /// Capital or not, space or not, so new words fit onto what is already there.
@@ -85,7 +75,7 @@ enum Rules {
         let solid = before.last { !$0.isWhitespace }
         if let solid, !last.isNewline, solid.isLetter || solid.isNumber || ",;-–—(".contains(solid), let first = s.first, first.isUppercase {
             let word = String(s.prefix { $0.isLetter || $0 == "'" })
-            if !["I", "I'm", "I'll", "I've", "I'd"].contains(word), !(word.count > 1 && word == word.uppercased()), !c.words.contains(where: { $0.word == word }), !isProper(word) { s = first.lowercased() + s.dropFirst() }
+            if !["I", "I'm", "I'll", "I've", "I'd"].contains(word), !(word.count > 1 && word == word.uppercased()), !c.words.contains(where: { $0.word == word }), !isName(word) { s = first.lowercased() + s.dropFirst() }
         }
         if !last.isWhitespace, !"([{\"“‘/@#".contains(last), let first = s.first, !",.!?;:)".contains(first), !first.isNewline { s = " " + s }
         return s
@@ -96,6 +86,21 @@ enum Rules {
         guard word.count > 1 else { return false }
         let checker = NSSpellChecker.shared
         return checker.checkSpelling(of: word.lowercased(), startingAt: 0, language: "en", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location != NSNotFound
+    }
+
+    /// True for people and places, even ones that are also in the dictionary, like "Maya".
+    static func isName(_ word: String) -> Bool {
+        let bare = word.replacingOccurrences(of: #"['’]s$"#, with: "", options: .regularExpression)
+        guard isProper(bare) else {
+            // Also everyday words.
+            if ["will", "mark", "may", "can", "hope", "bill", "rose", "art", "joy", "faith", "grace", "chase", "drew", "summer", "sunny", "rich", "frank", "pat", "rob", "sue"].contains(bare.lowercased()) { return false }
+            let tagger = NLTagger(tagSchemes: [.nameType])
+            let text = "I saw \(bare) today."
+            tagger.string = text
+            let tag = tagger.tag(at: text.index(text.startIndex, offsetBy: 6), unit: .word, scheme: .nameType).0
+            return tag == .personalName || tag == .placeName
+        }
+        return true
     }
 
     static func snippets(_ text: String, _ c: Choices) -> String {

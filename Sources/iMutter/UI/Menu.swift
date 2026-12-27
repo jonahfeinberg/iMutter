@@ -33,18 +33,18 @@ final class MenuBar: NSObject, NSMenuDelegate {
         if !AX.isAllowed || !MicrophoneAccess.isAllowed { add(menu, "Finish setting up…", "exclamationmark.triangle") { SetupWindow.shared.show(onlyMissing: Settings.shared.choices.didSetup) }; menu.addItem(.separator()) }
 
         let microphones = NSMenu()
-        add(microphones, "Same as my Mac", on: choices.microphone.isEmpty) { self.choices.microphone = "" }
-        for m in AudioDevices.inputs() { add(microphones, m.name, on: choices.microphone == m.uid) { self.choices.microphone = m.uid } }
+        add(microphones, "Same as my Mac", "laptopcomputer", on: choices.microphone.isEmpty) { self.choices.microphone = "" }
+        for m in AudioDevices.inputs() { add(microphones, m.name, Self.icon(m.name), on: choices.microphone == m.uid) { self.choices.microphone = m.uid } }
         sub(menu, "Microphone", "mic", microphones)
         let styles = NSMenu()
-        for s in choices.styles { add(styles, s.name, on: choices.otherStyle == s.name) { self.choices.otherStyle = s.name } }
+        for s in choices.styles { add(styles, s.name, s.name == "Texting" ? "message" : s.name == "Email" ? "envelope" : "doc.text", on: choices.otherStyle == s.name) { self.choices.otherStyle = s.name } }
         sub(menu, "Writing style", "pencil", styles)
         add(menu, "Literal mode", "quote.opening", on: choices.literal) { self.choices.literal.toggle() }
         add(menu, "Think out loud", "brain", on: choices.thinkOutLoud) { self.choices.thinkOutLoud.toggle() }
         menu.addItem(.separator())
 
         let list = NSMenu()
-        for r in recent.prefix(10) { add(list, Self.short(r.text)) { History.copy(r.text) } }
+        for r in recent.prefix(10) { add(list, Self.short(r.text), "text.quote") { History.copy(r.text) } }
         if recent.isEmpty { list.addItem(NSMenuItem(title: "Nothing yet", action: nil, keyEquivalent: "")) }
         sub(menu, "Recent (click to copy)", "clock", list)
         if let last = recent.first {
@@ -58,6 +58,14 @@ final class MenuBar: NSObject, NSMenuDelegate {
         add(menu, "Settings…", "gearshape", key: ",") { SettingsWindow.shared.show() }
         add(menu, "Restart", "arrow.clockwise") { AppDelegate.restart() }
         add(menu, "Quit iMutter", "xmark.circle", key: "q") { NSApp.terminate(nil) }
+    }
+
+    private static func icon(_ microphone: String) -> String {
+        let n = microphone.lowercased()
+        if n.contains("airpod") { return "airpods" }
+        if n.contains("iphone") { return "iphone" }
+        if n.contains("macbook") || n.contains("built-in") { return "laptopcomputer" }
+        return n.contains("headphone") || n.contains("headset") || n.contains("buds") || n.contains("beats") ? "headphones" : "mic"
     }
 
     private static func short(_ s: String) -> String { let line = s.replacingOccurrences(of: "\n", with: " "); return line.count > 52 ? line.prefix(50) + "…" : line }
@@ -88,9 +96,8 @@ final class WrongWindow {
     private var window: NSWindow?
     func show(_ item: Dictated) {
         window?.close()
-        window = glassWindow("That was wrong", size: .init(width: 480, height: 400), WrongView(item: item, wanted: item.text) { [weak self] in self?.window?.close() })
-        NSApp.activate()
-        window?.makeKeyAndOrderFront(nil)
+        window = appWindow("That was wrong", size: .init(width: 480, height: 400), WrongView(item: item, wanted: item.text) { [weak self] in self?.window?.close() })
+        if let window { Windows.shared.show(window) }
     }
 }
 
@@ -101,14 +108,14 @@ private struct WrongView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("What should it have been?").font(.system(size: 20, weight: .semibold))
-            Text("iMutter heard: “\(item.raw)”").foregroundStyle(.secondary).lineLimit(4).textSelection(.enabled)
-            TextEditor(text: $wanted).font(.system(size: 14)).scrollContentBackground(.hidden).padding(8).background(.background.opacity(0.5), in: .rect(cornerRadius: 12))
-            Text("This is saved to a text file on your Mac, including what you said. Nothing is sent. If you’d like to help fix iMutter, remove anything private and email the file to jonah@jonahfeinberg.com.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("iMutter heard: “\(item.raw)”").foregroundStyle(faint).lineLimit(4).textSelection(.enabled)
+            TextEditor(text: $wanted).font(.system(size: 14)).scrollContentBackground(.hidden).padding(8).background(card, in: .rect(cornerRadius: 12))
+            Text("This is saved to a text file on your Mac, including what you said. Nothing is sent. If you’d like to help fix iMutter, remove anything private and email the file to jonah@jonahfeinberg.com.").font(.system(size: 12)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Cancel", action: close).keyboardShortcut(.cancelAction)
                 Button("Save and show file") { save(); NSWorkspace.shared.activateFileViewerSelecting([Paths.mistakes]) }
-                Button("Save") { save() }.buttonStyle(.glassProminent).tint(accent).keyboardShortcut(.defaultAction)
+                Button("Save") { save() }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction)
             }
         }.padding(22).padding(.top, 14)
     }
@@ -148,8 +155,8 @@ final class FileWindow {
         window?.close()
         let model = Model()
         model.name = url.lastPathComponent
-        window = glassWindow("Transcribe a file", size: .init(width: 560, height: 460), FileView(model: model))
-        window?.makeKeyAndOrderFront(nil)
+        window = appWindow("Transcribe a file", size: .init(width: 560, height: 460), FileView(model: model))
+        if let window { Windows.shared.show(window) }
         work = Task {
             do {
                 try await SoundFile.transcribe(url) { text, progress in model.text = text; model.progress = progress }
@@ -166,11 +173,11 @@ private struct FileView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(model.name).font(.system(size: 18, weight: .semibold)).lineLimit(1).truncationMode(.middle)
             if !model.problem.isEmpty { Text(model.problem).foregroundStyle(.red) } else if !model.isDone { ProgressView(value: model.progress) }
-            TextEditor(text: $model.text).font(.system(size: 14)).scrollContentBackground(.hidden).padding(8).background(.background.opacity(0.5), in: .rect(cornerRadius: 12))
+            TextEditor(text: $model.text).font(.system(size: 14)).scrollContentBackground(.hidden).padding(8).background(card, in: .rect(cornerRadius: 12))
             HStack {
                 Spacer()
                 Button("Save…") { save() }
-                Button("Copy") { History.copy(model.text) }.buttonStyle(.glassProminent).tint(accent)
+                Button("Copy") { History.copy(model.text) }.buttonStyle(MainButton())
             }.disabled(model.text.isEmpty)
         }.padding(22).padding(.top, 14)
     }

@@ -4,166 +4,362 @@ import SwiftUI
 @MainActor
 final class SetupWindow: NSObject, NSWindowDelegate {
     static let shared = SetupWindow()
+    enum Step: Int, CaseIterable { case hello, permissions, models, timing, cleanup, edits, style, sounds, music, bubble, sending, privacy, practice, done }
     private var window: NSWindow?
 
     func close() { window?.close() }
 
-    func show(onlyMissing: Bool = false, step: Int = 0) {
-        if let window, window.isVisible { NSApp.activate(); window.makeKeyAndOrderFront(nil); return }
-        window = glassWindow("Set up iMutter", size: .init(width: 600, height: 620), SetupView(onlyMissing: onlyMissing, first: step) { [weak self] in self?.window?.close() })
-        window?.styleMask.remove(.resizable)
-        window?.delegate = self
-        window?.appearance = SettingsWindow.shared.look
-        NSApp.activate()
-        window?.makeKeyAndOrderFront(nil)
+    func show(onlyMissing: Bool = false, step: Step = .hello) {
+        if let window, window.isVisible { Windows.shared.show(window); return }
+        let view = SetupView(onlyMissing: onlyMissing, step: onlyMissing ? .permissions : step) { [weak self] in self?.close() }
+        let made = appWindow("Set up iMutter", size: .init(width: 960, height: 640), resizes: false, view)
+        made.delegate = self
+        window = made
+        Windows.shared.show(made)
     }
+
+    /// Back in front after a macOS permission popup or System Settings.
+    func comeBack() { if let window, window.isVisible { Windows.shared.front(window) } }
 
     func windowWillClose(_ notification: Notification) { DragCard.shared.hide(); Dictation.shared.catcher = nil }
 }
 
 private struct SetupView: View {
+    typealias Step = SetupWindow.Step
     let onlyMissing: Bool
-    let first: Int
+    @State var step: Step
     let close: () -> Void
-    enum Step: Int, CaseIterable { case hello, permissions, models, choices, style, practice }
-    @State private var step = Step.hello
     @State private var settings = Settings.shared
+    @State private var goesBack = false
+    @State private var style = "Texting"
+    @State private var playedAt: Date?
+    @State private var practice = PracticeModel()
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    switch step {
-                    case .hello: Hello()
-                    case .permissions: PermissionsStep(onlyMissing: onlyMissing)
-                    case .models: ModelsStep()
-                    case .choices: ChoicesStep(c: $settings.choices)
-                    case .style:
-                        heading("How do you type?", "Type each reply the way you really would. Skip this if you like the examples.")
-                        StylesCard(c: $settings.choices)
-                    case .practice: Practice()
-                    }
-                }.padding(.horizontal, 34).padding(.top, 44).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)
-            }.id(step)
-            HStack {
-                if onlyMissing { Spacer(); Button("Done", action: close).buttonStyle(.glassProminent).tint(accent) } else {
-                    Button("Back") { step = Step(rawValue: step.rawValue - 1)! }.buttonStyle(.glass).opacity(step == .hello ? 0 : 1).disabled(step == .hello)
-                    Spacer()
-                    HStack(spacing: 6) { ForEach(Step.allCases, id: \.self) { Circle().fill($0 == step ? accent : .primary.opacity(0.18)).frame(width: 7, height: 7) } }.accessibilityHidden(true)
-                    Spacer()
-                    if step == .practice { Button("Finish") { settings.choices.didSetup = true; close() }.buttonStyle(.glassProminent).tint(accent) } else {
-                        Button(step == .hello ? "Get started" : "Continue") { step = Step(rawValue: step.rawValue + 1)! }.buttonStyle(.glassProminent).tint(accent).keyboardShortcut(.defaultAction)
-                    }
+        ZStack {
+            if step == .hello { Hello { go(1) }.transition(.opacity) } else if step == .done { AllSet { settings.choices.didSetup = true; close(); SettingsWindow.shared.show(.general) }.transition(.opacity) } else {
+                HStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ScrollView {
+                            page.padding(.horizontal, 40).padding(.top, 64).padding(.bottom, 20).frame(maxWidth: .infinity, alignment: .leading)
+                        }.scrollBounceBehavior(.basedOnSize).id(step)
+                            .transition(.asymmetric(insertion: .offset(x: goesBack ? -26 : 26).combined(with: .opacity), removal: .opacity))
+                        footer
+                    }.frame(width: 470)
+                    ZStack { Sky(); stage.id(step).transition(.opacity.combined(with: .scale(scale: 0.96))) }
+                        .clipShape(.rect(cornerRadius: 20)).padding([.vertical, .trailing], 12)
                 }
-            }.controlSize(.large).padding(.horizontal, 24).padding(.vertical, 18)
-        }.onAppear { step = onlyMissing ? .permissions : Step(rawValue: first) ?? .hello }
+            }
+        }
+        .onChange(of: step) { if step == .practice { practice.begin() } else { practice.end() } }
+        .onAppear { if step == .practice { practice.begin() } }
+        .onDisappear { practice.end() }
+    }
+
+    private var steps: [Step] { Step.allCases.filter { $0 != .models || !Downloads.shared.isReady || step == .models } }
+    private func go(_ by: Int) {
+        guard let at = steps.firstIndex(of: step), steps.indices.contains(at + by) else { return }
+        goesBack = by < 0
+        let next = steps[at + by]
+        if step == .hello, by > 0 { Chime.play(.start) }
+        withAnimation(.smooth(duration: 0.5)) { step = next }
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if !onlyMissing {
+                GeometryReader { g in
+                    Capsule().fill(line).overlay(alignment: .leading) { Capsule().fill(accent).frame(width: g.size.width * Double(steps.firstIndex(of: step) ?? 0) / Double(steps.count - 1)) }
+                }.frame(height: 4).accessibilityElement().accessibilityLabel("Step \(steps.firstIndex(of: step) ?? 0) of \(steps.count - 1)")
+            }
+            HStack(spacing: 10) {
+                if onlyMissing { Spacer(); Button("Done", action: close).buttonStyle(MainButton()).keyboardShortcut(.defaultAction) } else {
+                    Button("Back") { go(-1) }.buttonStyle(QuietButton())
+                    Spacer()
+                    if step.rawValue >= Step.timing.rawValue, step.rawValue < Step.practice.rawValue { Button("Keep the rest as is") { goesBack = false; withAnimation(.smooth(duration: 0.5)) { step = .practice } }.buttonStyle(.plain).foregroundStyle(faint).padding(.trailing, 8) }
+                    Button(step == .practice ? "Finish" : "Continue") { go(1) }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction)
+                }
+            }
+        }.padding(.horizontal, 40).padding(.bottom, 30).padding(.top, 12)
+    }
+
+    private func heading(_ title: String, _ about: String) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(title).font(.system(size: 30, weight: .bold)).tracking(-0.7).fixedSize(horizontal: false, vertical: true)
+            Text(about).font(.system(size: 15)).foregroundStyle(faint).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+        }.padding(.bottom, 24).accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder private var page: some View {
+        @Bindable var settings = settings
+        let c = $settings.choices
+        VStack(alignment: .leading, spacing: 0) {
+            switch step {
+            case .permissions: PermissionsStep(onlyMissing: onlyMissing, heading: heading)
+            case .models:
+                heading("Give it a brain", "iMutter thinks on your Mac, so it needs one big download. You can keep going while it runs.")
+                ModelsStep()
+            case .timing:
+                heading("When should words show up?", "Both ways fix what you say. This only changes when you see it.")
+                VStack(spacing: 10) {
+                    Option(title: "While I talk", about: "Words land as you say them, then get fixed.", isOn: !c.wrappedValue.thinkOutLoud, icon: "text.cursor") { settings.choices.thinkOutLoud = false }
+                    Option(title: "After I finish", about: "Ramble first, then get one clean version. Might feel slower.", isOn: c.wrappedValue.thinkOutLoud, icon: "text.badge.checkmark") { settings.choices.thinkOutLoud = true }
+                }
+            case .cleanup:
+                heading("What about your ums?", "Words like um, uh, like and you know.")
+                VStack(spacing: 10) {
+                    Option(title: "Remove them", about: "Cleaner sentences.", isOn: c.wrappedValue.fillers == .remove) { settings.choices.fillers = .remove }
+                    Option(title: "Keep a few", about: "Drops um and uh, keeps the ones that sound like you.", isOn: c.wrappedValue.fillers == .few) { settings.choices.fillers = .few }
+                    Option(title: "Keep them all", about: "Every last um.", isOn: c.wrappedValue.fillers == .all) { settings.choices.fillers = .all }
+                }
+            case .edits:
+                heading("Change it by talking", "Say “scratch that” or “change red to blue” and it happens. You can also select text and say what to do with it.")
+                Card {
+                    Switch("Edit with my voice", on: c.voiceEdits)
+                    Switch("Learn names I fix", "Correct a name once and iMutter remembers it.", on: c.learnsFromFixes)
+                }
+            case .style:
+                heading("How do you type?", "Retype the sentence the way you’d really send it. iMutter copies your capitals and punctuation in each kind of app.")
+                StyleQuiz(c: c, shown: $style)
+            case .sounds:
+                heading("Pick your sound", "Plays when iMutter starts and stops listening. Click one to hear it.")
+                SoundPicker(c: c, playedAt: $playedAt)
+            case .music:
+                heading("Quiet the music?", "If a song is playing out loud, iMutter can hear the lyrics too.")
+                MusicCard(c: c)
+            case .bubble:
+                heading("Give the bubble a home", "It shows up only while iMutter is listening, thinking or stuck. Click a corner to move it.")
+                Card {
+                    Switch("Show the bubble", on: c.showsBubble)
+                    Pick("Where", c.corner)
+                    Pick("Size", c.size)
+                    Pick("Glass", "How much it bends what’s behind it.", c.bend)
+                }
+            case .sending:
+                heading("Say “send it”", "End with those words and iMutter presses Return for you, so the message goes out hands-free.")
+                SendItCard(c: c, title: "")
+            case .privacy:
+                heading("It stays with you", "What you say never leaves this Mac. Choose what iMutter keeps here.")
+                Card {
+                    Pick("Remember what I said", "So you can copy it again from the menu bar.", c.history)
+                    Pick("Free up memory", "Unloads the 5.5 GB model when you’re not talking. The next use takes a moment longer.", c.unloadMinutes, unloadTimes)
+                    MicrophonePick(c: c)
+                }
+            case .practice: PracticeStep(model: practice, heading: heading)
+            default: EmptyView()
+            }
+        }
+    }
+
+    @ViewBuilder private var stage: some View {
+        @Bindable var settings = settings
+        let c = settings.choices
+        switch step {
+        case .permissions: PermissionStage()
+        case .models: BubbleOverWords(words: ["100%", "on your", "Mac"], size: 150, type: 64)
+        case .timing: scene(c.thinkOutLoud ? Scenes.waits : Scenes.live, bubble: c.thinkOutLoud ? .thinking : .listening).id(c.thinkOutLoud)
+        case .cleanup: scene(Scenes.fillers(c.fillers)).id(c.fillers)
+        case .edits: scene(Scenes.editing(c.voiceEdits)).id(c.voiceEdits)
+        case .style: if let s = c.styles.first(where: { $0.name == style }) { StyleStage(style: s) }
+        case .sounds: SoundStage(style: c.sounds, playedAt: playedAt)
+        case .music: MusicStage(isOn: c.pausesMusic)
+        case .bubble: DesktopStage(corner: $settings.choices.corner, bend: c.bend, size: c.size).opacity(c.showsBubble ? 1 : 0.55).frame(height: 300).padding(28)
+        case .sending: SendStage(isOn: c.sendIt)
+        case .privacy: BubbleOverWords(words: ["Only", "on this", "Mac"], size: 150, type: 66)
+        case .practice: PracticeStage(model: practice)
+        default: EmptyView()
+        }
+    }
+
+    private func scene(_ beats: [LiveText.Beat], bubble: Dictation.State = .listening) -> some View {
+        VStack(spacing: 26) {
+            Sheet { LiveText(beats: beats, size: 23).frame(maxWidth: .infinity, minHeight: 124, alignment: .topLeading) }
+            HStack(spacing: 10) { Keycap(label: "fn", isDown: true); Keycap(label: "space", wide: true, isDown: true) }
+        }.padding(34)
     }
 }
 
-private func heading(_ title: String, _ about: String) -> some View {
-    VStack(alignment: .leading, spacing: 6) { Text(title).font(.system(size: 26, weight: .semibold)); Text(about).font(.system(size: 14)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-}
+let unloadTimes = [(1, "After 1 minute"), (10, "After 10 minutes"), (60, "After 1 hour"), (0, "Never")]
 
 private struct Hello: View {
+    let start: () -> Void
+    @State private var shows = false
     var body: some View {
-        VStack(spacing: 18) {
-            BubblePreview(state: .listening, size: 110).padding(.top, 34)
-            Text("Mutter, and it’s typed.").font(.system(size: 30, weight: .semibold))
-            Text("Hold Fn and Space in any app and talk. iMutter types as you go and fixes it when you change your mind. Everything happens on this Mac.").font(.system(size: 15)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 400)
-        }.frame(maxWidth: .infinity)
+        ZStack {
+            Sky()
+            VStack(spacing: 0) {
+                BubbleOverWords(words: ["um, wait, I meant", "you know, Thursday"], size: 190, type: 66).frame(height: 350)
+                VStack(spacing: 13) {
+                    Text("You mutter, it gets typed!").font(.system(size: 42, weight: .bold)).tracking(-1.2)
+                    Text("Hold Fn and Space in any app and talk. iMutter types as you go, and fixes it when you change your mind.").font(.system(size: 16.5)).lineSpacing(3).multilineTextAlignment(.center).frame(maxWidth: 480).opacity(0.85)
+                    Button("Get started", action: start).buttonStyle(MainButton()).keyboardShortcut(.defaultAction).padding(.top, 13)
+                }.foregroundStyle(deep).opacity(shows ? 1 : 0).offset(y: shows ? 0 : 18).blur(radius: shows ? 0 : 8)
+            }.padding(.bottom, 26)
+        }.onAppear { withAnimation(.smooth(duration: 1).delay(0.55)) { shows = true } }
     }
 }
 
-private struct PermissionsStep: View {
+private struct AllSet: View {
+    let finish: () -> Void
+    @State private var shows = false
+    var body: some View {
+        ZStack {
+            Sky()
+            VStack(spacing: 0) {
+                BubbleOverWords(words: ["mutter mutter", "mutter mutter"], size: 180, type: 74).frame(height: 330)
+                VStack(spacing: 13) {
+                    Text("You’re all set! Enjoy iMutter.").font(.system(size: 42, weight: .bold)).tracking(-1.2)
+                    HStack(spacing: 8) { Text("Hold"); Keys(keys: ["Fn", "Space"]); Text("anywhere to start.") }.font(.system(size: 16.5))
+                    Text("Look for the little i in your menu bar.").font(.system(size: 14.5)).opacity(0.8)
+                    Button("Open Settings", action: finish).buttonStyle(MainButton()).keyboardShortcut(.defaultAction).padding(.top, 13)
+                }.foregroundStyle(deep).opacity(shows ? 1 : 0).offset(y: shows ? 0 : 18).blur(radius: shows ? 0 : 8)
+            }.padding(.bottom, 26)
+        }.onAppear { Chime.play(.start); withAnimation(.smooth(duration: 0.9).delay(0.35)) { shows = true } }
+    }
+}
+
+private struct PermissionsStep<Heading: View>: View {
     let onlyMissing: Bool
+    let heading: (String, String) -> Heading
     @State private var microphone = MicrophoneAccess.isAllowed
     @State private var typing = AX.isAllowed
     var body: some View {
-        heading(onlyMissing && !(microphone && typing) ? "iMutter needs a permission back" : microphone && typing ? "You’re all set" : "Two permissions", microphone && typing ? "iMutter can hear you and type for you." : "macOS asks before any app can do these.")
-        Card {
-            row("Microphone", "To hear you. Sound never leaves this Mac.", "mic.fill", microphone) { Task { await MicrophoneAccess.request() } }
-            row("Accessibility", "To notice Fn-Space and type into your apps.", "keyboard.fill", typing) { DragCard.shared.show() }
+        let done = microphone && typing
+        heading(done ? "Ears and hands: ready" : onlyMissing ? "iMutter needs a permission back" : "Let it hear and type", done ? "iMutter can hear you and type for you." : "macOS checks with you before any app can do these.")
+        VStack(spacing: 10) {
+            row("Microphone", "To hear you. Sound never leaves this Mac.", "mic.fill", microphone) { Task { await MicrophoneAccess.request(); microphone = MicrophoneAccess.isAllowed; SetupWindow.shared.comeBack() } }
+            row("Accessibility", "To notice Fn and Space, and type into your apps.", "keyboard.fill", typing) { DragCard.shared.show() }
         }
         .task {
             while !Task.isCancelled {
-                microphone = MicrophoneAccess.isAllowed
-                if AX.isAllowed != typing { typing = AX.isAllowed; if typing { DragCard.shared.hide(); NSApp.activate() } }
+                let now = MicrophoneAccess.isAllowed
+                if now != microphone { withAnimation(.spring(duration: 0.4)) { microphone = now }; if now { SetupWindow.shared.comeBack() } }
+                if AX.isAllowed != typing { withAnimation(.spring(duration: 0.4)) { typing = AX.isAllowed }; if typing { DragCard.shared.hide(); SetupWindow.shared.comeBack() } }
                 try? await Task.sleep(for: .milliseconds(400))
             }
         }
     }
     private func row(_ title: String, _ about: String, _ icon: String, _ done: Bool, _ allow: @escaping () -> Void) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: icon).font(.system(size: 17)).frame(width: 36, height: 36).background(accent.opacity(0.16), in: .rect(cornerRadius: 10)).foregroundStyle(accentText)
-            VStack(alignment: .leading, spacing: 1) { Text(title).font(.system(size: 15, weight: .medium)); Text(about).font(.system(size: 12.5)).foregroundStyle(.secondary) }
-            Spacer()
-            if done { Image(systemName: "checkmark.circle.fill").font(.system(size: 22)).foregroundStyle(.green).accessibilityLabel("Allowed") } else { Button("Allow", action: allow).buttonStyle(.glassProminent).tint(accent) }
-        }.padding(15)
+            Image(systemName: icon).font(.system(size: 17)).frame(width: 40, height: 40).background(markFill, in: .rect(cornerRadius: 11)).foregroundStyle(mark)
+            VStack(alignment: .leading, spacing: 2) { Text(title).font(.system(size: 15, weight: .semibold)); Text(about).font(.system(size: 13)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true) }
+            Spacer(minLength: 0)
+            if done { Image(systemName: "checkmark.circle.fill").font(.system(size: 24)).foregroundStyle(accent).transition(.scale(scale: 0.3).combined(with: .opacity)).accessibilityLabel("Allowed") } else { Button("Allow", action: allow).buttonStyle(QuietButton(small: true)) }
+        }.padding(15).background(card, in: .rect(cornerRadius: 14))
     }
+}
+
+/// Shows the drag into System Settings before the person has to do it.
+private struct PermissionStage: View {
+    @Environment(\.accessibilityReduceMotion) private var calm
+    @State private var phase = 0
+    var body: some View {
+        let icon = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
+        ZStack {
+            Sheet {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Accessibility").font(.system(size: 16, weight: .semibold))
+                    VStack(spacing: 0) {
+                        ForEach(0..<2) { i in
+                            HStack(spacing: 11) { RoundedRectangle(cornerRadius: 7).fill(deep.opacity(0.13)).frame(width: 28, height: 28); Capsule().fill(deep.opacity(0.13)).frame(width: i == 0 ? 92 : 66, height: 9); Spacer(); toggle(false) }.frame(height: 46)
+                            Rectangle().fill(deep.opacity(0.08)).frame(height: 1)
+                        }
+                        HStack(spacing: 11) { if phase >= 2 { Image(nsImage: icon).resizable().frame(width: 32, height: 32).padding(.horizontal, -2); Text("iMutter").font(.system(size: 14, weight: .medium)); Spacer(); toggle(phase >= 3) } }.frame(maxWidth: .infinity).frame(height: 46)
+                            .background(accent.opacity(phase == 1 ? 0.1 : 0), in: .rect(cornerRadius: 9))
+                    }
+                }.foregroundStyle(deep)
+            }.padding(.horizontal, 40).offset(y: -52)
+            Image(nsImage: icon).resizable().frame(width: 92, height: 92).shadow(color: deep.opacity(0.25), radius: 12, y: 8)
+                .scaleEffect(phase >= 1 ? 0.5 : 1).offset(x: phase >= 1 ? -112 : 0, y: phase >= 1 ? 38 : 170).opacity(phase >= 2 ? 0 : 1)
+        }
+        .task {
+            if calm { phase = 3; return }
+            while !Task.isCancelled {
+                for (next, wait) in [(0, 1.3), (1, 1.0), (2, 0.5), (3, 2.4)] {
+                    withAnimation(next == 1 ? .smooth(duration: 0.9) : .easeOut(duration: 0.25)) { phase = next }
+                    try? await Task.sleep(for: .seconds(wait))
+                    if Task.isCancelled { return }
+                }
+            }
+        }.accessibilityElement().accessibilityLabel("iMutter’s icon being dragged into the Accessibility list")
+    }
+    private func toggle(_ on: Bool) -> some View { Capsule().fill(on ? accent : deep.opacity(0.18)).frame(width: 34, height: 20).overlay(alignment: on ? .trailing : .leading) { Circle().fill(.white).padding(2.5) } }
 }
 
 private struct ModelsStep: View {
     @State private var d = Downloads.shared
     var body: some View {
-        heading("Get the models", "iMutter’s brain lives on your Mac, so it needs one big download. You can continue while it runs.")
         Card {
             Row(title: "Listening", about: "Parakeet, about 465 MB") { DownloadStatus(status: d.speech, get: d.getSpeech) }
             Row(title: "Understanding", about: "Gemma 4, 5.2 GB. Uses about 5.5 GB of memory while loaded.") { DownloadStatus(status: d.language, get: d.getLanguage) }
         }
-        if !d.isReady { Button("Download both") { d.getAll() }.buttonStyle(.glassProminent).tint(accent) }
+        if !d.isReady { Button("Download both") { d.getAll() }.buttonStyle(MainButton()).padding(.top, 16) }
     }
 }
 
-private struct ChoicesStep: View {
-    @Binding var c: Choices
+private struct SendStage: View {
+    let isOn: Bool
+    @State private var sent = false
     var body: some View {
-        heading("Make it yours", "You can change all of this later in Settings.")
-        Card(title: "Talking") {
-            MicrophonePick(c: $c)
-            Pick("Filler words", "um, uh, like, you know", $c.fillers)
-            Switch("Think out loud", "Waits until you finish, then writes your final version. Slower.", on: $c.thinkOutLoud)
-            Switch("Pause music while I talk", on: $c.pausesMusic)
-            Pick("Sounds", $c.sounds).onChange(of: c.sounds) { Chime.play(.start) }
-        }
-        SendItCard(c: $c)
-        Card(title: "Bubble") {
-            Switch("Show the bubble", "While listening, thinking, or if something’s wrong.", on: $c.showsBubble)
-            Pick("Glass", $c.bend)
-            Pick("Where", $c.corner)
-        }
-        Card(title: "Privacy and memory") {
-            Pick("Keep history", "Only on this Mac.", $c.history)
-            Switch("Learn from my fixes", "If you correct a name by hand, iMutter remembers it.", on: $c.learnsFromFixes)
-            Pick("Unload when idle", "Frees about 5.5 GB of memory.", $c.unloadMinutes, [(1, "After 1 minute"), (10, "After 10 minutes"), (60, "After 1 hour"), (0, "Never")])
-        }
+        VStack(spacing: 12) {
+            Text("you coming?").foregroundStyle(deep).padding(.horizontal, 15).padding(.vertical, 10).background(.white, in: .rect(cornerRadius: 19)).frame(maxWidth: .infinity, alignment: .leading)
+            Text("be there in five").foregroundStyle(.white).padding(.horizontal, 15).padding(.vertical, 10).background(accent, in: .rect(cornerRadius: 19)).frame(maxWidth: .infinity, alignment: .trailing).opacity(sent ? 1 : 0).scaleEffect(sent ? 1 : 0.8, anchor: .bottomTrailing)
+            Spacer().frame(height: 60)
+            Text("“Be there in five, \(Text("send it").foregroundStyle(accent).bold())”").font(.system(size: 19, weight: .medium)).foregroundStyle(deep)
+            Text(isOn ? (sent ? "Sent" : "Message") : "be there in five send it").foregroundStyle(deep.opacity(isOn ? 0.55 : 1)).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 11).background(.white, in: .capsule)
+        }.font(.system(size: 16)).padding(38)
+            .task(id: isOn) { withAnimation { sent = false }; while !Task.isCancelled, isOn { try? await Task.sleep(for: .seconds(1.5)); withAnimation(.spring(duration: 0.4, bounce: 0.3)) { sent = true }; try? await Task.sleep(for: .seconds(2.6)); withAnimation(.easeOut(duration: 0.3)) { sent = false } } }
     }
 }
 
-private struct Practice: View {
-    @State private var at = 0
-    @State private var text = ""
-    @State private var done = false
+// MARK: Practice
+
+@MainActor @Observable
+final class PracticeModel {
+    static let tries = [("Say something", "I think we should get pizza tonight."), ("Change your mind", "Let’s meet Tuesday, wait, I meant Thursday."), ("Add an emoji", "That was so good, fire emoji.")]
+    var at = 0
+    var text = ""
+    var finished: Set<Int> = []
+
+    func begin() { Dictation.shared.catcher = { [weak self] new, final in
+        guard let self else { return }
+        withAnimation(.easeOut(duration: 0.15)) { self.text = new }
+        if final, !new.isEmpty { withAnimation(.spring(duration: 0.4)) { _ = self.finished.insert(self.at) } }
+    } }
+    func end() { Dictation.shared.catcher = nil }
+    func pick(_ i: Int) { at = i; text = "" }
+}
+
+private struct PracticeStep<Heading: View>: View {
+    @Bindable var model: PracticeModel
+    let heading: (String, String) -> Heading
     @State private var d = Dictation.shared
-    private let tries = [("Say something", "“I think we should get pizza tonight.”"), ("Now change your mind", "“Let’s meet Tuesday, wait, I meant Thursday.”"), ("Add an emoji", "“That was so good, fire emoji.”")]
     var body: some View {
-        heading("Try it", "Hold Fn and Space, say this, then let go. Or hold the button.")
-        VStack(alignment: .leading, spacing: 14) {
-            Text(tries[at].0).font(.system(size: 13, weight: .semibold)).foregroundStyle(accentText)
-            Text(tries[at].1).font(.system(size: 20, weight: .medium)).fixedSize(horizontal: false, vertical: true)
-            Text(text.isEmpty ? "Your words show up here" : text).font(.system(size: 17)).foregroundStyle(text.isEmpty ? .secondary : .primary).frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading).padding(14).background(.background.opacity(0.5), in: .rect(cornerRadius: 14))
-            HStack {
-                Text(d.state == .listening ? "Let go to finish" : d.state == .thinking ? "Thinking…" : "Hold to talk").padding(.horizontal, 18).padding(.vertical, 9).foregroundStyle(.white).background(accent.opacity(d.state == .listening ? 0.7 : 1), in: .capsule)
-                    .gesture(DragGesture(minimumDistance: 0).onChanged { _ in if !d.isActive { d.start() } }.onEnded { _ in d.stop() })
-                    .accessibilityAddTraits(.isButton)
-                Spacer()
-                if done, at < tries.count - 1 { Button("Next one") { at += 1; text = ""; done = false }.buttonStyle(.glass).controlSize(.large) }
-                if done, at == tries.count - 1 { Label("You’ve got it", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+        heading("Your turn", "Hold Fn and Space, read a line out loud, then let go.")
+        VStack(spacing: 10) {
+            ForEach(PracticeModel.tries.indices, id: \.self) { i in
+                Option(title: PracticeModel.tries[i].0, about: "“\(PracticeModel.tries[i].1)”", isOn: model.at == i, icon: model.finished.contains(i) ? "checkmark" : ["quote.opening", "arrow.triangle.2.circlepath", "face.smiling"][i]) { model.pick(i) }
             }
-            if !Downloads.shared.isReady { Text("The models are still downloading, so this won’t work yet.").font(.system(size: 12)).foregroundStyle(.secondary) }
-            if !MicrophoneAccess.isAllowed { Text("Allow the microphone first (two pages back).").font(.system(size: 12)).foregroundStyle(.secondary) }
         }
-        .onAppear { d.catcher = { new, final in text = new; if final { done = !new.isEmpty } } }
-        .onDisappear { d.catcher = nil }
+        if !Downloads.shared.isReady { note("The models are still downloading, so this won’t work yet.") } else if !MicrophoneAccess.isAllowed { note("Allow the microphone first, back at the start.") } else if !AX.isAllowed { note("Fn and Space need Accessibility. Until then, hold the keys on the right with your mouse.") } else if case .error = d.state, let notice = d.notice { note(notice.text) }
+    }
+    private func note(_ s: String) -> some View { Label(s, systemImage: "info.circle").font(.system(size: 13)).foregroundStyle(faint).padding(.top, 14) }
+}
+
+private struct PracticeStage: View {
+    let model: PracticeModel
+    @State private var d = Dictation.shared
+    var body: some View {
+        let on = d.state == .listening
+        VStack(spacing: 24) {
+            Sheet {
+                Text(model.text.isEmpty ? (on ? "Listening…" : "Your words show up here") : model.text).font(.system(size: 23, weight: .medium)).tracking(-0.3).foregroundStyle(model.text.isEmpty ? deep.opacity(0.62) : deep).frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
+            }
+            HStack(spacing: 10) { Keycap(label: "fn", isDown: on); Keycap(label: "space", wide: true, isDown: on) }
+                .gesture(DragGesture(minimumDistance: 0).onChanged { _ in if !d.isActive { d.start() } }.onEnded { _ in d.stop() })
+                .accessibilityElement().accessibilityLabel("Hold to talk").accessibilityAddTraits(.isButton)
+            Text(on ? "Let go to finish" : d.state == .thinking ? "Fixing it up…" : model.finished.contains(model.at) ? "Nice. Try another?" : "Hold to talk").font(.system(size: 14, weight: .medium)).foregroundStyle(deep)
+        }.padding(34)
     }
 }
 
@@ -179,7 +375,7 @@ final class DragCard {
         if panel == nil {
             let p = Overlay.panel()
             p.level = .floating
-            p.setContentSize(.init(width: 330, height: 150))
+            p.setContentSize(.init(width: 366, height: 180))
             p.contentView = NSHostingView(rootView: DragCardView { [weak self] in self?.hide() })
             panel = p
         }
@@ -214,9 +410,9 @@ private struct DragCardView: View {
                 Text("If iMutter is already there, just turn its switch on.").font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(16).frame(width: 318, height: 118).glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .padding(16).frame(width: 318, height: 118).background(paper, in: .rect(cornerRadius: 22)).shadow(color: .black.opacity(0.2), radius: 14, y: 6)
         .overlay(alignment: .topTrailing) { Button("Close", systemImage: "xmark", action: close).labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary).padding(12) }
-        .padding(6)
+        .padding(24)
     }
 }
 

@@ -90,6 +90,10 @@ enum Checks {
         var c = Choices(), place = Place(bundle: "com.apple.MobileSMS", before: "ok so")
         c.words.append(KnownWord(word: "Aziz", heardAs: ["a Cs"]))
         for s in ["Yes, I'm coming with Maya.", "Shrug.", "Tell a Cs I'm running late"] { print("friends:", Rules.finish(s, choices: c, place: place).text) }
+        for e in [WritingStyle.relaxed, "Hey Maya, Im running late so dont wait for me. can u meet at 7:30 p.m. instead? i think Sams coming 2", "HEY MAYA"] {
+            let w = WritingStyle(name: "x", example: e)
+            print("style:", w.apply("I’m here! Will you call Priya at 8 PM? Maya said it’s fine, you know.", keeping: [], isFinal: true), w.swaps)
+        }
         place = Place(bundle: "com.apple.Notes", before: "First line.\n")
         let r = Rules.finish("This is **big**. New line paste my clipboard here.", choices: c, place: place, clipboard: "COPIED")
         print("notes:", r)
@@ -109,8 +113,11 @@ enum Checks {
             process.waitUntilExit()
         }
         for page in SettingsWindow.Page.allCases { SettingsWindow.shared.show(page); await shoot("settings-" + page.rawValue.replacingOccurrences(of: " ", with: "-")) }
+        print("in the Dock while open:", NSApp.activationPolicy() == .regular)
         SettingsWindow.shared.close()
-        for step in 0..<6 { SetupWindow.shared.show(step: step); await shoot("setup-\(step)"); SetupWindow.shared.close() }
+        try? await Task.sleep(for: .milliseconds(600))
+        print("in the Dock after closing:", NSApp.activationPolicy() == .regular)
+        for step in SetupWindow.Step.allCases { SetupWindow.shared.show(step: step); try? await Task.sleep(for: .seconds(1.4)); await shoot("setup-" + String(format: "%02d", step.rawValue)); SetupWindow.shared.close(); try? await Task.sleep(for: .milliseconds(60)) }
     }
 
     /// Types into the test window (tests/TypeBox.swift), which must be in front.
