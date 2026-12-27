@@ -36,7 +36,16 @@ This is version 0.1, so expect some rough edges.
 
 ## Install it
 
-There's no release here yet, so for now you build it yourself. You need Xcode 27 or newer and [Homebrew](https://brew.sh).
+1. Download **iMutter.zip** from the [latest release](https://github.com/jonahfeinberg/iMutter/releases/latest) and open it.
+2. Drag `iMutter.app` into Applications and open it. Your Mac will say it can't check the app, because it hasn't been through Apple's check yet. Close that message.
+3. Go to **System Settings → Privacy & Security**, scroll down to the message about iMutter, and click **Open Anyway**. Only do this for apps you trust.
+4. Follow the setup guide. It asks for two permissions (Microphone and Accessibility) and downloads the models, about 6 GB.
+
+After installing a new version, you may need to allow the two permissions again.
+
+### Or build it yourself
+
+You need Xcode 27 or newer and [Homebrew](https://brew.sh).
 
 ```bash
 git clone https://github.com/jonahfeinberg/iMutter
@@ -45,7 +54,7 @@ brew install llama.cpp
 ./build.sh
 ```
 
-Move `iMutter.app` to Applications and open it. The setup guide walks through the two permissions (Microphone and Accessibility) and downloads the models.
+Then move `iMutter.app` to Applications and open it.
 
 ## Use it
 
@@ -108,6 +117,14 @@ It gets 484 of the 485 written sentences right. It scored 42 of 45 on the newest
 ## Website
 
 The pages are in `site/pages`. After changing one, run `python3 site/build.py`. `./package.sh` makes the zip that people download.
+
+## Making a release
+
+1. Raise `CFBundleShortVersionString` in `build.sh`.
+2. Run `./build.sh`, then the tests, then `./package.sh`.
+3. Commit, push, and publish the zip: `gh release create v0.2 site/public/download/iMutter.zip --title "iMutter 0.2"`
+
+"Check for updates" in the app compares that number with its own.
 
 ## Help out
 
