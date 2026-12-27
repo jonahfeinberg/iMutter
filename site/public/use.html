@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How to use iMutter</title>
-<meta name="description" content="Install iMutter, learn the keys, and see everything you can say.">
+<meta name="description" content="How to install iMutter, the keys, and what you can say.">
 <meta name="author" content="Jonah Feinberg">
 <meta name="theme-color" content="#c9ebff">
 <meta property="og:title" content="How to use iMutter">
-<meta property="og:description" content="Install iMutter, learn the keys, and see everything you can say.">
+<meta property="og:description" content="How to install iMutter, the keys, and what you can say.">
 <meta property="og:type" content="website">
 <link rel="icon" type="image/png" href="img/favicon.png">
 <link rel="stylesheet" href="site.css">
@@ -30,70 +30,69 @@
 <main id="main">
 <div class="wrap page">
 <h1>How to use it</h1>
-<p class="lead">Hold two keys, talk, let go. The rest is extra.</p>
-
-<div class="keys sky" data-keys>
-  <div class="caps" aria-hidden="true"><kbd>fn</kbd><kbd class="long">space</kbd></div>
-  <p>Hold to talk, let go to finish</p>
-</div>
-
-<h2 id="open">Install it</h2>
+<p class="lead">Hold two keys, talk, let go. That’s pretty much it.</p>
+<nav class="contents" aria-label="On this page"><ul><li><a href="#install">Install it</a></li><li><a href="#the-keys">The keys</a></li><li><a href="#things-to-say">Things to say</a></li><li><a href="#if-its-not-working">If it’s not working</a></li><li><a href="#build-it-yourself">Build it yourself</a></li></ul></nav>
+<div class="body">
+<h2 id="install">Install it</h2>
 <ol class="steps">
-  <li><b>Download it.</b> Get it from <a href="index.html#download">the download section</a>, open the zip, and drag iMutter into Applications.</li>
-  <li><b>Open it once.</b> Your Mac will say it can’t check iMutter. Close that message.</li>
-  <li><b>Allow it.</b> Go to System Settings, then Privacy &amp; Security. Scroll down to the message about iMutter and click <b>Open Anyway</b>.</li>
-  <li><b>Follow the setup guide.</b> It asks for two permissions, Microphone and Accessibility, and downloads the models. That’s about 6 GB, so it can take a while.</li>
+  <li><a href="index.html#download">Download it</a>, open the zip, and drag iMutter into Applications.</li>
+  <li>Open it. Your Mac will say it can’t check it. Close that.</li>
+  <li>Go to System Settings, then Privacy &amp; Security. Scroll down and click <b>Open Anyway</b>.</li>
+  <li>Do the setup. It downloads about 6 GB, so give it a bit.</li>
 </ol>
-<p>Only do step 3 for apps you trust. iMutter’s code is open, so anyone can read what it does.</p>
+<p>Only do step 3 for apps you trust. Not sure about mine? <a href="https://github.com/jonahfeinberg/iMutter">Read the code.</a></p>
 
-<h2>The keys</h2>
-<table class="plain">
-  <thead><tr><th scope="col">Press</th><th scope="col">What happens</th></tr></thead>
-  <tbody>
-    <tr><td><kbd>fn</kbd> <kbd>space</kbd> held down</td><td>iMutter listens. Let go to finish.</td></tr>
-    <tr><td><kbd>fn</kbd> <kbd>space</kbd> twice, quickly</td><td>It keeps listening with your hands free. Press once more to stop.</td></tr>
-    <tr><td><kbd>fn</kbd> <kbd>shift</kbd> <kbd>space</kbd></td><td>It types exactly what you say, ums and all.</td></tr>
-    <tr><td><kbd>esc</kbd></td><td>It stops and takes back what it typed.</td></tr>
-  </tbody>
-</table>
-<p>You can change the keys in Settings, under General.</p>
-
-<h2>Things you can say</h2>
+<h2 id="the-keys">The keys</h2>
+<div class="board" role="img" aria-label="The bottom row of a Mac keyboard, with fn and space held down.">
+  <span class="on">fn</span><span>control</span><span>option</span><span>command</span><span class="on space">space</span><span>command</span><span>option</span>
+</div>
 <dl class="say">
-  <div><dt>“Wait, I meant Thursday”</dt><dd>Swaps the part you got wrong. “Two, no, three” works too.</dd></div>
-  <div><dt>“Scratch that”</dt><dd>Takes back what you just said.</dd></div>
-  <div><dt>“Change red to blue”</dt><dd>Changes a word you already said.</dd></div>
-  <div><dt>“Fire emoji”</dt><dd>Types 🔥. Describe any emoji and add the word “emoji”.</dd></div>
-  <div><dt>“New line”</dt><dd>Starts a new line. “New paragraph” leaves a gap.</dd></div>
-  <div><dt>“Bullet eggs, bullet milk”</dt><dd>Makes a list.</dd></div>
-  <div><dt>“Make important bold”</dt><dd>Makes a word bold.</dd></div>
-  <div><dt>“Send it”</dt><dd>Presses Return for you. It’s off until you turn it on in Settings, under Talking.</dd></div>
+  <div><dt>Hold <kbd>fn</kbd> <kbd>space</kbd></dt><dd>Talk. Let go when you’re done.</dd></div>
+  <div><dt>Tap them twice</dt><dd>Talk hands-free. Tap again to stop.</dd></div>
+  <div><dt>Add <kbd>shift</kbd></dt><dd>Types exactly what you say, ums and all.</dd></div>
+  <div><dt>Press <kbd>esc</kbd></dt><dd>Never mind. Takes it all back.</dd></div>
 </dl>
 
-<h2>Change text that’s already there</h2>
-<p>Select some text in any app, hold the keys, and say what to do, like “make this shorter” or “turn this into a list”. If you just say new words, they replace the old ones.</p>
+<h2 id="things-to-say">Things to say</h2>
+<dl class="say">
+  <div><dt>“Wait, I meant Thursday”</dt><dd>Fixes the part you got wrong</dd></div>
+  <div><dt>“Scratch that”</dt><dd>Deletes what you just said</dd></div>
+  <div><dt>“Change red to blue”</dt><dd>Swaps a word</dd></div>
+  <div><dt>“Fire emoji”</dt><dd>🔥 (works for any emoji)</dd></div>
+  <div><dt>“New line”</dt><dd>Starts a new line</dd></div>
+  <div><dt>“Bullet eggs, bullet milk”</dt><dd>Makes a list</dd></div>
+  <div><dt>“Make important bold”</dt><dd>Makes “important” bold</dd></div>
+  <div><dt>“Send it”</dt><dd>Hits Return for you. Turn it on in Settings first.</dd></div>
+</dl>
+<p>You can also select some text, hold the keys, and say something like “make this shorter”.</p>
 
-<h2>If something’s off</h2>
+<h2 id="if-its-not-working">If it’s not working</h2>
 <div class="help">
-  <details><summary>Nothing happens when I hold the keys</summary><p>Open System Settings, then Privacy &amp; Security, then Accessibility, and check that iMutter is on. If it’s already on, turn it off and on again.</p></details>
-  <details><summary>The first time takes longer</summary><p>iMutter clears its bigger model out of memory after 10 minutes without talking. The next time, it loads again. You can change the wait in Settings, under Models.</p></details>
-  <details><summary>It keeps getting a name wrong</summary><p>Add the name in Settings, under Names &amp; words. You can also just fix it by hand, and iMutter will remember.</p></details>
-  <details><summary>It changed something I wanted to keep</summary><p>Hold <kbd>fn</kbd> <kbd>shift</kbd> <kbd>space</kbd> to type exactly what you say. You can also keep your ums in Settings, under Cleanup.</p></details>
-  <details><summary>How do I remove it?</summary><p>Quit iMutter and drag it to the Trash. The models are in your Library folder, in Application Support, in a folder called iMutter. Delete that too to get the space back.</p></details>
+  <details><summary>Nothing happens when I hold the keys</summary><p>Go to System Settings, Privacy &amp; Security, Accessibility. Turn iMutter off and on again.</p></details>
+  <details><summary>It’s slow the first time</summary><p>It frees up memory after 10 minutes of not talking, so it has to load again. You can change that in Settings, under Models.</p></details>
+  <details><summary>It keeps spelling a name wrong</summary><p>Add it in Settings, under Names &amp; words. Or just fix it by hand and it’ll remember.</p></details>
+  <details><summary>How do I delete it?</summary><p>Drag it to the Trash. The models are in your Library folder, in Application Support, in a folder called iMutter. Delete that too.</p></details>
+</div>
+<p>Something else? <a href="https://github.com/jonahfeinberg/iMutter/issues">Tell me on GitHub.</a></p>
+
+<h2 id="build-it-yourself">Build it yourself</h2>
+<p>You need Xcode 27 and Homebrew.</p>
+<pre tabindex="0" aria-label="Commands to build iMutter"><code>git clone https://github.com/jonahfeinberg/iMutter
+cd iMutter
+brew install llama.cpp
+./build.sh</code></pre>
 </div>
 </div>
 </main>
 <footer>
   <div class="wrap">
-    <p class="credit">iMutter was made by <a href="https://jonahfeinberg.com">Jonah Feinberg</a>.</p>
+    <p class="credit">Made by <a href="https://jonahfeinberg.com">Jonah Feinberg</a></p>
     <nav aria-label="Bottom">
-      <a href="use.html" aria-current="page">How to use it</a>
-      <a href="works.html">How it works</a>
-      <a href="made.html">How it was made</a>
       <a href="made.html#credits">Credits</a>
-      <a href="https://github.com/jonahfeinberg/iMutter">Code on GitHub</a>
+      <a href="https://github.com/jonahfeinberg/iMutter/releases">Versions</a>
+      <a href="https://github.com/jonahfeinberg/iMutter/issues">Report a bug</a>
+      <a href="https://github.com/jonahfeinberg/iMutter/blob/main/LICENSE">MIT license</a>
     </nav>
-    <p class="fine">© 2026 Jonah Feinberg. Free and open source under the <a href="https://github.com/jonahfeinberg/iMutter/blob/main/LICENSE">MIT license</a>.</p>
   </div>
 </footer>
 </body>

@@ -9,14 +9,6 @@ nav.onclick = e => { if (e.target.closest('a')) setMenu(false) }
 addEventListener('keydown', e => { if (e.key === 'Escape' && nav.classList.contains('open')) { setMenu(false); menu.focus() } })
 addEventListener('click', e => { if (!e.target.closest('.top')) setMenu(false) })
 
-function choices(box, pick) {
-  const buttons = $$('button', box)
-  box.hidden = false
-  const set = i => buttons.forEach((b, n) => b.setAttribute('aria-pressed', n === i))
-  buttons.forEach((b, i) => b.onclick = () => { set(i); pick(i) })
-  return set
-}
-
 // The bubble glides over a messy sentence, swallows the junk, and what's left slides together. Same as the app's start screen.
 const scenes = [
   // [said, typed]. Nothing typed means the bubble eats it. Nothing said means it pops out of the bubble.
@@ -29,7 +21,7 @@ const settle = x => x <= 0 ? 0 : 1 - Math.exp(-6.5 * x) * Math.cos(5.2 * x)
 const mix = (a, b, k) => a + (b - a) * k
 
 function show(el) {
-  const still = $('.still', el), bubble = document.createElement('div'), tries = $('.tries'), pause = $('.pause')
+  const still = $('.still', el), bubble = document.createElement('div')
   let words = [], plan, at = 0, t = 0, last = 0, seen = true, paused = false, frame = 0, spot = null, back = null
   bubble.className = 'bubble'
   still.className = 'sr'
@@ -119,10 +111,7 @@ function show(el) {
     bubble.style.borderRadius = `${50 + 3 * Math.sin(turn / 40)}% ${50 - 3 * Math.sin(turn / 40)}% ${50 + 3 * Math.cos(turn / 50)}% ${50 - 3 * Math.cos(turn / 50)}% / 50% 52% 48% 50%`
   }
 
-  function next(i, isPicked) {
-    back = spot; at = i; build(); t = 0
-    if (!isPicked) set(i)
-  }
+  function next(i) { back = spot; at = i; build(); t = 0 }
   function tick(now) {
     frame = 0
     const dt = Math.min((now - last) / 1000, .05); last = now; t += dt
@@ -132,39 +121,53 @@ function show(el) {
   function run() { if (!frame && seen && !paused && !calm.matches && !document.hidden) frame = requestAnimationFrame(tick) }
   function start() { last = performance.now(); run() }
   // Without motion, show the finished sentence.
-  function hold() { if (calm.matches || paused) { if (calm.matches) t = plan.go + plan.glide + 2; draw() } }
+  function hold() { if (calm.matches) { t = plan.go + plan.glide + 2; draw() } }
 
-  const set = choices($('.segments', tries), i => { next(i, true); hold(); start() })
-  tries.hidden = false
-  const label = () => { pause.textContent = paused ? 'Play' : 'Pause'; pause.hidden = calm.matches }
-  pause.onclick = () => { paused = !paused; label(); start() }
+  // A click pauses it.
+  el.onclick = () => { paused = !paused; start() }
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; start() }).observe(el)
   document.addEventListener('visibilitychange', start)
-  calm.addEventListener('change', () => { label(); hold(); start() })
+  calm.addEventListener('change', () => { hold(); start() })
   let width = 0
   new ResizeObserver(() => { if (el.clientWidth !== width) { width = el.clientWidth; back = null; if (t < .8) t = .8; build(); draw() } }).observe(el)
-  build(); width = el.clientWidth; label(); hold(); draw(); start()
+  build(); width = el.clientWidth; hold(); draw(); start()
   // For checking single moments: imutterShow(1, 2.4)
-  window.imutterShow = (i, s) => { paused = true; back = null; label(); at = i; set(i); build(); t = s; draw() }
+  window.imutterShow = (i, s) => { paused = true; back = null; at = i; build(); t = s; draw() }
 }
 if ($('[data-show]')) show($('[data-show]'))
 
-const style = $('[data-style]')
-if (style) choices($('.segments', style), i => {
-  style.classList.toggle('mail', i === 1)
-  $('.me', style).textContent = i ? 'Hey Maya! I’m running late, so don’t wait for me. Can you meet at 7:30 PM instead? I think Sam’s coming too.' : 'hey maya! im running late so dont wait for me. can you meet at 7:30pm instead? i think sams coming too'
-})
+// The bubble on its own: click to pop it, and it blows itself back up.
+const pool = $('[data-pop]')
+if (pool) {
+  const b = $('.bubble', pool)
+  let busy = false
+  const grow = () => b.animate([0, .06, .12, .2, .3, .4, .5, .62, .75, .88, 1].map(k => {
+    const s = Math.max(0, settle(k * 1.3)), w = .16 * Math.exp(-4 * k) * Math.cos(k * 26)
+    return { offset: k, transform: `scale(${s * (1 - w)}, ${s * (1 + w)})` }
+  }), { duration: 900, fill: 'forwards' })
+  pool.onclick = async () => {
+    if (busy) return
+    busy = true
+    if (calm.matches) { b.style.visibility = 'hidden'; await new Promise(r => setTimeout(r, 500)); b.style.visibility = '' }
+    else {
+      await b.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.09)', offset: .36, easing: 'cubic-bezier(.6, 0, 1, .6)' }, { transform: 'scale(0, 0)' }], { duration: 220, fill: 'forwards' }).finished
+      await new Promise(r => setTimeout(r, 450))
+      await grow().finished
+    }
+    busy = false
+  }
+}
 
-const look = $('[data-look]')
-if (look) {
-  const pages = [
-    ['writing-style', 'Show it how you text, email and write everything else.', 'iMutter’s Writing style settings, with a sentence to retype in your own style.'],
-    ['talking', 'Decide when words show up, and what your voice can change.', 'iMutter’s Talking settings, with switches for fixing as you go and editing by voice.'],
-    ['bubble', 'Move the bubble, make it bigger, or hide it.', 'iMutter’s Bubble settings, with choices for its glass, corner and size.'],
-    ['sounds', 'Pick from 20 sounds, each with its own volume.', 'iMutter’s Sounds settings, with a list of soft and bright sounds.'],
-  ]
-  const img = $('img', look)
-  choices($('.segments', look), i => { img.src = `img/${pages[i][0]}.webp`; img.alt = pages[i][2]; $('.caption', look).textContent = pages[i][1] })
+// Marks the section being read.
+const links = $$('.contents a')
+if (links.length) {
+  const heads = links.map(a => document.getElementById(a.hash.slice(1)))
+  const mark = () => {
+    const end = innerHeight + scrollY >= document.documentElement.scrollHeight - 4
+    let on = end ? heads.length - 1 : heads.findLastIndex(h => h.getBoundingClientRect().top < innerHeight * .3)
+    links.forEach((a, i) => i === Math.max(0, on) ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'))
+  }
+  addEventListener('scroll', mark, { passive: true }); addEventListener('resize', mark); mark()
 }
 
 // A real run of iMutter, with its real times.

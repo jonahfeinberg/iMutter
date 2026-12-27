@@ -1,20 +1,32 @@
 title: How iMutter was made
-about: The story of iMutter, a Mac dictation app by Jonah Feinberg.
-kind: read
+about: How Jonah Feinberg made iMutter, a free Mac dictation app.
 SCORE: 484 of 485
+kind: read
 ---
 <div class="wrap page">
 <h1>How it was made</h1>
-<p class="lead">iMutter was made by <a href="https://jonahfeinberg.com">Jonah Feinberg</a>, who wanted dictation that’s free, private, and fine with you changing your mind.</p>
-
+<p class="lead">Hi, I’m <a href="https://jonahfeinberg.com">Jonah Feinberg</a>. I wanted dictation that’s free, private, and lets me change my mind halfway through. So I made it.</p>
+{{contents}}
+<div class="body">
 <h2>Picking the brain</h2>
-<p>Three language models took the same test: 18 messy sentences to clean up. Google’s Gemma got all 18. A much smaller model got 11, and sometimes obeyed the sentence instead of cleaning it. The third was dropped early. Gemma was the biggest, but it was the one that worked.</p>
+<p>I gave different AI models the same 18 messy sentences to clean up.</p>
+<div class="bars">
+  <p><span>Gemma</span><i class="best" style="--w:100%"></i><b>18 of 18</b></p>
+  <p><span>Qwen</span><i style="--w:61%"></i><b>11 of 18</b></p>
+</div>
+<p>Qwen was smaller and twice as fast, but sometimes it did what the sentence said instead of cleaning it up. So, Gemma.</p>
 
-<h2>One small bubble</h2>
-<p>The first version was too big and too rainbow. Now it’s a small, clear bubble that bends whatever is behind it. It used to fade in and out, which looked wrong, so it swells up from a tiny bead, wobbles while you talk, and snaps shut when you’re done.</p>
+<h2>The bubble</h2>
+<div class="blow">
+  <button class="pool sky" type="button" data-pop aria-label="Pop the bubble"><span class="bubble" aria-hidden="true"></span></button>
+  <div>
+    <p>The first one was way too big and way too rainbow. Now it’s small, clear, and only shows up when it’s doing something.</p>
+    <p>It used to fade in and out. That looked bad, so now it pops. Click it.</p>
+  </div>
+</div>
 
-<h2>Twenty sounds, all made with code</h2>
-<p>There are no recordings in iMutter. Every sound was written as math, from soft hums to little glass bubbles. Tap one to hear it start and stop.</p>
+<h2>The sounds</h2>
+<p>There are 20, and they’re all made with code. No recordings. Click one.</p>
 <div class="sounds" data-sounds>
   <h3>Softer</h3>
   <div><button type="button" data-s="murmur">Murmur</button><button type="button" data-s="pillow">Pillow</button><button type="button" data-s="moon">Moon</button><button type="button" data-s="cloud">Cloud</button><button type="button" data-s="cotton">Cotton</button><button type="button" data-s="dew">Dew</button><button type="button" data-s="hush">Hush</button><button type="button" data-s="feather">Feather</button></div>
@@ -24,28 +36,22 @@ SCORE: 484 of 485
 </div>
 
 <h2>Testing it</h2>
-<p>iMutter is tested on hundreds of messy sentences. Some were kept aside and never used for fixing, to check that it was really getting better and not just memorizing the test.</p>
-<table class="plain scores">
-  <thead><tr><th scope="col">Test</th><th scope="col">Right</th></tr></thead>
-  <tbody>
-    <tr><td>Written sentences, after all the fixes</td><td>{{SCORE}}</td></tr>
-    <tr><td>45 new sentences, the first time it saw them</td><td>42 of 45</td></tr>
-    <tr><td>Spoken recordings, in 12 computer voices, some noisy or very quiet</td><td>55 of 60</td></tr>
-  </tbody>
-</table>
-<p>The five missed recordings were misheard, like “fire emoji” turning into “fiery mochi”. Real voices will be different, and you’ll find mistakes these tests didn’t.</p>
-
-<h2>What it’s made of</h2>
-<p>The app is written in Swift, Apple’s own language for Mac apps. It was built with help from Claude Code, an AI coding tool.</p>
+<p>Lots and lots of messy sentences.</p>
+<dl class="say scores">
+  <div><dt>Every written sentence, after fixing things</dt><dd>{{SCORE}}</dd></div>
+  <div><dt>45 new ones it had never seen</dt><dd>42 of 45</dd></div>
+  <div><dt>Out loud, in 12 computer voices</dt><dd>55 of 60</dd></div>
+</dl>
+<p>It’s not perfect. It once heard “fire emoji” as “fiery mochi”.</p>
 
 <h2 id="credits">Credits</h2>
 <p class="big">Made by <a href="https://jonahfeinberg.com">Jonah Feinberg</a></p>
-<p>iMutter stands on some great free work by other people:</p>
+<p>I built it in Swift with help from Claude Code. It also uses:</p>
 <dl class="say">
-  <div><dt><a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2">Parakeet</a></dt><dd>The model that hears you, by NVIDIA</dd></div>
-  <div><dt><a href="https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf">Gemma</a></dt><dd>The model that understands you, by Google</dd></div>
-  <div><dt><a href="https://github.com/FluidInference/FluidAudio">FluidAudio</a></dt><dd>Runs Parakeet on Macs, by FluidInference</dd></div>
-  <div><dt><a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a></dt><dd>Runs Gemma on Macs, by the ggml team and contributors</dd></div>
+  <div><dt><a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2">Parakeet</a> by NVIDIA</dt><dd>Hears you</dd></div>
+  <div><dt><a href="https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf">Gemma</a> by Google</dt><dd>Understands you</dd></div>
+  <div><dt><a href="https://github.com/FluidInference/FluidAudio">FluidAudio</a> by FluidInference</dt><dd>Runs Parakeet</dd></div>
+  <div><dt><a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a> by ggml</dt><dd>Runs Gemma</dd></div>
 </dl>
-<p>iMutter’s own code is free to use, change and share under the <a href="https://github.com/jonahfeinberg/iMutter/blob/main/LICENSE">MIT license</a>. The models have their own licenses.</p>
+</div>
 </div>
