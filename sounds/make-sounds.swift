@@ -55,10 +55,45 @@ func air(_ out: inout Sound, at: Double, length: Double, q: Double, loud: Double
 }
 
 let n: [String: Double] = ["C4": 261.63, "D4": 293.66, "E4": 329.63, "G4": 392, "A4": 440, "B4": 493.88, "C5": 523.25, "D5": 587.33, "E5": 659.26, "G5": 783.99, "A5": 880, "B5": 987.77, "C6": 1046.5, "E6": 1318.5]
+/// A closed-mouth hum that slides between two notes.
+func hum(_ out: inout Sound, _ from: Double, _ to: Double, length: Double, loud: Double = 1) {
+    var phase = 0.0
+    for i in 0..<min(out.count, Int(length * rate)) {
+        let t = Double(i) / rate, x = t / length
+        phase += 2 * .pi * (from + (to - from) * ease(x * 1.5)) * (1 + 0.004 * sin(2 * .pi * 5.5 * t)) / rate
+        out[i] += (sin(phase) + 0.3 * sin(2 * phase) + 0.09 * sin(3 * phase) + 0.02 * sin(4 * phase)) * loud * ease(t / 0.05) * ease((1 - x) / 0.55)
+    }
+}
+/// Quieter than the rest at the same volume setting.
+let softOnes: Set<String> = ["hush", "pillow", "cloud", "murmur", "dew", "feather", "moon", "cotton"]
 let drop = [(1.0, 1.0, 0.045), (2.0, 0.1, 0.02)]
 
 /// (file name, length, room 0...1, how to make it; `up` is true for start)
 let all: [(String, Double, Double, (inout Sound, Bool) -> Void)] = [
+    ("murmur", 0.6, 0.2, { s, up in hum(&s, up ? 175 : 247, up ? 247 : 175, length: 0.3) }),
+    ("pillow", 0.4, 0.12, { s, up in
+        strike(&s, at: 0, up ? 185 : 215, [(1, 1, 0.06), (2, 0.22, 0.03)], attack: 0.014, slide: up ? 1.3 : 0.72, slideTime: 0.09)
+    }),
+    ("moon", 1.0, 0.4, { s, up in
+        strike(&s, at: 0, up ? n["A4"]! : n["E4"]!, [(1, 1, 0.2), (2, 0.05, 0.1)], attack: 0.03)
+    }),
+    ("cloud", 1.1, 0.5, { s, up in
+        for (i, p) in (up ? ["C4", "G4", "D5"] : ["D5", "G4", "C4"]).enumerated() { strike(&s, at: Double(i) * 0.05, n[p]!, [(1, 1, 0.2), (1.003, 0.6, 0.2)], attack: 0.075, loud: up ? [0.9, 0.7, 0.35][i] : [0.35, 0.7, 0.9][i]) }
+    }),
+    ("cotton", 0.7, 0.25, { s, up in
+        let muted = [(1.0, 1.0, 0.09), (2.0, 0.14, 0.05)]
+        strike(&s, at: 0, up ? n["E4"]! : n["B4"]!, muted, attack: 0.012, loud: 0.75)
+        strike(&s, at: 0.095, up ? n["B4"]! : n["E4"]!, muted, attack: 0.012)
+    }),
+    ("dew", 0.5, 0.4, { s, up in
+        strike(&s, at: 0, up ? 560 : 700, [(1, 1, 0.035)], attack: 0.009, slide: up ? 1.45 : 0.72, slideTime: 0.06)
+    }),
+    ("hush", 0.5, 0.2, { s, up in
+        air(&s, at: 0, length: 0.26, q: 1.1, loud: 0.5, shape: { pow(sin(.pi * pow($0, up ? 1.5 : 0.65)), 2) }, tone: { up ? 380 + 800 * $0 : 1180 - 800 * $0 })
+    }),
+    ("feather", 0.4, 0.15, { s, up in
+        for k in 0..<2 { air(&s, at: Double(k) * 0.085, length: 0.08, q: 0.9, loud: k == 0 ? 0.3 : 0.45, shape: { pow(sin(.pi * pow($0, 0.7)), 2) }, tone: { _ in (up ? k == 1 : k == 0) ? 1900 : 1250 }) }
+    }),
     ("bubble", 0.5, 0.22, { s, up in
         strike(&s, at: 0, up ? 380 : 760, drop, attack: 0.005, slide: up ? 2.2 : 0.5, slideTime: 0.07)
         strike(&s, at: 0.035, up ? n["E6"]! : n["B5"]!, [(1, 0.16, 0.13), (2.76, 0.035, 0.05)], attack: 0.006)
@@ -145,7 +180,7 @@ for (name, length, amount, make) in all {
         // Equal loudness: match the loudest 40 ms, with a ceiling on the peak.
         let w = Int(0.04 * rate)
         let loudest = stride(from: 0, to: l.count - w, by: w / 4).map { s in (l[s..<s + w].reduce(0) { $0 + $1 * $1 } / Double(w)).squareRoot() }.max()!
-        let peak = max(l.map(abs).max()!, r.map(abs).max()!), gain = min(0.16 / loudest, 0.8 / peak)
+        let peak = max(l.map(abs).max()!, r.map(abs).max()!), gain = min((softOnes.contains(name) ? 0.085 : 0.16) / loudest, 0.8 / peak)
         for i in l.indices { let end = ease(Double(l.count - i) / (0.06 * rate)); l[i] *= gain * end; r[i] *= gain * end }
         try save(l, r, folder.appending(path: "\(name)-\(up ? "start" : "stop").wav"))
         print(name, up ? "start" : "stop", String(format: "peak %.2f loud %.3f", peak * gain, loudest * gain))

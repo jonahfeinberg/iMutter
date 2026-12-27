@@ -30,6 +30,9 @@ struct Choices: Codable, Equatable {
     var microphone = ""  // empty: the Mac's current input
     var pausesMusic = true
     var sounds = Sounds.glass
+    /// Volume for each sound, 0 to 1.
+    var volumes: [String: Double] = [:]
+    func volume(_ s: Sounds) -> Double { volumes[s.rawValue] ?? 0.7 }
     var look = Look.light
 
     var fixesCorrections = true

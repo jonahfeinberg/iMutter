@@ -115,6 +115,13 @@ struct SoundPicker: View {
         VStack(spacing: 8) {
             ForEach(Choices.Sounds.allCases, id: \.self) { s in
                 Option(title: s.rawValue, about: abouts[s]?.0 ?? "", isOn: c.sounds == s, icon: abouts[s]?.1 ?? "") { c.sounds = s; Chime.preview(s); playedAt = s == .off ? nil : Date() }
+                if c.sounds == s, s != .off {
+                    HStack(spacing: 12) {
+                        Image(systemName: "speaker.fill").foregroundStyle(faint).accessibilityHidden(true)
+                        Slider(value: Binding { c.volume(s) } set: { c.volumes[s.rawValue] = $0 }, in: 0...1) { Text("\(s.rawValue) volume") } onEditingChanged: { if !$0 { Chime.play(.start, as: s); playedAt = Date() } }.labelsHidden()
+                        Text(c.volume(s), format: .percent.precision(.fractionLength(0))).monospacedDigit().frame(width: 42, alignment: .trailing)
+                    }.font(.system(size: 13)).padding(.horizontal, 15).padding(.vertical, 4).transition(.opacity)
+                }
             }
         }
     }

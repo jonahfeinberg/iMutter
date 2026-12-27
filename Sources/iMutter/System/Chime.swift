@@ -13,7 +13,7 @@ enum Chime {
         guard style != .off else { return }
         let key = "\(style)\(kind)"
         if players[key] == nil { players[key] = try? AVAudioPlayer(data: file(sound(kind, style))) }
-        players[key]?.volume = 0.5
+        players[key]?.volume = Float(0.92 * pow(Settings.shared.choices.volume(style), 1.7))
         players[key]?.currentTime = 0
         players[key]?.play()
     }
