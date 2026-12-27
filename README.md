@@ -4,7 +4,7 @@
 
 <p align="center"><b>You mutter, it gets typed!</b><br>Free Mac dictation by <a href="https://jonahfeinberg.com">Jonah Feinberg</a></p>
 
-Hold **Fn + Space** in any app and talk. It types while you talk, and fixes it if you change your mind. Everything runs on your Mac.
+Hold **Fn + Space** in any app and talk. It types while you talk, and fixes it if you change your mind. Everything runs locally!
 
 | You say | It types |
 | --- | --- |
@@ -16,7 +16,7 @@ Hold **Fn + Space** in any app and talk. It types while you talk, and fixes it i
 
 ## Install it
 
-You need an Apple silicon Mac, macOS 27, and about 6 GB of space. It uses about 4 GB of memory while you talk, so 16 GB Macs are best.
+Apple silicon Mac, macOS 27, and about 6 GB of space are required. It uses ~4 GB of memory while you talk, so 16+ GB Macs are best.
 
 1. Download **iMutter.zip** from the [latest release](https://github.com/jonahfeinberg/iMutter/releases/latest) and drag the app into Applications.
 2. Open it. Your Mac will say it can't check it. Close that.
@@ -36,11 +36,13 @@ After an update, you might have to allow the microphone and Accessibility again.
 
 Try saying "scratch that", "change Tuesday to Thursday", "new line", or "bullet eggs, bullet milk". You can also select text and say "make this shorter".
 
-It copies how you type too, so your texts don't look like emails.
+It understands how you would type in different scenarios, so things like texts don't look like professional emails.
 
 ## Privacy
 
-Your voice and words never leave your Mac. It only goes online to download the models and when you click **Check for updates**.
+Your voice and words never leave your Mac. Everything is stored locally; there's no funny tracking here! :)
+
+The only time iMutter connects to the internet is when you click **Check for updates**.
 
 ## How it works
 
@@ -49,7 +51,7 @@ Your voice and words never leave your Mac. It only goes online to download the m
 3. **Gemma** (by Google) figures out what you meant.
 4. It types it in your style.
 
-## Build it
+## Build it yourself!
 
 You need Xcode 27 and [Homebrew](https://brew.sh).
 
