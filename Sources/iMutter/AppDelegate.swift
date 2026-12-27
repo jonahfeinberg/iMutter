@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ note: Notification) {
         NSApp.mainMenu = Self.editMenu()
+        if Mover.offer() { return }
         Overlay.shared.begin()
         MenuBar.shared.begin()
         HotkeyCenter.shared.begin()
@@ -47,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { if !hasVisibleWindows { SettingsWindow.shared.show() }; return true }
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { if !hasVisibleWindows || SetupWindow.shared.isTeachingSettings { SettingsWindow.shared.show() }; return true }
 
     @objc func openSettings() { SettingsWindow.shared.show() }
 

@@ -1,8 +1,9 @@
 #!/bin/zsh
-# Makes the zip for a GitHub release. Run ./build.sh first.
+# Makes the zip for a GitHub release. Run ./build.sh first. ./release.sh makes a notarized one.
 # The copy is signed without a name, so nobody's Apple ID email ends up inside a public file.
 set -euo pipefail
 cd "${0:A:h}"
+OUT="${1:-iMutter.zip}"
 WORK="$(mktemp -d)"
 ditto iMutter.app "$WORK/iMutter.app"
 NOTES="$WORK/iMutter.app/Contents/Resources/Licenses"
@@ -17,5 +18,5 @@ for file in "$WORK"/iMutter.app/Contents/Resources/llama/*; do codesign --force 
 codesign --force --sign - "$WORK/iMutter.app"
 codesign --verify --deep --strict "$WORK/iMutter.app"
 ditto -c -k --keepParent "$WORK/iMutter.app" "$WORK/iMutter.zip"
-mv -f "$WORK/iMutter.zip" iMutter.zip
-ls "$NOTES"; ls -l iMutter.zip | awk '{ printf "iMutter.zip %.1f MB\n", $5 / 1048576 }'
+mv -f "$WORK/iMutter.zip" "$OUT"
+ls "$NOTES"; ls -l "$OUT" | awk -v name="$OUT" '{ printf "%s %.1f MB\n", name, $5 / 1048576 }'

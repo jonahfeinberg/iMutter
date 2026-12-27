@@ -50,6 +50,7 @@ final class HotkeyCenter {
     }
 
     func reset() { hotkey.reset() }
+    func end() { timer?.invalidate(); timer = nil; hotkey.stop() }
 
     private var monitor: Any?
     /// Hands over the next key press, instead of acting on it.

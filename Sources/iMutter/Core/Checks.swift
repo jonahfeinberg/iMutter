@@ -22,6 +22,8 @@ enum Checks {
             case "keys": await keys()
             case "learn": await learn()
             case "memory": try await memory()
+            case "move": await move(rest[1])
+            case "uninstall": await uninstall(everything: rest.count > 1 && rest[1] == "all")
             case "bubble": await bubble(rest[1])
             case "scenes": await scenes(rest[1])
             default: print("Say what to check: text, audio, flow, windows or type.")
@@ -263,6 +265,21 @@ enum Checks {
         }
         Overlay.shared.begin()
         if Paths.pretend("IMUTTER_HOME") != nil { Downloads.shared.getLanguage() }
+        for (name, alert) in [("ask-move", Mover.question(replaces: false)), ("ask-replace", Mover.question(replaces: true)), ("ask-uninstall", Uninstall.question())] {
+            alert.layout()
+            alert.window.orderFrontRegardless()
+            await shoot(name)
+            alert.window.orderOut(nil)
+        }
+        if only == "asks" { return }
+        if only == "find" {
+            // The page about Settings, through one round, and after the real icon is clicked.
+            SetupWindow.shared.show(step: .find)
+            for i in 0..<9 { await shoot("find-\(i)") }
+            MenuBar.shared.menuWillOpen(NSMenu())
+            try? await Task.sleep(for: .seconds(1))
+            return await shoot("find-found")
+        }
         for page in SettingsWindow.Page.allCases where only != "setup" { SettingsWindow.shared.show(page); let name = "settings-" + page.rawValue.replacingOccurrences(of: " ", with: "-")
             await shoot(name)
             // The bottom of the page too.
@@ -464,6 +481,19 @@ enum Checks {
         while u.isBusy { try? await Task.sleep(for: .milliseconds(20)) }
         print("after Update:", u.message)
         if u.failed { try? await Task.sleep(for: .milliseconds(400)); shoot("-failed") } else { try? await Task.sleep(for: .seconds(5)); print("still open") }
+    }
+
+    /// Moves this copy, the way opening a download does. Only for test copies.
+    @MainActor
+    private static func move(_ folder: String) {
+        guard Paths.pretend("IMUTTER_TRASH") != nil else { return print("Only for test copies.") }
+        print("moved:", Mover.move(Bundle.main.bundleURL, to: URL(filePath: folder).appending(path: "iMutter.app")) ?? "good")
+    }
+
+    @MainActor
+    private static func uninstall(everything: Bool) async {
+        guard Paths.pretend("IMUTTER_TRASH") != nil, Paths.pretend("IMUTTER_HOME") != nil else { return print("Only for test copies.") }
+        print("couldn't remove:", await Uninstall.remove(everything: everything).map(\.path))
     }
 
     /// Cancels and restarts downloads. Only for test copies, which keep their files somewhere else.

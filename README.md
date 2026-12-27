@@ -18,12 +18,14 @@ Hold **Fn + Space** in any app and talk. It types while you talk, and fixes it i
 
 Apple silicon Mac, macOS 27, and about 6 GB of space are required. It uses ~4 GB of memory while you talk, so 16+ GB Macs are best.
 
-1. Download **iMutter.zip** from the [latest release](https://github.com/jonahfeinberg/iMutter/releases/latest) and drag the app into Applications.
-2. Open it. Your Mac will say it can't check it. Close that.
-3. Go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**. (Only do this for apps you trust.)
+1. Download **iMutter.zip** from the [latest release](https://github.com/jonahfeinberg/iMutter/releases/latest) and open the zip.
+2. Open iMutter. Your Mac will ask if you're sure, since it's from the internet. Click **Open**. (Apple checked it for malware!)
+3. Click **Move it**, and it puts itself in Applications.
 4. Do the setup.
 
-After an update, you might have to allow the microphone and Accessibility again.
+If you're updating from 1.2.1 or older, you might have to allow the microphone and Accessibility again.
+
+**Want it gone?** Go to Settings → General and click **Uninstall**. It deletes the models and puts the app in the Trash. If you just drag the app to the Trash, the models (about 5 GB) stay behind.
 
 ## Use it
 
@@ -78,11 +80,13 @@ brew install llama.cpp
 
 **Change the website:** edit `site/pages`, then run `python3 site/build.py`.
 
-**Make a release:** raise the version in `build.sh`, run `./build.sh` and `./package.sh`, push, then:
+**Make a release:** raise the version in `build.sh`, run `./build.sh` and `./release.sh`, push, then:
 
 ```bash
 gh release create v1.3 iMutter.zip --title "iMutter 1.3"
 ```
+
+`release.sh` gets the app signed and notarized on my dad's Mac, so it only works for me. It checks everything that comes back before it replaces `iMutter.zip`. If you're making your own version, use `./package.sh` instead. That one isn't notarized, so people have to click **Open Anyway** in System Settings → Privacy & Security.
 
 ## Plugins
 

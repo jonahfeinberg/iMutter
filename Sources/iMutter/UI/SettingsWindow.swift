@@ -277,6 +277,7 @@ private struct General: View {
             Switch("Open at login", on: $login).onChange(of: login) { LoginItem.set(login); login = LoginItem.isOn }
             MicrophonePick(c: $c)
             Row(title: "Setup guide", about: "Go through permissions and choices again.") { Button("Replay") { SetupWindow.shared.show() } }
+            Row(title: "Uninstall iMutter", about: "Removes the app and its models. It asks first.") { Button("Uninstall…") { Uninstall.ask() } }
         }
     }
 }

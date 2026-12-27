@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 final class MenuBar: NSObject, NSMenuDelegate {
     static let shared = MenuBar()
     private var item: NSStatusItem!
+    /// Runs when the menu opens. The setup guide uses it to see that the icon was found.
+    var onOpen: (() -> Void)?
     private var choices: Choices { get { Settings.shared.choices } set { Settings.shared.choices = newValue } }
 
     func begin() {
@@ -26,6 +28,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
         item.button?.image = image
         item.button?.setAccessibilityLabel(on ? "iMutter, listening" : "iMutter")
     }
+
+    func menuWillOpen(_ menu: NSMenu) { onOpen?() }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()

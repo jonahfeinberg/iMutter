@@ -4,10 +4,13 @@ import SwiftUI
 @MainActor
 final class SetupWindow: NSObject, NSWindowDelegate {
     static let shared = SetupWindow()
-    enum Step: Int, CaseIterable { case hello, update, permissions, models, timing, cleanup, edits, style, shorthand, sounds, music, bubble, sending, privacy, practice, done }
+    enum Step: Int, CaseIterable { case hello, update, permissions, models, timing, cleanup, edits, style, shorthand, sounds, music, bubble, sending, privacy, practice, find, done }
     private var window: NSWindow?
     /// The page that's showing.
     fileprivate(set) var step = Step.hello
+
+    /// The page that teaches where Settings is.
+    var isTeachingSettings: Bool { step == .find && window?.isVisible == true }
 
     func close() { window?.close() }
 
@@ -84,7 +87,7 @@ private struct SetupView: View {
                     if step == .update {
                         Button("Skip") { go(1) }.buttonStyle(.plain).foregroundStyle(faint).padding(.trailing, 8).disabled(updates.isBusy)
                         Button(updates.isBusy ? "Updating…" : updates.failed ? "Try again" : "Update") { updates.install() }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction).disabled(updates.isBusy)
-                    } else { Button(step == .practice ? "Finish" : "Continue") { go(1) }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction) }
+                    } else { Button(step == .find ? "Finish" : "Continue") { go(1) }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction) }
                 }
             }
         }.padding(.horizontal, 40).padding(.bottom, 30).padding(.top, 12)
@@ -165,6 +168,9 @@ private struct SetupView: View {
                     MicrophonePick(c: c)
                 }
             case .practice: PracticeStep(model: practice, heading: heading)
+            case .find:
+                heading("Where did it go?", "iMutter hides in your menu bar, at the top of your screen. Click the little i, then Settings, to change anything.")
+                FindStep()
             default: EmptyView()
             }
         }
@@ -188,6 +194,7 @@ private struct SetupView: View {
         case .sending: SendStage(isOn: c.sendIt)
         case .privacy: QuoteShow(examples: Scenes.privacy, bubble: 150, type: 48)
         case .practice: PracticeStage(model: practice)
+        case .find: FindStage()
         default: EmptyView()
         }
     }
@@ -230,7 +237,7 @@ private struct AllSet: View {
                 VStack(spacing: 13) {
                     Text("You’re all set! Enjoy iMutter.").font(.system(size: 42, weight: .bold)).tracking(-1.2)
                     HStack(spacing: 8) { Text("Hold"); Keys(keys: Settings.shared.choices.talkKey.labels); Text("anywhere to start.") }.font(.system(size: 16.5))
-                    Text("Look for the little i in your menu bar.").font(.system(size: 14.5)).opacity(0.8)
+                    Text("Settings is under the little i in your menu bar.").font(.system(size: 14.5)).opacity(0.8)
                     Button("Open Settings", action: finish).buttonStyle(MainButton()).keyboardShortcut(.defaultAction).padding(.top, 13)
                 }.foregroundStyle(deep).opacity(shows ? 1 : 0).offset(y: shows ? 0 : 18).blur(radius: shows ? 0 : 8)
             }.padding(.bottom, 26)
@@ -398,6 +405,68 @@ private struct PracticeStage: View {
                 Text(on ? "Let go to finish" : d.state == .thinking ? "Fixing it up…" : model.finished.contains(model.at) ? "Nice. Try another?" : "Hold to talk").font(.system(size: 14, weight: .medium)).foregroundStyle(deep)
             }.frame(maxWidth: .infinity)
         }.padding(34)
+    }
+}
+
+// MARK: Finding Settings
+
+private struct FindStep: View {
+    @State private var found = false
+    var body: some View {
+        VStack(spacing: 10) {
+            row(found ? "checkmark.circle.fill" : "cursorarrow.click", found ? "You found it!" : "Try it now", found ? "It’s always there while iMutter is on." : "Click the real i at the top of your screen.", isDone: found)
+            row("arrow.up.forward.app", "Can’t see it?", "Open iMutter again from your Applications folder, and Settings pops up.")
+        }
+        .onAppear { MenuBar.shared.onOpen = { withAnimation(.spring(duration: 0.4)) { found = true } } }
+        .onDisappear { MenuBar.shared.onOpen = nil }
+    }
+    private func row(_ icon: String, _ title: String, _ about: String, isDone: Bool = false) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon).font(.system(size: isDone ? 22 : 17)).contentTransition(.symbolEffect(.replace)).frame(width: 40, height: 40).background(markFill, in: .rect(cornerRadius: 11)).foregroundStyle(isDone ? accent : mark)
+            VStack(alignment: .leading, spacing: 2) { Text(title).font(.system(size: 15, weight: .semibold)); Text(about).font(.system(size: 13)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true) }
+            Spacer(minLength: 0)
+        }.padding(15).background(card, in: .rect(cornerRadius: 14)).accessibilityElement(children: .combine)
+    }
+}
+
+/// A little menu bar, where the mouse clicks the i and then Settings.
+private struct FindStage: View {
+    @Environment(\.accessibilityReduceMotion) private var calm
+    /// 0: away, 1: on the i, 2: the menu is open, 3: on Settings, 4: clicked.
+    @State private var phase = 0
+    private static let logo = Bundle.main.url(forResource: "menubar", withExtension: "svg").flatMap { NSImage(contentsOf: $0) }.map { $0.isTemplate = true; return $0 }
+    var body: some View {
+        let isOpen = phase >= 2
+        ZStack(alignment: .topTrailing) {
+            HStack(spacing: 17) {
+                Spacer()
+                Group { if let logo = Self.logo { Image(nsImage: logo).resizable().frame(width: 23, height: 23) } else { Image(systemName: "bubble") } }
+                    .frame(width: 38, height: 30).background(accent.opacity(isOpen ? 0.2 : 0), in: .rect(cornerRadius: 8))
+                Image(systemName: "wifi"); Image(systemName: "battery.75percent"); Text("9:41").fontWeight(.medium).monospacedDigit()
+            }.font(.system(size: 16)).foregroundStyle(deep).padding(.horizontal, 18).frame(height: 44).background(.white.opacity(0.72), in: .rect(cornerRadius: 14))
+            VStack(alignment: .leading, spacing: 3) {
+                item("Microphone", "mic"); item("Writing style", "pencil"); item("Recent", "clock")
+                Rectangle().fill(deep.opacity(0.1)).frame(height: 1).padding(.horizontal, 10).padding(.vertical, 4)
+                item("Settings…", "gearshape", isOn: phase >= 3)
+                item("Quit iMutter", "xmark.circle")
+            }.padding(7).frame(width: 226).background(.white, in: .rect(cornerRadius: 14)).shadow(color: deep.opacity(0.18), radius: 20, y: 10)
+                .scaleEffect(isOpen ? 1 : 0.94, anchor: .top).opacity(isOpen ? 1 : 0).padding(.top, 52).padding(.trailing, 66)
+            Image(systemName: "cursorarrow").font(.system(size: 27, weight: .medium)).foregroundStyle(deep).shadow(color: .white, radius: 0.8).shadow(color: .white, radius: 0.8).shadow(color: deep.opacity(0.3), radius: 3, y: 2)
+                .scaleEffect(phase == 2 || phase == 4 ? 0.84 : 1).offset(x: phase == 0 ? -250 : phase < 3 ? -147 : -168, y: phase == 0 ? 330 : phase < 3 ? 22 : 196)
+        }.frame(maxHeight: .infinity, alignment: .top).padding(28).padding(.top, 74)
+        .task {
+            if calm { phase = 3; return }
+            while !Task.isCancelled {
+                for (next, wait) in [(0, 0.9), (1, 1.0), (2, 0.7), (3, 1.1), (4, 1.5)] {
+                    withAnimation(next == 1 || next == 3 ? .smooth(duration: 0.8) : .easeOut(duration: 0.2)) { phase = next }
+                    try? await Task.sleep(for: .seconds(wait))
+                    if Task.isCancelled { return }
+                }
+            }
+        }.accessibilityElement().accessibilityLabel("The i in the menu bar being clicked, and then Settings in its menu")
+    }
+    private func item(_ title: String, _ icon: String, isOn: Bool = false) -> some View {
+        HStack(spacing: 10) { Image(systemName: icon).frame(width: 20); Text(title); Spacer() }.font(.system(size: 14.5)).foregroundStyle(isOn ? .white : deep).padding(.horizontal, 10).frame(height: 32).background(isOn ? accent : .clear, in: .rect(cornerRadius: 8))
     }
 }
 

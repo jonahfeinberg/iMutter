@@ -129,11 +129,11 @@ final class Updates {
         return team(next) == mine
     }
 
-    /// Opens the new version as soon as this one has quit.
-    func reopen(quit: Bool = true) {
+    /// Opens the new version, or iMutter in its new place, as soon as this one has quit.
+    func reopen(_ app: URL = Bundle.main.bundleURL, quit: Bool = true) {
         let wait = Process()
         wait.executableURL = URL(filePath: "/bin/sh")
-        wait.arguments = ["-c", #"while kill -0 "$0" 2>/dev/null; do sleep 0.1; done; exec /usr/bin/open "$1""#, "\(ProcessInfo.processInfo.processIdentifier)", Bundle.main.bundleURL.path]
+        wait.arguments = ["-c", #"while kill -0 "$0" 2>/dev/null; do sleep 0.1; done; exec /usr/bin/open "$1""#, "\(ProcessInfo.processInfo.processIdentifier)", app.path]
         do { try wait.run() } catch { message = "Updated. Quit iMutter and open it again."; return }
         if quit { NSApp.terminate(nil) }
     }
