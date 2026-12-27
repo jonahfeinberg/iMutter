@@ -22,7 +22,8 @@ const mix = (a, b, k) => a + (b - a) * k
 
 function show(el) {
   const still = $('.still', el), bubble = document.createElement('div')
-  let words = [], plan, at = 0, t = 0, last = 0, seen = true, paused = false, frame = 0, spot = null, back = null
+  let words = [], plan, at = 0, t = 0, last = 0, seen = true, paused = false, frame = 0, spot = null, back = null, pointer = null, popped = null
+  const lean = { x: 0, y: 0 }
   bubble.className = 'bubble'
   still.className = 'sr'
   const stage = document.createElement('div')
@@ -83,6 +84,15 @@ function show(el) {
   function draw() {
     const [bx, by] = where(t), [cx] = where(t + .03), d = plan.d, leave = smooth((t - plan.stop + .35) / .35)
     spot = [bx, by]
+    const [px, py] = pointer || [bx, by], far = Math.hypot(px - bx, py - by) || 1, pull = pointer ? Math.min(20, far * .07) : 0
+    lean.x += (pull * (px - bx) / far - lean.x) * .07; lean.y += (pull * (py - by) / far - lean.y) * .07
+    // A click: a quick breath out, a snap to nothing, then it blows itself up again.
+    let pop = 1
+    if (popped !== null) {
+      const p = (performance.now() - popped) / 1000
+      pop = p < .08 ? 1 + .09 * Math.sin(p / .08 * Math.PI / 2) : p < .22 ? 1.09 * (1 - ((p - .08) / .14) ** 3) : p < .6 ? 0 : settle((p - .6) / .7)
+      if (p > 2) popped = null
+    }
     let gulp = 0
     for (const w of words) {
       const s = w.node, enter = smooth((t - w.born) / .28)
@@ -107,7 +117,7 @@ function show(el) {
     const c = performance.now() / 1000, grow = (back ? 1 : settle(t / .7)) * (1 + .035 * Math.min(1, gulp)), speed = clamp((cx - bx) / 14, -.12, .12)
     const talk = t > plan.talk && t < plan.go ? 1 : .35, wob = .028 * talk * Math.sin(c * 7) + .05 * Math.min(1, gulp) * Math.sin(c * 22)
     const turn = c * 26 % 360, lift = 5 * Math.sin(c * 1.3)
-    bubble.style.transform = `translate(${bx - d / 2}px, ${by - d / 2 + lift}px) scale(${grow}) scale(${1 + speed + wob}, ${1 - speed - wob}) `
+    bubble.style.transform = `translate(${bx - d / 2 + lean.x}px, ${by - d / 2 + lift + lean.y}px) scale(${grow * Math.max(0, pop)}) scale(${1 + speed + wob}, ${1 - speed - wob}) `
     bubble.style.borderRadius = `${50 + 3 * Math.sin(turn / 40)}% ${50 - 3 * Math.sin(turn / 40)}% ${50 + 3 * Math.cos(turn / 50)}% ${50 - 3 * Math.cos(turn / 50)}% / 50% 52% 48% 50%`
   }
 
@@ -123,8 +133,15 @@ function show(el) {
   // Without motion, show the finished sentence.
   function hold() { if (calm.matches) { t = plan.go + plan.glide + 2; draw() } }
 
-  // A click pauses it.
-  el.onclick = () => { paused = !paused; start() }
+  // The bubble leans toward the mouse, and pops when it's clicked. A click anywhere else pauses.
+  const point = e => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
+  const near = e => { const [x, y] = point(e); return spot && Math.hypot(x - spot[0] - lean.x, y - spot[1] - lean.y) < plan.d * .56 }
+  el.parentElement.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { pointer = point(e); el.style.cursor = near(e) ? 'pointer' : '' } })
+  el.parentElement.addEventListener('pointerleave', () => { pointer = null })
+  el.onclick = e => {
+    if (near(e) && !calm.matches) { if (popped === null) popped = performance.now(); paused = false } else paused = !paused
+    start()
+  }
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; start() }).observe(el)
   document.addEventListener('visibilitychange', start)
   calm.addEventListener('change', () => { hold(); start() })
@@ -135,6 +152,130 @@ function show(el) {
   window.imutterShow = (i, s) => { paused = true; back = null; at = i; build(); t = s; draw() }
 }
 if ($('[data-show]')) show($('[data-show]'))
+
+// Runs something the first time it's properly on screen. Without motion, the finished version just stays.
+const once = (el, go, part = .45) => {
+  if (!el || calm.matches) return
+  const o = new IntersectionObserver(([e]) => { if (e.isIntersecting) { o.disconnect(); go() } }, { threshold: part })
+  o.observe(el)
+}
+const wait = ms => new Promise(r => setTimeout(r, ms))
+
+// The messy message, said out loud and cleaned up as it goes. The real words stay in the page for screen readers.
+const messy = $('.messy')
+if (messy && !calm.matches) {
+  const said = $('.said p', messy), typed = $('.typed p', messy), fixes = $$('mark', typed).map(m => m.textContent)
+  const word = (text, cls = '') => Object.assign(document.createElement('span'), { textContent: text, className: 'w ' + cls })
+  // Split what was said into words, remembering which are junk and which get rewritten.
+  const steps = []
+  for (const part of [...said.childNodes]) {
+    const kind = part.nodeName === 'S' ? 'junk' : part.nodeName === 'U' ? 'fix' : 'keep', box = part.nodeType === 3 ? document.createDocumentFragment() : part
+    const words = part.textContent.split(/(\s+)/), group = []
+    if (box === part) part.textContent = ''
+    for (const w of words) {
+      if (!w.trim()) { box.append(w); continue }
+      const s = word(w); box.append(s); group.push(s)
+    }
+    if (box !== part) part.replaceWith(box)
+    if (group.length) steps.push({ kind, words: group, box: part })
+  }
+  const live = document.createElement('p')
+  live.className = 'live'; live.setAttribute('aria-hidden', 'true')
+  messy.classList.add('ready')
+  typed.style.minHeight = live.style.minHeight = Math.max(typed.offsetHeight, said.offsetHeight) + 'px'
+  once($('.typed', messy), async () => {
+    typed.className = 'sr'; typed.after(live)
+    messy.classList.add('playing')
+    const junk = []
+    const clear = () => { for (const j of junk.splice(0)) { j.box.classList.add('cut'); j.spans.forEach(s => { s.style.width = s.offsetWidth + 'px'; s.offsetWidth; s.classList.add('gone'); setTimeout(() => { s.previousSibling?.remove(); s.remove() }, 400) }) } }
+    for (const step of steps) {
+      const spans = []
+      for (const [i, w] of step.words.entries()) {
+        w.classList.add('lit')
+        // Punctuation after a rewritten part sticks to it.
+        const glue = /^[?.!,]$/.test(w.textContent), s = word(w.textContent, 'new')
+        live.append(glue || !live.firstChild ? '' : ' ', s); spans.push(s)
+        await wait(glue ? 0 : 95 + 9 * w.textContent.length)
+        if (step.kind !== 'junk' && i === 0) clear()
+      }
+      if (step.kind === 'junk') junk.push({ box: step.box, spans })
+      if (step.kind === 'fix') {
+        const m = Object.assign(document.createElement('mark'), { textContent: fixes.shift(), className: 'swap' })
+        await wait(140)
+        spans[0].before(m); spans.forEach((s, i) => { if (i) s.previousSibling.remove(); s.remove() })
+        step.box.classList.add('done')
+      }
+    }
+    clear()
+    await wait(500)
+    live.remove(); typed.className = ''
+  }, .3)
+}
+
+// One sentence, typed as an email and a text at the same time.
+const both = $('.both')
+if (both && !calm.matches) {
+  const lines = [$('.mail p:last-child', both), $('.text', both)].map(p => {
+    const words = p.textContent.split(' ')
+    p.textContent = ''
+    return words.map((w, i) => { const s = document.createElement('span'); s.className = 'hush'; s.textContent = w; p.append(i ? ' ' : '', s); return s })
+  })
+  both.classList.add('ready')
+  once(both, async () => {
+    both.classList.add('playing')
+    await wait(350)
+    for (let i = 0; i < Math.max(...lines.map(l => l.length)); i++) { lines.forEach(l => l[i]?.classList.remove('hush')); await wait(105) }
+  }, .55)
+}
+
+// Words bouncing around inside a Mac. They can't get out.
+const mac = $('[data-mac]')
+if (mac) {
+  const screen = $('.screen', mac), all = $$('.bubble', mac).map((el, i) => ({ el, vx: [46, -38, 30][i], vy: [30, 42, -48][i], sx: 0, sy: 0 }))
+  let W, H, last = 0, frame = 0, seen = false
+  const size = () => {
+    const w = screen.clientWidth, h = screen.clientHeight
+    all.forEach(b => { b.r = b.el.offsetWidth / 2; b.x = b.x === undefined ? b.el.offsetLeft + b.r : b.x * w / W; b.y = b.y === undefined ? b.el.offsetTop + b.r : b.y * h / H; b.el.style.left = b.el.style.top = 0 })
+    W = w; H = h; put()
+  }
+  const put = () => all.forEach(b => {
+    b.x = clamp(b.x, b.r, W - b.r); b.y = clamp(b.y, b.r, H - b.r)
+    b.el.style.transform = `translate(${b.x - b.r}px, ${b.y - b.r}px) scale(${1 - b.sx + b.sy * .7}, ${1 - b.sy + b.sx * .7})`
+  })
+  const tick = now => {
+    frame = 0
+    const dt = Math.min((now - last) / 1000, .04); last = now
+    for (const b of all) {
+      b.x += b.vx * dt; b.y += b.vy * dt; b.sx *= Math.exp(-7 * dt); b.sy *= Math.exp(-7 * dt)
+      const hard = v => Math.min(.2, .07 + Math.abs(v) / 900)
+      if (b.x < b.r && b.vx < 0 || b.x > W - b.r && b.vx > 0) { b.sx = hard(b.vx); b.vx *= -1 }
+      if (b.y < b.r && b.vy < 0 || b.y > H - b.r && b.vy > 0) { b.sy = hard(b.vy); b.vy *= -1 }
+      // A push from the mouse wears off.
+      const speed = Math.hypot(b.vx, b.vy), k = speed > 62 ? Math.exp(-1.1 * dt) : 1
+      b.vx *= k; b.vy *= k
+    }
+    all.forEach((a, i) => all.slice(i + 1).forEach(b => {
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, over = a.r + b.r - d
+      if (over <= 0) return
+      const nx = dx / d, ny = dy / d, p = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny
+      a.x -= nx * over / 2; a.y -= ny * over / 2; b.x += nx * over / 2; b.y += ny * over / 2
+      if (p > 0) { a.vx -= p * nx; a.vy -= p * ny; b.vx += p * nx; b.vy += p * ny }
+    }))
+    put(); go()
+  }
+  const go = () => { if (!frame && seen && !calm.matches && !document.hidden) frame = requestAnimationFrame(tick) }
+  const wake = () => { last = performance.now(); go() }
+  size()
+  new ResizeObserver(() => { if (screen.clientWidth !== W) size() }).observe(screen)
+  new IntersectionObserver(([e]) => { seen = e.isIntersecting; wake() }).observe(mac)
+  document.addEventListener('visibilitychange', wake); calm.addEventListener('change', wake)
+  screen.onpointermove = e => {
+    const r = screen.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top
+    for (const b of all) { const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy) || 1; if (d < b.r + 4) { b.vx = dx / d * 260; b.vy = dy / d * 260 } }
+  }
+}
+
+$$('.bars').forEach(b => { if (!calm.matches) { b.classList.add('ready'); once(b, () => b.classList.add('playing'), .8) } })
 
 // The bubble on its own: click to pop it, and it blows itself back up.
 const pool = $('[data-pop]')
