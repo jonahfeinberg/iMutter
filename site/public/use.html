@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to use iMutter</title>
+<meta name="description" content="Install iMutter, learn the keys, and see everything you can say.">
+<meta name="author" content="Jonah Feinberg">
+<meta name="theme-color" content="#c9ebff">
+<meta property="og:title" content="How to use iMutter">
+<meta property="og:description" content="Install iMutter, learn the keys, and see everything you can say.">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="stylesheet" href="site.css">
+<script src="site.js" defer></script>
+</head>
+<body class="read">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="img/icon.png" width="32" height="32" alt="">iMutter</a>
+  <button class="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+  <nav id="nav" aria-label="Main">
+    <a href="use.html" aria-current="page">How to use it</a>
+    <a href="works.html">How it works</a>
+    <a href="made.html">How it was made</a>
+    <a href="https://github.com/jonahfeinberg/iMutter">GitHub</a>
+    <a class="button small" href="index.html#download">Download</a>
+  </nav>
+</header>
+<main id="main">
+<div class="wrap page">
+<h1>How to use it</h1>
+<p class="lead">Hold two keys, talk, let go. The rest is extra.</p>
+
+<div class="keys sky" data-keys>
+  <div class="caps" aria-hidden="true"><kbd>fn</kbd><kbd class="long">space</kbd></div>
+  <p>Hold to talk, let go to finish</p>
+</div>
+
+<h2 id="open">Install it</h2>
+<ol class="steps">
+  <li><b>Download it.</b> Get it from <a href="index.html#download">the download section</a>, open the zip, and drag iMutter into Applications.</li>
+  <li><b>Open it once.</b> Your Mac will say it can’t check iMutter. Close that message.</li>
+  <li><b>Allow it.</b> Go to System Settings, then Privacy &amp; Security. Scroll down to the message about iMutter and click <b>Open Anyway</b>.</li>
+  <li><b>Follow the setup guide.</b> It asks for two permissions, Microphone and Accessibility, and downloads the models. That’s about 6 GB, so it can take a while.</li>
+</ol>
+<p>Only do step 3 for apps you trust. iMutter’s code is open, so anyone can read what it does.</p>
+
+<h2>The keys</h2>
+<table class="plain">
+  <thead><tr><th scope="col">Press</th><th scope="col">What happens</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>fn</kbd> <kbd>space</kbd> held down</td><td>iMutter listens. Let go to finish.</td></tr>
+    <tr><td><kbd>fn</kbd> <kbd>space</kbd> twice, quickly</td><td>It keeps listening with your hands free. Press once more to stop.</td></tr>
+    <tr><td><kbd>fn</kbd> <kbd>shift</kbd> <kbd>space</kbd></td><td>It types exactly what you say, ums and all.</td></tr>
+    <tr><td><kbd>esc</kbd></td><td>It stops and takes back what it typed.</td></tr>
+  </tbody>
+</table>
+<p>You can change the keys in Settings, under General.</p>
+
+<h2>Things you can say</h2>
+<dl class="say">
+  <div><dt>“Wait, I meant Thursday”</dt><dd>Swaps the part you got wrong. “Two, no, three” works too.</dd></div>
+  <div><dt>“Scratch that”</dt><dd>Takes back what you just said.</dd></div>
+  <div><dt>“Change red to blue”</dt><dd>Changes a word you already said.</dd></div>
+  <div><dt>“Fire emoji”</dt><dd>Types 🔥. Describe any emoji and add the word “emoji”.</dd></div>
+  <div><dt>“New line”</dt><dd>Starts a new line. “New paragraph” leaves a gap.</dd></div>
+  <div><dt>“Bullet eggs, bullet milk”</dt><dd>Makes a list.</dd></div>
+  <div><dt>“Make important bold”</dt><dd>Makes a word bold.</dd></div>
+  <div><dt>“Send it”</dt><dd>Presses Return for you. It’s off until you turn it on in Settings, under Talking.</dd></div>
+</dl>
+
+<h2>Change text that’s already there</h2>
+<p>Select some text in any app, hold the keys, and say what to do, like “make this shorter” or “turn this into a list”. If you just say new words, they replace the old ones.</p>
+
+<h2>If something’s off</h2>
+<div class="help">
+  <details><summary>Nothing happens when I hold the keys</summary><p>Open System Settings, then Privacy &amp; Security, then Accessibility, and check that iMutter is on. If it’s already on, turn it off and on again.</p></details>
+  <details><summary>The first time takes longer</summary><p>iMutter clears its bigger model out of memory after 10 minutes without talking. The next time, it loads again. You can change the wait in Settings, under Models.</p></details>
+  <details><summary>It keeps getting a name wrong</summary><p>Add the name in Settings, under Names &amp; words. You can also just fix it by hand, and iMutter will remember.</p></details>
+  <details><summary>It changed something I wanted to keep</summary><p>Hold <kbd>fn</kbd> <kbd>shift</kbd> <kbd>space</kbd> to type exactly what you say. You can also keep your ums in Settings, under Cleanup.</p></details>
+  <details><summary>How do I remove it?</summary><p>Quit iMutter and drag it to the Trash. The models are in your Library folder, in Application Support, in a folder called iMutter. Delete that too to get the space back.</p></details>
+</div>
+</div>
+</main>
+<footer>
+  <div class="wrap">
+    <p class="credit">iMutter was made by <a href="https://jonahfeinberg.com">Jonah Feinberg</a>.</p>
+    <nav aria-label="Bottom">
+      <a href="use.html" aria-current="page">How to use it</a>
+      <a href="works.html">How it works</a>
+      <a href="made.html">How it was made</a>
+      <a href="made.html#credits">Credits</a>
+      <a href="https://github.com/jonahfeinberg/iMutter">Code on GitHub</a>
+    </nav>
+    <p class="fine">© 2026 Jonah Feinberg. Free and open source under the <a href="https://github.com/jonahfeinberg/iMutter/blob/main/LICENSE">MIT license</a>.</p>
+  </div>
+</footer>
+</body>
+</html>

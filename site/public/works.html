@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How iMutter works</title>
+<meta name="description" content="One small model hears you, another understands you, and both run on your Mac.">
+<meta name="author" content="Jonah Feinberg">
+<meta name="theme-color" content="#c9ebff">
+<meta property="og:title" content="How iMutter works">
+<meta property="og:description" content="One small model hears you, another understands you, and both run on your Mac.">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="stylesheet" href="site.css">
+<script src="site.js" defer></script>
+</head>
+<body class="read">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="img/icon.png" width="32" height="32" alt="">iMutter</a>
+  <button class="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+  <nav id="nav" aria-label="Main">
+    <a href="use.html">How to use it</a>
+    <a href="works.html" aria-current="page">How it works</a>
+    <a href="made.html">How it was made</a>
+    <a href="https://github.com/jonahfeinberg/iMutter">GitHub</a>
+    <a class="button small" href="index.html#download">Download</a>
+  </nav>
+</header>
+<main id="main">
+<div class="wrap page">
+<h1>How it works</h1>
+<p class="lead">One model hears you. Another understands you. Both live on your Mac.</p>
+
+<h2>Watch one sentence</h2>
+<p>This is a real run, played back at the speed it happened. The words land as they’re heard, then the sentence fixes itself.</p>
+<div class="replay sky" data-replay>
+  <p class="time" aria-hidden="true">3.8 s</p>
+  <p class="text">We need paper and glue.</p>
+  <button type="button" class="button small light" hidden>Play it again</button>
+  <p class="sr">The words “We need paper and tape. Change tape to glue” appear one by one over three and a half seconds, then become “We need paper and glue.”</p>
+</div>
+
+<h2>What happens when you talk</h2>
+<ol class="steps">
+  <li><b>It listens.</b> A speech model called Parakeet, made by NVIDIA, turns your voice into words. It listens again every moment, so early guesses get corrected as you keep talking.</li>
+  <li><b>It decides if anything needs fixing.</b> Quick rules look for clues, like “no,” or “scratch that” or “emoji”. A plain sentence skips the next step completely.</li>
+  <li><b>It works out what you meant.</b> Gemma, a language model made by Google, cleans up the sentence. iMutter checks the answer, and if Gemma added words you never said, your own words are used instead.</li>
+  <li><b>It types.</b> Your writing style goes on last, then the words go into whatever app you’re in. When something changes, only that part is retyped.</li>
+</ol>
+<p>Fixing a sentence usually takes about 0.4 seconds on the Mac it was made on, an M5 with 24 GB of memory.</p>
+
+<h2>It only fixes mistakes</h2>
+<p>iMutter won’t swap your words for fancier ones. It removes, corrects and formats. “I was like, no way” stays “I was like, no way”, because that’s how you said it.</p>
+
+<h2>Fitting it in memory</h2>
+<p>Gemma used to take up 5.6 GB. Nearly half of that was a big table that only gets looked at a little at a time, so now iMutter leaves it on the disk and reads the parts it needs. The answers came out the same.</p>
+<div class="bars">
+  <p><span>Before</span><i style="--w:100%"></i><b>5.6 GB</b></p>
+  <p><span>Now</span><i style="--w:60%"></i><b>3.4 GB</b></p>
+</div>
+<p>With everything running, iMutter uses about 4 GB while you talk. It gives most of that back when you stop using it for a while.</p>
+
+<h2 id="private">What goes online</h2>
+<table class="plain">
+  <thead><tr><th scope="col">What</th><th scope="col">When</th></tr></thead>
+  <tbody>
+    <tr><td>Downloading the models</td><td>During setup, from Hugging Face</td></tr>
+    <tr><td>Checking for a new version</td><td>Only when you press “Check for updates”, from GitHub</td></tr>
+    <tr><td>Your voice and your words</td><td><b>Never</b></td></tr>
+  </tbody>
+</table>
+<p>History stays on your Mac, and you choose how long to keep it. iMutter turns itself off in password fields. If you save a mistake to report, it goes into a text file on your Mac, and nothing is sent.</p>
+<p>Plugins are the one exception. They’re small programs you add yourself, and they can do anything a program can, so only add ones you trust.</p>
+</div>
+</main>
+<footer>
+  <div class="wrap">
+    <p class="credit">iMutter was made by <a href="https://jonahfeinberg.com">Jonah Feinberg</a>.</p>
+    <nav aria-label="Bottom">
+      <a href="use.html">How to use it</a>
+      <a href="works.html" aria-current="page">How it works</a>
+      <a href="made.html">How it was made</a>
+      <a href="made.html#credits">Credits</a>
+      <a href="https://github.com/jonahfeinberg/iMutter">Code on GitHub</a>
+    </nav>
+    <p class="fine">© 2026 Jonah Feinberg. Free and open source under the <a href="https://github.com/jonahfeinberg/iMutter/blob/main/LICENSE">MIT license</a>.</p>
+  </div>
+</footer>
+</body>
+</html>

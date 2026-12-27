@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iMutter: you mutter, it gets typed</title>
+<meta name="description" content="Free Mac dictation by Jonah Feinberg. Hold Fn and Space, talk, and iMutter types it and fixes it when you change your mind. It all runs on your Mac.">
+<meta name="author" content="Jonah Feinberg">
+<meta name="theme-color" content="#c9ebff">
+<meta property="og:title" content="iMutter: you mutter, it gets typed">
+<meta property="og:description" content="Free Mac dictation by Jonah Feinberg. Hold Fn and Space, talk, and iMutter types it and fixes it when you change your mind. It all runs on your Mac.">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="stylesheet" href="site.css">
+<script src="site.js" defer></script>
+</head>
+<body class="home">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top">
+  <a class="brand" href="index.html" aria-current="page"><img src="img/icon.png" width="32" height="32" alt="">iMutter</a>
+  <button class="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+  <nav id="nav" aria-label="Main">
+    <a href="use.html">How to use it</a>
+    <a href="works.html">How it works</a>
+    <a href="made.html">How it was made</a>
+    <a href="https://github.com/jonahfeinberg/iMutter">GitHub</a>
+    <a class="button small" href="index.html#download">Download</a>
+  </nav>
+</header>
+<main id="main">
+<section class="hero sky">
+  <div class="show" data-show>
+    <p class="still">“um, let’s meet Tuesday, wait, I meant Thursday” <span>becomes</span> <strong>Let’s meet Thursday.</strong></p>
+  </div>
+  <div class="tries" hidden>
+    <div class="segments" role="group" aria-label="Pick an example">
+      <button type="button" aria-pressed="true">Corrections</button>
+      <button type="button" aria-pressed="false">Scratch that</button>
+      <button type="button" aria-pressed="false">Emoji</button>
+    </div>
+    <button class="pause" type="button">Pause</button>
+  </div>
+  <h1>You mutter, it gets typed!</h1>
+  <p class="lead">Hold <kbd>fn</kbd> and <kbd>space</kbd> in any Mac app and talk. iMutter types as you go, and fixes it when you change your mind.</p>
+  <p class="act"><a class="button" href="#download">Download for Mac</a></p>
+  <p class="fine">Free and <a href="#open">open source</a>. Made by <a href="https://jonahfeinberg.com">Jonah Feinberg</a>.</p>
+</section>
+
+<section class="wrap pairs">
+  <h2>Talk like you talk. Get what you meant.</h2>
+  <p class="intro">Every one of these is a real result from iMutter’s own tests.</p>
+  <table>
+    <thead><tr><th scope="col">You say</th><th scope="col">It types</th></tr></thead>
+    <tbody>
+      <tr><td>“We need two, no, three tickets.”</td><td>We need <mark>three</mark> tickets.</td></tr>
+      <tr><td>“Um, I think we should, uh, leave early.”</td><td>I think we should leave early.</td></tr>
+      <tr><td>“The meeting is at three thirty PM on Friday.”</td><td>The meeting is at <mark>3:30 PM</mark> on Friday.</td></tr>
+      <tr><td>“Shopping list: bullet apples, bullet rice, bullet soap.”</td><td>Shopping list:<br>- Apples<br>- Rice<br>- Soap</td></tr>
+      <tr><td>“Five times six equals thirty.”</td><td>5 × 6 = 30</td></tr>
+      <tr><td>“I’m actually pretty tired.”</td><td>I’m actually pretty tired. <span class="aside">Nothing to fix, so it’s left alone.</span></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="wrap split">
+  <div>
+    <h2>It writes the way you write</h2>
+    <p>Retype one sentence in your own style and iMutter copies your capitals and punctuation. Texts can look like texts while emails still look like emails.</p>
+    <p>It knows 142 short forms too, like <b>idk</b>, <b>omw</b> and <b>tbh</b>. Turn on the ones you use. If you change “because” to “bc”, it learns that.</p>
+  </div>
+  <div class="phone sky" data-style>
+    <div class="segments" role="group" aria-label="Pick a style" hidden>
+      <button type="button" aria-pressed="true">Texting</button>
+      <button type="button" aria-pressed="false">Email</button>
+    </div>
+    <p class="them">where are you??</p>
+    <p class="me" aria-live="polite">hey maya! im running late so dont wait for me. can you meet at 7:30pm instead? i think sams coming too</p>
+  </div>
+</section>
+
+<section class="wrap">
+  <div class="private">
+    <h2>Nothing you say leaves your Mac</h2>
+    <p>iMutter listens, thinks and types on your computer. There’s no account and nothing to subscribe to. It goes online to download its models, and when you press “Check for updates”.</p>
+    <a href="works.html#private">See exactly what goes online</a>
+  </div>
+</section>
+
+<section class="wrap look" data-look>
+  <h2>Set it up your way</h2>
+  <div class="segments wide" role="group" aria-label="Pick a page of Settings" hidden>
+    <button type="button" aria-pressed="true">Writing style</button>
+    <button type="button" aria-pressed="false">Talking</button>
+    <button type="button" aria-pressed="false">Bubble</button>
+    <button type="button" aria-pressed="false">Sounds</button>
+  </div>
+  <img src="img/writing-style.webp" width="1800" height="1320" alt="iMutter’s Writing style settings, with a sentence to retype in your own style." loading="lazy">
+  <p class="caption" aria-live="polite">Show it how you text, email and write everything else.</p>
+</section>
+
+<section class="wrap open" id="open">
+  <div>
+    <h2>Open source, so you can check</h2>
+    <p>All of iMutter’s code is on GitHub. If an app is going to listen to you, you should be able to see what it does with what it hears.</p>
+    <p>It uses the MIT license, one of the simplest there is. You can read the code, use it, change it and share it for free, even in something you sell. Just keep Jonah’s copyright and the license with it. It comes with no warranty.</p>
+    <p class="act"><a class="button" href="https://github.com/jonahfeinberg/iMutter">See the code on GitHub</a> <a class="plainlink" href="https://github.com/jonahfeinberg/iMutter/blob/main/LICENSE">Read the MIT license</a></p>
+  </div>
+  <div class="build">
+    <h3>Build it yourself</h3>
+    <p>You need Xcode 26 or newer and Homebrew.</p>
+    <pre tabindex="0" aria-label="Commands to build iMutter"><code>git clone https://github.com/jonahfeinberg/iMutter
+cd iMutter
+brew install llama.cpp
+./build.sh</code></pre>
+    <p>Found a bug or have an idea? <a href="https://github.com/jonahfeinberg/iMutter/issues">Tell Jonah on GitHub.</a></p>
+  </div>
+</section>
+
+<section class="get sky" id="download">
+  <div class="wrap">
+    <img src="img/icon.png" width="112" height="112" alt="iMutter’s icon: a glass letter i on blue.">
+    <h2>Get iMutter</h2>
+    <p class="lead">Version 0.1. It’s early, so expect a few rough edges.</p>
+    <p class="act"><a class="button" href="download/iMutter.zip" download>Download iMutter (23 MB)</a></p>
+    <p class="onphone">It’s a Mac app, so open this page on your Mac to get it.</p>
+    <p class="fine"><a href="https://github.com/jonahfeinberg/iMutter">Or get the code on GitHub</a></p>
+    <dl class="needs">
+      <div><dt>Mac</dt><dd>Apple silicon, macOS 27</dd></div>
+      <div><dt>Memory</dt><dd>16 GB or more is best. 8 GB might feel slow.</dd></div>
+      <div><dt>Space</dt><dd>About 6 GB, for the models it downloads during setup</dd></div>
+    </dl>
+    <p class="note"><b>Your Mac will stop it the first time.</b> iMutter hasn’t been through Apple’s check yet. <a href="use.html#open">Here’s how to open it.</a></p>
+  </div>
+</section>
+</main>
+<footer>
+  <div class="wrap">
+    <p class="credit">iMutter was made by <a href="https://jonahfeinberg.com">Jonah Feinberg</a>.</p>
+    <nav aria-label="Bottom">
+      <a href="use.html">How to use it</a>
+      <a href="works.html">How it works</a>
+      <a href="made.html">How it was made</a>
+      <a href="made.html#credits">Credits</a>
+      <a href="https://github.com/jonahfeinberg/iMutter">Code on GitHub</a>
+    </nav>
+    <p class="fine">© 2026 Jonah Feinberg. Free and open source under the <a href="https://github.com/jonahfeinberg/iMutter/blob/main/LICENSE">MIT license</a>.</p>
+  </div>
+</footer>
+</body>
+</html>

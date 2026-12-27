@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How iMutter was made</title>
+<meta name="description" content="The story of iMutter, a Mac dictation app by Jonah Feinberg.">
+<meta name="author" content="Jonah Feinberg">
+<meta name="theme-color" content="#c9ebff">
+<meta property="og:title" content="How iMutter was made">
+<meta property="og:description" content="The story of iMutter, a Mac dictation app by Jonah Feinberg.">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="stylesheet" href="site.css">
+<script src="site.js" defer></script>
+</head>
+<body class="read">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="img/icon.png" width="32" height="32" alt="">iMutter</a>
+  <button class="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+  <nav id="nav" aria-label="Main">
+    <a href="use.html">How to use it</a>
+    <a href="works.html">How it works</a>
+    <a href="made.html" aria-current="page">How it was made</a>
+    <a href="https://github.com/jonahfeinberg/iMutter">GitHub</a>
+    <a class="button small" href="index.html#download">Download</a>
+  </nav>
+</header>
+<main id="main">
+<div class="wrap page">
+<h1>How it was made</h1>
+<p class="lead">iMutter was made by <a href="https://jonahfeinberg.com">Jonah Feinberg</a>, who wanted dictation that’s free, private, and fine with you changing your mind.</p>
+
+<h2>Picking the brain</h2>
+<p>Three language models took the same test: 18 messy sentences to clean up. Google’s Gemma got all 18. A much smaller model got 11, and sometimes obeyed the sentence instead of cleaning it. The third was dropped early. Gemma was the biggest, but it was the one that worked.</p>
+
+<h2>One small bubble</h2>
+<p>The first version was too big and too rainbow. Now it’s a small, clear bubble that bends whatever is behind it. It used to fade in and out, which looked wrong, so it swells up from a tiny bead, wobbles while you talk, and snaps shut when you’re done.</p>
+
+<h2>Twenty sounds, all made with code</h2>
+<p>There are no recordings in iMutter. Every sound was written as math, from soft hums to little glass bubbles. Tap one to hear it start and stop.</p>
+<div class="sounds" data-sounds>
+  <h3>Softer</h3>
+  <div><button type="button" data-s="murmur">Murmur</button><button type="button" data-s="pillow">Pillow</button><button type="button" data-s="moon">Moon</button><button type="button" data-s="cloud">Cloud</button><button type="button" data-s="cotton">Cotton</button><button type="button" data-s="dew">Dew</button><button type="button" data-s="hush">Hush</button><button type="button" data-s="feather">Feather</button></div>
+  <h3>Brighter</h3>
+  <div><button type="button" data-s="bubble">Bubble</button><button type="button" data-s="droplet">Droplet</button><button type="button" data-s="pop">Pop</button><button type="button" data-s="marble">Marble</button><button type="button" data-s="felt">Felt piano</button><button type="button" data-s="kalimba">Kalimba</button><button type="button" data-s="breath">Breath</button><button type="button" data-s="halo">Halo</button><button type="button" data-s="wood">Wood</button><button type="button" data-s="velvet">Velvet</button><button type="button" data-s="latch">Latch</button><button type="button" data-s="harp">Harp</button></div>
+  <p class="status" role="status"></p>
+</div>
+
+<h2>Testing it</h2>
+<p>iMutter is tested on hundreds of messy sentences. Some were kept aside and never used for fixing, to check that it was really getting better and not just memorizing the test.</p>
+<table class="plain scores">
+  <thead><tr><th scope="col">Test</th><th scope="col">Right</th></tr></thead>
+  <tbody>
+    <tr><td>Written sentences, after all the fixes</td><td>484 of 485</td></tr>
+    <tr><td>45 new sentences, the first time it saw them</td><td>42 of 45</td></tr>
+    <tr><td>Spoken recordings, in 12 computer voices, some noisy or very quiet</td><td>55 of 60</td></tr>
+  </tbody>
+</table>
+<p>The five missed recordings were misheard, like “fire emoji” turning into “fiery mochi”. Real voices will be different, and you’ll find mistakes these tests didn’t.</p>
+
+<h2>What it’s made of</h2>
+<p>The app is written in Swift, Apple’s own language for Mac apps. It was built with help from Claude Code, an AI coding tool.</p>
+
+<h2 id="credits">Credits</h2>
+<p class="big">Made by <a href="https://jonahfeinberg.com">Jonah Feinberg</a></p>
+<p>iMutter stands on some great free work by other people:</p>
+<dl class="say">
+  <div><dt><a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2">Parakeet</a></dt><dd>The model that hears you, by NVIDIA</dd></div>
+  <div><dt><a href="https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf">Gemma</a></dt><dd>The model that understands you, by Google</dd></div>
+  <div><dt><a href="https://github.com/FluidInference/FluidAudio">FluidAudio</a></dt><dd>Runs Parakeet on Macs, by FluidInference</dd></div>
+  <div><dt><a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a></dt><dd>Runs Gemma on Macs, by the ggml team and contributors</dd></div>
+</dl>
+<p>iMutter’s own code is free to use, change and share under the <a href="https://github.com/jonahfeinberg/iMutter/blob/main/LICENSE">MIT license</a>. The models have their own licenses.</p>
+</div>
+</main>
+<footer>
+  <div class="wrap">
+    <p class="credit">iMutter was made by <a href="https://jonahfeinberg.com">Jonah Feinberg</a>.</p>
+    <nav aria-label="Bottom">
+      <a href="use.html">How to use it</a>
+      <a href="works.html">How it works</a>
+      <a href="made.html" aria-current="page">How it was made</a>
+      <a href="made.html#credits">Credits</a>
+      <a href="https://github.com/jonahfeinberg/iMutter">Code on GitHub</a>
+    </nav>
+    <p class="fine">© 2026 Jonah Feinberg. Free and open source under the <a href="https://github.com/jonahfeinberg/iMutter/blob/main/LICENSE">MIT license</a>.</p>
+  </div>
+</footer>
+</body>
+</html>
