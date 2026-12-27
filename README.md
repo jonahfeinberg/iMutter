@@ -81,7 +81,7 @@ brew install llama.cpp
 **Make a release:** raise the version in `build.sh`, run `./build.sh` and `./package.sh`, push, then:
 
 ```bash
-gh release create v1.2 site/public/download/iMutter.zip --title "iMutter 1.2"
+gh release create v1.3 iMutter.zip --title "iMutter 1.3"
 ```
 
 ## Plugins
