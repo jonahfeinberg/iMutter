@@ -102,7 +102,7 @@ struct Choices: Codable, Equatable {
     var bend = Bend.bubbly
     var shimmer = true
 
-    var unloadMinutes = 10  // 0: never
+    var unloadMinutes = LanguageModel.isSmallMac ? 1 : 10  // 0: never
     var unloadsOnLowBattery = true
     var history = History.day
     var skipsPasswords = true

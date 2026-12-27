@@ -16,6 +16,7 @@ enum Checks {
             case "windows": await windows(rest[1], only: rest.count > 2 ? rest[2] : "")
             case "type": await type()
             case "learn": await learn()
+            case "memory": try await memory()
             case "bubble": await bubble(rest[1])
             case "scenes": await scenes(rest[1])
             default: print("Say what to check: text, audio, flow, windows or type.")
@@ -102,6 +103,18 @@ enum Checks {
         let r = Rules.finish("This is **big**. New line paste my clipboard here.", choices: c, place: place, clipboard: "COPIED")
         print("notes:", r)
         print("fixes:", Dictation.fixes(from: "I saw Zeez at lunch", to: "I saw Aziz at lunch"))
+    }
+
+    /// How much memory the model takes, before, during and after.
+    private static func memory() async throws {
+        func show(_ when: String) async { print(when, String(format: "%.2f GB", Double(await LanguageModel.shared.memory()) / 1e9)) }
+        await show("before:")
+        try await LanguageModel.shared.load()
+        await show("loaded:")
+        for i in 0..<8 { _ = try await LanguageModel.shared.ask([["role": "user", "content": "Fix the mistakes: um number \(i) lets meet tuesday wait i meant thursday"]], longest: 400) }
+        await show("after 8 questions:")
+        await LanguageModel.shared.unload()
+        await show("unloaded:")
     }
 
     /// Short forms, learning from corrections, and which keys can be used.

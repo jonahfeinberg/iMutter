@@ -12,6 +12,8 @@ actor LanguageModel {
     private var starting: Task<Void, Error>?
     private var lastUse = Date()
 
+    /// Macs with 8 GB have little to spare, so the model is unloaded sooner there.
+    static let isSmallMac = ProcessInfo.processInfo.physicalMemory <= 8 << 30 || ProcessInfo.processInfo.environment["IMUTTER_SMALL"] != nil
     static var isDownloaded: Bool { FileManager.default.fileExists(atPath: Paths.gemma.path) }
     var isLoaded: Bool { process?.isRunning == true && address != nil }
 
@@ -38,8 +40,11 @@ actor LanguageModel {
         key = UUID().uuidString
         // The shell holds our pipe. If this app quits or crashes, the pipe closes and the server goes too.
         process.executableURL = URL(filePath: "/bin/sh")
-        process.arguments = ["-c", #""$@" </dev/null & server=$!; cat >/dev/null; kill $server"#, "sh", program,
-                             "-m", Paths.gemma.path, "--host", "127.0.0.1", "--port", "\(port)", "-ngl", "99", "-fa", "on", "-c", "8192", "-np", "1",
+        // See runner/lazy.c: it keeps 2.3 GB of the model out of memory.
+        let lazy = Bundle.main.resourceURL.map { $0.appending(path: "llama/lazy.dylib").path } ?? ""
+        let start = FileManager.default.fileExists(atPath: lazy) && ProcessInfo.processInfo.environment["IMUTTER_EAGER"] == nil ? #"DYLD_INSERT_LIBRARIES="$0" "# : ""
+        process.arguments = ["-c", start + #""$@" </dev/null & server=$!; cat >/dev/null; kill $server"#, lazy, program,
+                             "-m", Paths.gemma.path, "--host", "127.0.0.1", "--port", "\(port)", "-ngl", "99", "-fa", "on", "-c", "8192", "-ub", "256", "-cram", "256", "-np", "1",
                              "--jinja", "--reasoning-budget", "0", "--no-webui"] + Self.extras
         process.environment = ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory(), "LLAMA_API_KEY": key]
         process.standardInput = pipe
@@ -70,6 +75,34 @@ actor LanguageModel {
         lifeline = nil
         process = nil
         address = nil
+    }
+
+    /// Bytes of memory the model is using right now: its own, plus the parts of its file that are loaded.
+    func memory() -> Int {
+        guard isLoaded, let shell = process?.processIdentifier else { return 0 }
+        var children = [pid_t](repeating: 0, count: 16), own = 0
+        let count = Int(proc_listchildpids(shell, &children, Int32(children.count * MemoryLayout<pid_t>.size)))
+        for pid in children.prefix(max(0, min(count, 16))) where pid > 0 { own += Self.footprint(pid) }
+        // More of the file can be sitting in macOS's cache, right after downloading for example. That's given up the moment anything needs it.
+        return own + min(Self.loadedPart(of: Paths.gemma), 2_850_000_000)
+    }
+
+    static func footprint(_ pid: pid_t) -> Int {
+        var usage = rusage_info_v4()
+        let ok = withUnsafeMutablePointer(to: &usage) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) } }
+        return ok == 0 ? Int(usage.ri_phys_footprint) : 0
+    }
+
+    private static func loadedPart(of url: URL) -> Int {
+        let file = open(url.path, O_RDONLY)
+        guard file >= 0 else { return 0 }
+        defer { close(file) }
+        let size = Int(lseek(file, 0, SEEK_END)), page = Int(getpagesize())
+        guard size > 0, let map = mmap(nil, size, PROT_READ, MAP_SHARED, file, 0), map != MAP_FAILED else { return 0 }
+        defer { munmap(map, size) }
+        var pages = [CChar](repeating: 0, count: (size + page - 1) / page)
+        guard mincore(map, size, &pages) == 0 else { return 0 }
+        return pages.reduce(0) { $0 + Int($1 & 1) } * page
     }
 
     func unload(ifIdleFor seconds: TimeInterval) { if isLoaded, Date().timeIntervalSince(lastUse) > seconds { unload() } }

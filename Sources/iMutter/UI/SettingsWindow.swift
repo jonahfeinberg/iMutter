@@ -481,16 +481,17 @@ private struct ModelsPage: View {
     @Binding var c: Choices
     @State private var d = Downloads.shared
     @State private var loaded = false
+    @State private var used = 0
     var body: some View {
         Card(title: "On this Mac") {
             Row(title: "Listening", about: "Parakeet by NVIDIA, about 465 MB.") { DownloadStatus(status: d.speech, get: d.getSpeech) }
             Row(title: "Understanding", about: "Gemma 4 by Google, 5.2 GB. A smaller one is planned.") { DownloadStatus(status: d.language, get: d.getLanguage) }
         }
         Card(title: "Memory") {
-            Pick("Unload when idle", "Frees about 5.5 GB. The next use takes a moment longer.", $c.unloadMinutes, unloadTimes)
+            Pick("Unload when idle", "Frees about 3 GB. The next use takes a moment longer.", $c.unloadMinutes, unloadTimes)
             Switch("Unload on low battery", on: $c.unloadsOnLowBattery)
-            Row(title: "Right now", about: loaded ? "Gemma is loaded." : "Gemma isn’t loaded.") { Button(loaded ? "Unload" : "Load") { Task { if loaded { await LanguageModel.shared.unload() } else { try? await LanguageModel.shared.load() }; loaded = await LanguageModel.shared.isLoaded } }.disabled(d.language != .ready) }
-        }.task { while !Task.isCancelled { loaded = await LanguageModel.shared.isLoaded; try? await Task.sleep(for: .seconds(2)) } }
+            Row(title: used == 0 ? "Right now" : "Using \((Double(used) / 1e9).formatted(.number.precision(.fractionLength(1)))) GB right now", about: loaded ? "Gemma is loaded." : "Gemma isn’t loaded. It loads when you talk.") { Button(loaded ? "Unload" : "Load") { Task { if loaded { await LanguageModel.shared.unload() } else { try? await LanguageModel.shared.load() }; loaded = await LanguageModel.shared.isLoaded } }.disabled(d.language != .ready) }
+        }.task { while !Task.isCancelled { loaded = await LanguageModel.shared.isLoaded; used = await LanguageModel.shared.memory() + LanguageModel.footprint(getpid()); try? await Task.sleep(for: .seconds(2)) } }
     }
 }
 

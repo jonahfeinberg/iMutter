@@ -9,7 +9,7 @@ This is an early version. Expect rough edges.
 ## What you need
 
 - A Mac with Apple silicon and macOS 26 or newer
-- About 6 GB of disk space for the models, and 5.5 GB of free memory while the bigger one is loaded
+- About 6 GB of disk space for the models, and about 4 GB of memory while you talk (16 GB Macs or bigger are best; 8 GB may feel slow)
 
 ## Build it
 

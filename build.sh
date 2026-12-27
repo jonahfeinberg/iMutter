@@ -68,6 +68,7 @@ collect "$RUNNER"
 # ggml loads its Metal and CPU parts as plugins from beside the program.
 GGML="$(otool -L "${RUNNER:A}" | awk '/libggml-base/ {print $1; exit}')"
 for part in "${GGML:A:h:h}"/libexec/*.so(N) "${GGML:A:h:h}"/lib/ggml/*.so(N); do collect "$part"; done
+clang -dynamiclib -O2 -mmacosx-version-min=26.0 -install_name @loader_path/lazy.dylib -o "$LLAMA/lazy.dylib" runner/lazy.c
 
 # Set SIGN_AS to choose a certificate. A stable one lets macOS remember permissions between builds.
 IDENTITY="${SIGN_AS:-$(security find-identity -v -p codesigning | awk '/[0-9]+\)/ {print $2; exit}')}"

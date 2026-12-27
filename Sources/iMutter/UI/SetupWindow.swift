@@ -145,7 +145,7 @@ private struct SetupView: View {
                 heading("It stays with you", "What you say never leaves this Mac. Choose what iMutter keeps here.")
                 Card {
                     Pick("Remember what I said", "So you can copy it again from the menu bar.", c.history)
-                    Pick("Free up memory", "Unloads the 5.5 GB model when you’re not talking. The next use takes a moment longer.", c.unloadMinutes, unloadTimes)
+                    Pick("Free up memory", "Gives back about 3 GB when you’re not talking. The next use takes a moment longer.", c.unloadMinutes, unloadTimes)
                     MicrophonePick(c: c)
                 }
             case .practice: PracticeStep(model: practice, heading: heading)
@@ -294,8 +294,12 @@ private struct ModelsStep: View {
     var body: some View {
         Card {
             Row(title: "Listening", about: "Parakeet, about 465 MB") { DownloadStatus(status: d.speech, get: d.getSpeech) }
-            Row(title: "Understanding", about: "Gemma 4, 5.2 GB. Uses about 5.5 GB of memory while loaded.") { DownloadStatus(status: d.language, get: d.getLanguage) }
+            Row(title: "Understanding", about: "Gemma 4, 5.2 GB") { DownloadStatus(status: d.language, get: d.getLanguage) }
         }
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Uses about 4 GB of memory while you talk, then gives it back.", systemImage: "memorychip")
+            if LanguageModel.isSmallMac { Label("Your Mac has 8 GB of memory, so other apps may slow down while you talk. iMutter will free its memory after 1 minute instead of 10.", systemImage: "exclamationmark.triangle").foregroundStyle(ink) }
+        }.font(.system(size: 13)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
         if !d.isReady { Button("Download both") { d.getAll() }.buttonStyle(MainButton()).padding(.top, 16) }
     }
 }
