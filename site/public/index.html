@@ -6,7 +6,7 @@
 <title>iMutter: you mutter, it gets typed</title>
 <meta name="description" content="Free Mac dictation by Jonah Feinberg. Hold Fn and Space, talk, and iMutter types it, fixes it when you change your mind, and even switches tabs for you. Everything runs locally!">
 <meta name="author" content="Jonah Feinberg">
-<meta name="theme-color" content="#c9ebff">
+<meta name="theme-color" content="#ffffff">
 <meta property="og:title" content="iMutter: you mutter, it gets typed">
 <meta property="og:description" content="Free Mac dictation by Jonah Feinberg. Hold Fn and Space, talk, and iMutter types it, fixes it when you change your mind, and even switches tabs for you. Everything runs locally!">
 <meta property="og:type" content="website">
@@ -14,16 +14,18 @@
 <meta property="og:image" content="https://imutter.jonahfeinberg.com/img/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="iMutter’s icon next to the words: You mutter, it gets typed!">
+<meta property="og:image:alt" content="You mutter, it gets typed! Next to it, a black shape slides out of the side with sound bars and words in it.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="preload" href="fonts/funnel-display.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
+<script>document.documentElement.className = "js"</script>
 <script src="site.js" defer></script>
 </head>
 <body class="home">
 <a class="skip" href="#main">Skip to the page</a>
 <header class="top">
-  <a class="brand" href="index.html" aria-current="page"><img src="img/icon.png" width="32" height="32" alt="">iMutter</a>
+  <a class="brand" href="index.html" aria-current="page"><svg viewBox="0 0 34 34" aria-hidden="true"><path d="M34 0v34c0-4-2-5-6-5H14a12 12 0 0 1 0-24h14c4 0 6-1 6-5Z"/><path stroke="#fff" stroke-width="2.6" stroke-linecap="round" d="M11.500 15.800v2.400M16.500 13v8M21.500 11.500v11M26.500 15.500v3"/></svg>iMutter</a>
   <button class="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
   <nav id="nav" aria-label="Main">
     <a href="use.html">How to use it</a>
@@ -34,116 +36,58 @@
   </nav>
 </header>
 <main id="main">
-<section class="hero sky">
-  <div class="show" data-show>
-    <p class="still">“um, let’s meet Tuesday, wait, I meant Thursday” <span>becomes</span> <strong>Let’s meet Thursday.</strong></p>
-  </div>
-  <div class="intro wrap">
-    <h1>You mutter, it gets typed!</h1>
-    <div>
-      <p class="lead">Hold <kbd>fn</kbd> <kbd>space</kbd> in any app and talk. It types when you pause, and fixes it if you change your mind. Everything runs locally!</p>
-      <p class="act"><a class="button" href="#download">Download for Mac</a> <span>Free, by <a href="https://jonahfeinberg.com">Jonah Feinberg</a></span></p>
-    </div>
-  </div>
+<section class="part hero">
+  <div class="copy"><h1>You mutter, it gets typed!</h1><p>Hold <kbd>fn</kbd> <kbd>space</kbd> in any app and talk. It types when you pause, and fixes it if you change your mind. Everything runs locally!</p>
+  <div class="act"><a class="button" href="#download">Download for Mac</a><span>Free, by <a href="https://jonahfeinberg.com">Jonah Feinberg</a></span></div>
+  <p class="sr">Say “um, let’s meet Tuesday, wait, I meant Thursday”, and it types “Let’s meet Thursday.”</p>
+  <div class="typed" aria-hidden="true"><small>What gets typed</small><div></div></div></div>
+  <div class="slot" data-talk="hero"></div>
 </section>
 
-<section class="wrap messy">
-  <h2>Ramble. It’ll sort it out.</h2>
-  <div class="said">
-    <h3>What was said</h3>
-    <p>Hey Priya, <s>um,</s> can we move practice to <s>Tuesday, wait, I meant</s> Wednesday at <u>four thirty PM</u>? The jerseys were<s>, uh,</s> <u>forty five dollars</u>. You <u>should of</u> seen the last game, it was so good<s>,</s> <u>fire emoji</u>.</p>
-  </div>
-  <div class="typed">
-    <h3>What got typed</h3>
-    <p>Hey Priya, can we move practice to Wednesday at <mark>4:30 PM</mark>? The jerseys were <mark>$45</mark>. You <mark>should have</mark> seen the last game, it was so good <mark>🔥</mark>.</p>
-  </div>
+<section class="part" id="keys">
+  <div class="copy"><h2>Hold two keys, talk, let go. That’s pretty much it!</h2>
+  <dl class="say"><div><dt>Hold <kbd>fn</kbd> <kbd>space</kbd></dt><dd>Talk. It types when you pause, or when you let go.</dd></div><div><dt>Tap them twice</dt><dd>Talk hands-free. Tap again to stop.</dd></div><div><dt>Press <kbd>esc</kbd></dt><dd>Never mind. Takes it all back.</dd></div></dl></div>
+  <div class="slot" data-talk="testing, testing, one two three"></div>
 </section>
 
-<section class="styles sky">
-  <div class="wrap">
-    <div class="copy">
-      <h2>Texts sound like texts. Emails sound like emails.</h2>
-      <p>It understands how you would type in different scenarios, so your texts don’t look like professional emails. Long emails even get paragraphs. You can even turn on stuff like <b>omw</b> and <b>tbh</b>!</p>
-    </div>
-    <div class="both">
-      <div class="mail" data-float=".05">
-        <p class="to">To: Maya</p>
-        <p>Hey Maya! I’m running late, so don’t wait for me. Can you meet at 7:30 PM instead? I think Sam’s coming too.</p>
-      </div>
-      <p class="text" data-float="-.09">hey maya! im running late so dont wait for me. can you meet at 7:30pm instead? i think sams coming too</p>
-    </div>
-  </div>
+<section class="part sort">
+  <div class="copy"><h2>Ramble. It’ll sort it out.</h2><p>Say “um”, change your mind, get the grammar wrong. It figures out what you meant!</p></div>
+  <div class="slot" data-talk="~tuesday, ~wait, ~i ~meant wednesday"></div>
+  <div class="wide pair" data-in><div class="said"><h3>What I said</h3><p>Hey Priya, <s style="--i:0">um,</s> can we move practice to <s style="--i:1">Tuesday, wait, I meant</s> Wednesday at <s style="--i:2">four thirty PM</s>? The jerseys were <s style="--i:3">uh, forty five dollars</s>. You <s style="--i:4">should of</s> seen the last game, it was so good, <s style="--i:5">fire emoji</s>.</p></div><div class="got"><h3>What got typed</h3><p>Hey Priya, can we move practice to Wednesday at <mark style="--i:2">4:30 PM</mark>? The jerseys were <mark style="--i:3">$45</mark>. You <mark style="--i:4">should have</mark> seen the last game, it was so good <mark style="--i:5">🔥</mark>.</p></div></div>
 </section>
 
-<section class="wrap orders">
-  <div class="copy">
-    <h2>Tell it what to do</h2>
-    <p>Say “new tab”, and you get a new tab. Say “I opened a new tab”, and it just types that.</p>
-    <ul>
-      <li>“Go to the tab about pizza”</li>
-      <li>“Open Spotify”</li>
-      <li>“Full screen”</li>
-      <li>“See you at six, send it”</li>
-    </ul>
-    <p><a href="use.html#do">See everything it can do</a></p>
-  </div>
-  <div class="demo sky" data-orders aria-hidden="true">
-    <div class="browser">
-      <div class="tabs"><span class="on">Whale facts</span><span>Pizza near me</span></div>
-      <div class="view"><b>Whale facts</b><i></i><i></i><i></i><i></i></div>
-    </div>
-  </div>
+<section class="part do" id="do">
+  <div class="copy"><h2>Tell it what to do</h2><p>Say “new tab”, and you get a new tab. Say “I opened a new tab”, and it just types that. If it guesses wrong, say “no no, type it”. <a href="use.html#do">See everything it can do</a></p></div>
+  <div class="slot" data-talk="do"></div>
+  <div class="wide web" aria-hidden="true"><div class="tabs"><span>Whale facts</span><span>Pizza near me</span><span class="gone">New tab</span></div><div class="views"><div class="on"><b>Whale facts</b><p>They’re really big.</p></div><div><b>Pizza near me</b><p>Yum.</p></div><div><b>New tab</b><p>Nothing here yet!</p></div></div></div>
 </section>
 
-<section class="wrap yours">
-  <div class="copy">
-    <h2>Make it yours</h2>
-    <ul>
-      <li><b>Your keys.</b> Don’t like Fn + Space? Change it!</li>
-      <li><b>Your side.</b> It slides out of the right, left, or top. Or hide it!</li>
-      <li><b>Your names.</b> Fix one once, and it remembers.</li>
-      <li><b>Your shortcuts.</b> Say “running late”, and it types the whole message.</li>
-    </ul>
-  </div>
-  <div class="window"><img src="img/general.webp" width="1800" height="1320" alt="iMutter’s General settings, showing the talk keys and a choice of white, dark, or matching your Mac." loading="lazy"></div>
+<section class="part tone">
+  <div class="copy"><h2>Texts sound like texts. Emails sound like emails.</h2><p>It understands how you would type in different scenarios, so your texts don’t look like professional emails. You can even turn on stuff like omw and tbh!</p></div>
+  <div class="slot" data-talk="hey maya, i’m running late"></div>
+  <div class="wide pair"><div class="mail"><h3>In an email</h3><p>Hey Maya! I’m running late, so don’t wait for me. Can you meet at 7:30 PM instead? I think Sam’s coming too.</p></div><div class="text"><h3>In a text</h3><p>hey maya! im running late so dont wait for me. can you meet at 7:30pm instead? i think sams coming too</p></div></div>
 </section>
 
-<section class="trust" id="open">
-  <div class="wrap">
-    <div class="claim">
-      <h2>Your voice and words never leave your Mac.</h2>
-      <div class="mac" data-mac aria-hidden="true">
-        <div class="lid"><div class="screen"><span class="ball" style="--d:17;left:7%;top:16%"><i class="blob"></i><b>um,</b></span><span class="ball" style="--d:25;left:60%;top:14%"><i class="blob"></i><b>Thursday</b></span><span class="ball" style="--d:18;left:36%;top:52%"><i class="blob"></i><b>🔥</b></span><span class="ball" style="--d:20;left:74%;top:58%"><i class="blob"></i><b>$45</b></span><span class="ball" style="--d:16;left:14%;top:64%"><i class="blob"></i><b>omw</b></span></div></div>
-        <div class="deck"></div>
-      </div>
-    </div>
-    <div class="reasons">
-      <div>
-        <h3>Private</h3>
-        <p>Everything is stored locally; there’s no funny tracking here! :) It only connects to the internet during setup (to download the models and look for an update), and when you click <b>Check for updates</b>.</p>
-      </div>
-      <div>
-        <h3>Open source</h3>
-        <p>Don’t believe me? Read the code! It’s under the MIT license, so you can use it, change it, and share it. Just keep my copyright and the license with it.</p>
-        <p><a href="https://github.com/jonahfeinberg/iMutter">See the code on GitHub</a></p>
-      </div>
-    </div>
-  </div>
+<section class="part yours">
+  <div class="copy"><h2>Make it yours</h2><p>There are a LOT of settings, but you don’t have to touch any of them.</p></div>
+  <div class="slot" data-talk="running late"></div>
+  <div class="wide"><ul><li><b>Your keys</b>Don’t like Fn + Space? Change it!</li><li><b>Your side</b>It slides out of the right, left, or top. Or hide it!</li><li><b>Your names</b>Fix one once, and it remembers.</li><li><b>Your shortcuts</b>Say “running late”, and it types the whole message.</li></ul><img src="img/general.webp" width="1800" height="1320" alt="iMutter’s General settings, showing the talk keys and a choice of white, dark, or matching your Mac." loading="lazy"></div>
 </section>
 
-<section class="wrap get" id="download">
-  <img src="img/icon.png" width="150" height="150" alt="iMutter’s icon: a glass letter i on blue.">
-  <div>
-    <h2>Get iMutter<span data-version></span></h2>
-    <p>Requires an Apple silicon Mac, macOS 27, and 6+ GB of space. 16+ GB of memory is best.</p>
-    <p class="onphone">It’s a Mac app, so open this page on your Mac to get it.</p>
-    <p class="act"><a class="button" href="https://github.com/jonahfeinberg/iMutter/releases/latest/download/iMutter.zip">Download iMutter</a> <span data-size>23 MB</span></p>
-    <p class="note">Your Mac will say it can’t check it for viruses (but YOU can! welcome to open source). <a href="use.html#install">Here’s how to open it.</a></p>
-  </div>
+<div class="night" data-full>
+<section id="open">
+  <h2>Your voice and words never leave your Mac.</h2>
+  <div class="cols"><div><h3>Private</h3><p>Everything is stored locally; there’s no funny tracking here!&nbsp;:) It only goes online during setup, and when you click “Check for updates”.</p></div><div><h3>Open source</h3><p>Don’t believe me? <a href="https://github.com/jonahfeinberg/iMutter">Read the code!</a> You can use it, change it, and share it. Just keep my copyright and the license with it.</p></div></div>
 </section>
+<section class="get" id="download">
+  <div><h2>Get iMutter<span data-version></span></h2><p>It’s free! You need an Apple silicon Mac, macOS 27, and 6+ GB of space. 16+ GB of memory is best.</p></div>
+  <div><p class="act"><a class="button" href="https://github.com/jonahfeinberg/iMutter/releases/latest/download/iMutter.zip">Download iMutter</a> <span data-size>23 MB</span></p>
+  <p class="onphone">It’s a Mac app, so open this page on your Mac to get it.</p>
+  <p>Your Mac will ask if you’re sure. Click Open. <a href="use.html#install">Need help?</a></p></div>
+</section>
+</div>
 </main>
 <footer>
-  <div class="wrap">
     <p class="credit">Made by <a href="https://jonahfeinberg.com">Jonah Feinberg</a></p>
     <nav aria-label="Bottom">
       <a href="made.html#credits">Credits</a>
@@ -151,7 +95,6 @@
       <a href="https://github.com/jonahfeinberg/iMutter/issues">Report a bug</a>
       <a href="https://github.com/jonahfeinberg/iMutter/blob/main/LICENSE">MIT license</a>
     </nav>
-  </div>
 </footer>
 </body>
 </html>

@@ -6,7 +6,7 @@
 <title>How to use iMutter</title>
 <meta name="description" content="How to install iMutter, the keys, and what you can say.">
 <meta name="author" content="Jonah Feinberg">
-<meta name="theme-color" content="#c9ebff">
+<meta name="theme-color" content="#ffffff">
 <meta property="og:title" content="How to use iMutter">
 <meta property="og:description" content="How to install iMutter, the keys, and what you can say.">
 <meta property="og:type" content="website">
@@ -14,16 +14,18 @@
 <meta property="og:image" content="https://imutter.jonahfeinberg.com/img/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="iMutter’s icon next to the words: You mutter, it gets typed!">
+<meta property="og:image:alt" content="You mutter, it gets typed! Next to it, a black shape slides out of the side with sound bars and words in it.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="preload" href="fonts/funnel-display.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
+<script>document.documentElement.className = "js"</script>
 <script src="site.js" defer></script>
 </head>
 <body class="read">
 <a class="skip" href="#main">Skip to the page</a>
 <header class="top">
-  <a class="brand" href="index.html"><img src="img/icon.png" width="32" height="32" alt="">iMutter</a>
+  <a class="brand" href="index.html"><svg viewBox="0 0 34 34" aria-hidden="true"><path d="M34 0v34c0-4-2-5-6-5H14a12 12 0 0 1 0-24h14c4 0 6-1 6-5Z"/><path stroke="#fff" stroke-width="2.6" stroke-linecap="round" d="M11.500 15.800v2.400M16.500 13v8M21.500 11.500v11M26.500 15.500v3"/></svg>iMutter</a>
   <button class="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
   <nav id="nav" aria-label="Main">
     <a href="use.html" aria-current="page">How to use it</a>
@@ -34,11 +36,11 @@
   </nav>
 </header>
 <main id="main">
-<section class="head sky"><div class="wrap">
-<h1>How to use it</h1>
-<p class="lead">Hold two keys, talk, let go. That’s pretty much it!</p>
-</div></section>
-<div class="wrap page">
+<section class="part head">
+  <div class="copy"><h1>How to use it</h1><p class="lead">Hold two keys, talk, let go. That’s pretty much it!</p></div>
+  <div class="slot" data-talk="testing, testing, one two three"></div>
+</section>
+<div class="page">
 <nav class="contents" aria-label="On this page"><ul><li><a href="#install">Install it</a></li><li><a href="#the-keys">The keys</a></li><li><a href="#things-to-say">Things to say</a></li><li><a href="#do">Things it can do</a></li><li><a href="#if-its-not-working">If it’s not working</a></li><li><a href="#build-it-yourself">Build it yourself!</a></li></ul></nav>
 <div class="body">
 <h2 id="install">Install it</h2>
@@ -67,7 +69,7 @@
   <div><dt>“Wait, I meant Thursday”</dt><dd>Fixes the part you got wrong</dd></div>
   <div><dt>“Scratch that”</dt><dd>Deletes what you just said</dd></div>
   <div><dt>“Change red to blue”</dt><dd>Swaps a word</dd></div>
-  <div><dt>“Fire emoji”</dt><dd>🔥 (works for any emoji)</dd></div>
+  <div><dt>“Fire emoji”</dt><dd>🔥&ensp;(works for any emoji)</dd></div>
   <div><dt>“New line”</dt><dd>Starts a new line</dd></div>
   <div><dt>“Bullet eggs, bullet milk”</dt><dd>Makes a list</dd></div>
   <div><dt>“Make important bold”</dt><dd>Makes “important” bold</dd></div>
@@ -107,7 +109,6 @@ brew install llama.cpp
 </div>
 </main>
 <footer>
-  <div class="wrap">
     <p class="credit">Made by <a href="https://jonahfeinberg.com">Jonah Feinberg</a></p>
     <nav aria-label="Bottom">
       <a href="made.html#credits">Credits</a>
@@ -115,7 +116,6 @@ brew install llama.cpp
       <a href="https://github.com/jonahfeinberg/iMutter/issues">Report a bug</a>
       <a href="https://github.com/jonahfeinberg/iMutter/blob/main/LICENSE">MIT license</a>
     </nav>
-  </div>
 </footer>
 </body>
 </html>

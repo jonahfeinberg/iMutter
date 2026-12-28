@@ -40,7 +40,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 
-# The glass icon.
+# The app icon.
 xcrun actool logo/iMutter.icon --compile "$APP/Contents/Resources" --platform macosx --minimum-deployment-target 27.0 --app-icon iMutter --output-partial-info-plist .build/icon.plist --output-format human-readable-text > .build/icon.log || { cat .build/icon.log; exit 1; }
 
 # Copies the model runner and every library it needs, and points them at each other.

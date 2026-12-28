@@ -1,15 +1,15 @@
 <!doctype html>
 <!-- The picture that shows up when someone shares a link. Take a 1200 × 630 screenshot of this page and save it as public/img/share.png. -->
-<html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="public/site.css"><script src="public/site.js" defer></script>
+<html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="public/site.css">
 <style>
-body, section { width: 1200px; height: 630px; overflow: hidden; }
-section { display: flex; align-items: center; gap: 56px; padding: 0 80px; color: var(--deep); }
-section img { width: 300px; height: 300px; flex: none; }
-h1 { font-size: 92px; line-height: 1.02; letter-spacing: -.035em; }
-p { font-size: 33px; line-height: 1.35; font-weight: 500; margin: 26px 0 0; }
-.pour i { animation: none !important; } .pour p { font-size: 17px; margin: 0; }
+body { width: 1200px; height: 630px; overflow: hidden; position: relative; }
+h1 { position: absolute; left: 72px; top: 178px; font-size: 98px; }
+p { position: absolute; left: 76px; top: 412px; font-size: 32px; color: var(--soft); }
+.brand { position: absolute; left: 72px; top: 60px; font-size: 38px; gap: 16px; } .brand svg { width: 52px; height: 52px; }
+.big { position: absolute; inset: 0; }
 </style></head>
-<body><section class="sky">
-<div class="pour on" style="width:290px;height:104px;top:52px"><div class="voice"><i style="transform:scaleY(.45)"></i><i style="transform:scaleY(.95)"></i><i style="transform:scaleY(.7)"></i><i style="transform:scaleY(.35)"></i></div><div class="room"><p>um, let’s meet Tuesday, wait, I meant Thursday</p></div></div>
-<img src="public/img/icon.png" alt=""><div><h1>You mutter, it gets typed!</h1><p>iMutter. Free Mac dictation by Jonah Feinberg.</p></div>
-</section></body></html>
+<body>
+<div class="brand"><svg viewBox="0 0 34 34"><path d="M34 0v34c0-4-2-5-6-5H14a12 12 0 0 1 0-24h14c4 0 6-1 6-5Z"/><path stroke="#fff" stroke-width="2.6" stroke-linecap="round" d="M11.5 15.8v2.4M16.500 13v8M21.500 11.500v11M26.500 15.500v3"/></svg>iMutter</div>
+<h1>You mutter,<br>it gets typed!</h1><p>Free Mac dictation by Jonah Feinberg</p>
+<svg class="big" viewBox="0 0 1200 630"><path d="M1200 62C1200 88 1186 104 1160 104L880 104C832 104 806 130 806 178L806 452C806 500 832 526 880 526L1160 526C1186 526 1200 542 1200 568Z"/><g fill="#fff"><rect x="923" y="286" width="22" height="58" rx="11"/><rect x="969" y="247" width="22" height="136" rx="11"/><rect x="1015" y="265" width="22" height="100" rx="11"/><rect x="1061" y="292" width="22" height="46" rx="11"/></g></svg>
+</body></html>

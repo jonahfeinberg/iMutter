@@ -2,20 +2,23 @@ title: How iMutter works
 about: What happens between you talking and the words showing up.
 kind: read
 ---
-<section class="head sky"><div class="wrap">
-<h1>How it works</h1>
-<p class="lead">One AI model hears you, and another figures out what you meant. Everything runs locally!</p>
-</div></section>
-<div class="wrap page">
+<section class="part head">
+  <div class="copy"><h1>How it works</h1><p class="lead">One AI model hears you, and another figures out what you meant. Everything runs locally!</p></div>
+  <div class="slot" data-talk="hello? can you hear me?"></div>
+</section>
+<div class="page">
 {{contents}}
 <div class="body">
 <h2>Watch it go</h2>
 <p>This is a real run at real speed.</p>
-<div class="replay sky" data-replay>
-  <p class="time" aria-hidden="true">3.1 s</p>
-  <p class="text">We need paper and glue.</p>
-  <button type="button" class="button small light" hidden>Play it again</button>
-  <p class="sr">The words “We need paper and tape. Change tape to glue” show up in the black shape one by one over three seconds. Then “We need paper and glue.” gets typed.</p>
+<div class="reach replay">
+  <div>
+    <p class="time" aria-hidden="true">3.1 s</p>
+    <p class="out" aria-hidden="true">We need paper and glue.</p>
+    <button type="button" class="button small">Play it again</button>
+    <p class="sr">The words “We need paper and tape. Change tape to glue” show up in the black shape one by one over three seconds. Then “We need paper and glue.” gets typed.</p>
+  </div>
+  <div class="slot" data-talk="replay"></div>
 </div>
 
 <h2>What just happened</h2>
