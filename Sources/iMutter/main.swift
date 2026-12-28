@@ -1,5 +1,6 @@
 import AppKit
 
+JavaScript.runIfAsked()
 signal(SIGPIPE, SIG_IGN)  // A plugin or model that quits early mustn't take the app with it.
 let checksScreen = !Set(CommandLine.arguments).isDisjoint(with: ["look", "edge", "windows", "act", "card", "tabs", "sizes", "returns", "news", "linked", "menus", "menu", "play", "hover", "sides", "type", "scenes", "setup"])
 if CommandLine.arguments.contains("--check"), !checksScreen {

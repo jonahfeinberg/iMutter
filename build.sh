@@ -14,8 +14,6 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/llama"
 cp "$BIN" "$APP/Contents/MacOS/iMutter"
 cp site/public/fonts/funnel-display.woff2 "$APP/Contents/Resources/"
 cp site/public/fonts/OFL.txt "$APP/Contents/Resources/funnel-display-license.txt"
-cp runner/qjs.sh "$APP/Contents/Resources/qjs.sh"
-chmod 755 "$APP/Contents/Resources/qjs.sh"
 mkdir -p "$APP/Contents/Resources/sounds"
 swiftc -O sounds/make-sounds.swift -o .build/make-sounds
 .build/make-sounds "$APP/Contents/Resources/sounds" --app > /dev/null

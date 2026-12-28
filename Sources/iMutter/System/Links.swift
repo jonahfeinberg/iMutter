@@ -75,7 +75,7 @@ final class Links {
 
     private func helped(_ link: URL, _ folder: URL, _ progress: @escaping @MainActor (String, Double) -> Void) async throws -> Got {
         progress("Finding the sound", 0)
-        let script = Bundle.main.url(forResource: "qjs", withExtension: "sh")?.path ?? ""
+        let script = Bundle.main.executablePath ?? ""
         let arguments = ["--ignore-config", "--no-plugin-dirs", "--no-playlist", "--no-warnings", "--no-cache-dir", "--no-mtime", "--no-part", "--socket-timeout", "15", "--retries", "3", "--concurrent-fragments", "4",
                          // Small sound that macOS can read. Speech doesn't need more.
                          "-f", "ba[ext=m4a][abr>=40][abr<=80]/ba[ext=m4a]/ba[ext=mp3]/wa[acodec^=mp4a]/b[ext=mp4]/ba/b",
@@ -102,7 +102,7 @@ final class Links {
         p.executableURL = Self.program
         p.arguments = arguments
         p.currentDirectoryURL = folder
-        p.environment = ["PATH": "/usr/bin:/bin", "HOME": folder.path, "TMPDIR": folder.path, "LANG": "en_US.UTF-8", "PYTHONUNBUFFERED": "1"]
+        p.environment = ["PATH": "/usr/bin:/bin", "HOME": folder.path, "TMPDIR": folder.path, "LANG": "en_US.UTF-8", "PYTHONUNBUFFERED": "1", JavaScript.sign: "1"]
         (p.standardOutput, p.standardError, p.standardInput) = (out, bad, FileHandle.nullDevice)
         do { try p.run() } catch { throw Trouble(errorDescription: "yt-dlp didn’t start. Remove it in Settings and get it again.") }
         return try await withTaskCancellationHandler {
@@ -154,4 +154,21 @@ final class Links {
     }
 
     func removeHelper() { try? FileManager.default.removeItem(at: Self.folder); hasHelper = false }
+}
+
+/// yt-dlp needs something that runs JavaScript for YouTube links. Every Mac has one, so yt-dlp starts iMutter, and iMutter passes the script on to it, the way QuickJS would take it.
+enum JavaScript {
+    /// Set for yt-dlp, and for whatever it starts.
+    static let sign = "IMUTTER_JAVASCRIPT"
+
+    /// Has to be the first thing iMutter does. Never comes back if this is for yt-dlp.
+    static func runIfAsked() {
+        guard getenv(sign) != nil else { return }
+        let said = CommandLine.arguments
+        guard said.count == 3, said[1] == "--script" else { print("QuickJS-ng version 1.0.0"); exit(1) }
+        let engine = "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"
+        var words = [engine, "-e", "globalThis.console={log:(...a)=>print(...a)}", said[2]].map { strdup($0) } + [nil]
+        execv(engine, &words)
+        exit(1)
+    }
 }
