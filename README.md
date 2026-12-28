@@ -4,13 +4,14 @@
 
 <p align="center"><b>You mutter, it gets typed!</b><br>Free Mac dictation by <a href="https://jonahfeinberg.com">Jonah Feinberg</a></p>
 
-Hold **Fn + Space** in any app and talk. It types while you talk, and fixes it if you change your mind. Everything runs locally!
+Hold **Fn + Space** in any app and talk. It types when you pause, and fixes it if you change your mind. Everything runs locally!
 
 | You say | It types |
 | --- | --- |
 | "Um, let's meet Tuesday, wait, I meant Thursday." | Let's meet Thursday. |
 | "I can't come. Scratch that. I'll be there at 8." | I'll be there at 8. |
 | "That was so good, fire emoji." | That was so good 🔥 |
+| "Go to the tab about pizza." | (goes to your pizza tab) |
 
 ![iMutter's settings](site/public/img/general.webp)
 
@@ -31,7 +32,7 @@ If you're updating from 1.2.1 or older, you might have to allow the microphone a
 
 | Keys | What happens |
 | --- | --- |
-| Hold Fn + Space | Talk. Let go when you're done. |
+| Hold Fn + Space | Talk. It types when you pause, or when you let go. |
 | Tap Fn + Space twice | Talk hands-free. Tap again to stop. |
 | Fn + Shift + Space | Types exactly what you say, ums and all |
 | Esc | Takes it all back |
@@ -40,11 +41,21 @@ Want to hold just Fn? Pick new keys in Settings.
 
 Try saying "scratch that", "change Tuesday to Thursday", "new line", or "bullet eggs, bullet milk". You can also select text and say "make this shorter".
 
-It understands how you would type in different scenarios, so things like texts don't look like professional emails.
+It can do things too! If one of these is all you say, it happens. If it's part of a sentence, it gets typed.
+
+- "New tab", "close this tab", "go to the tab about pizza"
+- "Go to Chrome", "open Spotify"
+- "Full screen", "minimize this", "scroll down"
+- "Send it" or "enter", at the end of a message
+- "No no, type it" to undo that and type your words instead
+
+It understands how you would type in different scenarios, so things like texts don't look like professional emails. Long emails get paragraphs.
 
 ## Privacy
 
 Your voice and words never leave your Mac. Everything is stored locally; there's no funny tracking here! :)
+
+While you talk, it looks at the app you're in so it can spell the names on your screen. That stays on your Mac too, and it forgets them when you're done.
 
 The only times iMutter connects to the internet are during setup (to download the models and look for an update), and when you click **Check for updates**.
 
@@ -70,13 +81,13 @@ brew install llama.cpp
 | --- | --- |
 | `Sources/iMutter/Core` | Speech, cleanup and writing style |
 | `Sources/iMutter/System` | Keys, microphone, typing and sounds |
-| `Sources/iMutter/UI` | The bubble, Settings and setup |
+| `Sources/iMutter/UI` | The black shape, Settings and setup |
 | `runner` | The trick that saves 2.3 GB of memory |
 | `sounds` | Code that makes the sounds |
 | `tests` | Messy sentences and recordings |
 | `site` | The website |
 
-**Test it:** `tests/run.sh tests/*.tsv tests/big/*.tsv`. It gets 558 of 559 right. On 45 it had never seen, it got 42.
+**Test it:** `tests/run.sh tests/*.tsv tests/big/*.tsv`. It gets 559 of 559 right. On 45 it had never seen, it got 42.
 
 **Change the website:** edit `site/pages`, then run `python3 site/build.py`.
 

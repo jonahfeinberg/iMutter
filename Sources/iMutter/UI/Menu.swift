@@ -44,7 +44,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         for s in choices.styles { add(styles, s.name, s.name == "Texting" ? "message" : s.name == "Email" ? "envelope" : "doc.text", on: choices.otherStyle == s.name) { self.choices.otherStyle = s.name } }
         sub(menu, "Writing style", "pencil", styles)
         add(menu, "Literal mode", "quote.opening", on: choices.literal) { self.choices.literal.toggle() }
-        add(menu, "Think out loud", "brain", on: choices.thinkOutLoud) { self.choices.thinkOutLoud.toggle() }
+        add(menu, "Wait until it’s sure", "text.badge.checkmark", on: choices.thinkOutLoud) { self.choices.thinkOutLoud.toggle() }
         menu.addItem(.separator())
 
         let list = NSMenu()

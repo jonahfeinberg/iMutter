@@ -17,9 +17,16 @@ final class Microphone: @unchecked Sendable {
     /// Current loudness, 0 to 1.
     var level: Float { lock.withLock { smoothed } }
     /// Sound since the last call.
-    func take() -> [Float] { lock.withLock { defer { fresh = [] }; return fresh } }
+    func take() -> [Float] {
+        if let feed = Self.feed { return feed() }
+        return lock.withLock { defer { fresh = [] }; return fresh }
+    }
+    /// For checks: sound from a file instead.
+    nonisolated(unsafe) static var feed: (() -> [Float])?
+
 
     func start(device: String) async throws {
+        if Self.feed != nil { return }
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
             queue.async {
                 self.tearDown()

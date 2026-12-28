@@ -12,10 +12,10 @@ kind: read
 <h2>Watch it go</h2>
 <p>This is a real run at real speed.</p>
 <div class="replay sky" data-replay>
-  <p class="time" aria-hidden="true">3.8 s</p>
+  <p class="time" aria-hidden="true">3.1 s</p>
   <p class="text">We need paper and glue.</p>
   <button type="button" class="button small light" hidden>Play it again</button>
-  <p class="sr">The words “We need paper and tape. Change tape to glue” appear one by one over three and a half seconds, then become “We need paper and glue.”</p>
+  <p class="sr">The words “We need paper and tape. Change tape to glue” show up in the black shape one by one over three seconds. Then “We need paper and glue.” gets typed.</p>
 </div>
 
 <h2>What just happened</h2>
@@ -25,6 +25,7 @@ kind: read
   <li><div><h3>It fixed it</h3><p>Gemma, a model by Google, figures out what you meant. If it starts making stuff up, iMutter uses your own words instead.</p></div><p class="ex">We need paper and glue.</p></li>
   <li><div><h3>It typed it your way</h3><p>This is how it’d look if you text in all lowercase.</p></div><p class="ex">we need paper and glue</p></li>
 </ol>
+<p>If all you said was something like “new tab”, it does that instead of typing.</p>
 <p>The fixing part usually takes ~0.4 seconds on my M5 with 24 GB of memory.</p>
 
 <h2>Making it smaller</h2>
@@ -38,10 +39,12 @@ kind: read
 <h2 id="private">What goes online</h2>
 <dl class="say">
   <div><dt>Your voice and words</dt><dd><b>Never</b></dd></div>
+  <div><dt>What’s on your screen</dt><dd><b>Never</b></dd></div>
   <div><dt>Downloading the models</dt><dd>Once, during setup</dd></div>
   <div><dt>Checking for updates</dt><dd>During setup, or when you click the button</dd></div>
 </dl>
 <p>Everything is stored locally; there’s no funny tracking here! :)</p>
+<p>While you talk, iMutter looks at the app you’re in, so it can spell the names on your screen. It forgets them when you’re done, and you can turn it off in Settings, under Cleanup.</p>
 <p>It also turns off in password fields. If you add plugins, those can do whatever they want, so only use ones you trust.</p>
 </div>
 </div>

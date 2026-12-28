@@ -16,8 +16,8 @@ struct Snippet: Codable, Identifiable, Hashable, Sendable {
 }
 
 struct Choices: Codable, Equatable {
-    enum Corner: String, Codable, CaseIterable { case bottomRight = "Bottom right", bottomLeft = "Bottom left", topRight = "Top right", topLeft = "Top left", typing = "Where I’m typing" }
-    enum Bend: String, Codable, CaseIterable { case bubbly = "Bubbly", gentle = "Gentle" }
+    /// Where the black shape grows from.
+    enum Side: String, Codable, CaseIterable { case right = "Right", left = "Left", top = "Top" }
     enum Sounds: String, Codable, CaseIterable {
         case murmur = "Murmur", pillow = "Pillow", moon = "Moon", cloud = "Cloud", cotton = "Cotton", dew = "Dew", hush = "Hush", feather = "Feather", bubble = "Bubble", droplet = "Droplet", pop = "Pop", marble = "Marble", felt = "Felt piano", kalimba = "Kalimba", breath = "Breath", halo = "Halo", wood = "Wood", velvet = "Velvet", latch = "Latch", harp = "Harp", off = "Off"
         static let soft: [Sounds] = [.murmur, .pillow, .moon, .cloud, .cotton, .dew, .hush, .feather]
@@ -48,12 +48,11 @@ struct Choices: Codable, Equatable {
             }
         }
     }
-    enum When: String, Codable, CaseIterable { case codeApps = "In code apps", always = "Always", never = "Never" }
     enum History: String, Codable, CaseIterable { case off = "Off", day = "For 1 day", week = "For 1 week", forever = "Forever" }
     enum Look: String, Codable, CaseIterable { case light = "White", dark = "Dark", system = "Match my Mac" }
 
     /// Goes up when a saved setting changes meaning.
-    var version = 2
+    var version = 4
     var didSetup = false
     var microphone = ""  // empty: the Mac's current input
     var talkKey = Shortcut.talk
@@ -68,21 +67,20 @@ struct Choices: Codable, Equatable {
 
     var fixesCorrections = true
     var voiceEdits = true
-    var thinkOutLoud = false
+    /// Types nothing until it's sure, instead of typing along.
+    var thinkOutLoud = true
     var literal = false
-    var whisper = true
     var onlyMyVoice = false
-    var sendIt = false
+    var sendIt = true
+    /// "New tab", "go to Chrome": does it instead of typing it.
+    var doesOrders = true
+    /// "Press enter" at the end presses it.
+    var pressesEnter = true
+    var makesParagraphs = true
     var sendItEverywhere = true
     var sendItApps: [String] = []
 
     var fillers = CleanRules.Fillers.remove
-    var finalCheck = true
-    var lists = true
-    var emoji = true
-    var math = true
-    var dates = true
-    var code = When.codeApps
 
     var styles = [WritingStyle.friends, .email, .work]
     var styleForApp: [String: String] = ["com.apple.MobileSMS": "Texting", "com.hnc.Discord": "Texting", "net.whatsapp.WhatsApp": "Texting", "com.apple.mail": "Email"]
@@ -92,14 +90,14 @@ struct Choices: Codable, Equatable {
     var learnsFromFixes = true
     /// Changes capitals, punctuation and short forms to match how the person fixes them.
     var learnsStyle = true
+    /// Uses the app, website and words around the person.
     var usesNearbyText = true
     var snippets = [Snippet(say: "shrug", get: "¯\\_(ツ)_/¯"), Snippet(say: "running late", get: "Running late, be there in [minutes]!")]
 
     var showsBubble = true
-    var corner = Corner.bottomRight
+    var side = Side.right
     /// Points across.
     var bubbleSize = 40.0
-    var bend = Bend.bubbly
     var shimmer = true
 
     var unloadMinutes = LanguageModel.isSmallMac ? 1 : 10  // 0: never
@@ -124,6 +122,12 @@ final class Settings {
         if let data = UserDefaults.standard.data(forKey: Self.key), var saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             // Version 1 had other styles, sounds and colors.
             if saved["version"] == nil { for old in ["styles", "styleForApp", "otherStyle", "sounds", "look", "didSetup"] { saved[old] = nil } }
+            // Before version 3, typing along was the default, so nearly nobody chose it.
+            let from = saved["version"] as? Int ?? 1
+            // Before version 4, "send it" was off unless someone found it.
+            if from < 4 { saved["sendIt"] = nil }
+            if from < 3 { saved["thinkOutLoud"] = nil }
+            saved["version"] = nil
             for (name, value) in saved where merged[name] != nil {
                 let before = merged[name]
                 merged[name] = value

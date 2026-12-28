@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor
 final class SetupWindow: NSObject, NSWindowDelegate {
     static let shared = SetupWindow()
-    enum Step: Int, CaseIterable { case hello, update, permissions, models, timing, cleanup, edits, style, shorthand, sounds, music, bubble, sending, privacy, practice, find, done }
+    enum Step: Int, CaseIterable { case hello, update, permissions, models, timing, cleanup, edits, style, shorthand, sounds, music, bubble, sending, orders, privacy, practice, find, done }
     private var window: NSWindow?
     /// The page that's showing.
     fileprivate(set) var step = Step.hello
@@ -121,8 +121,8 @@ private struct SetupView: View {
             case .timing:
                 heading("When should words show up?", "Both ways fix what you say. This only changes when you see it.")
                 VStack(spacing: 10) {
+                    Option(title: "Once it’s sure", about: "Clean text lands whenever you pause.", isOn: c.wrappedValue.thinkOutLoud, icon: "text.badge.checkmark") { settings.choices.thinkOutLoud = true }
                     Option(title: "While I talk", about: "Words land as you say them, then get fixed.", isOn: !c.wrappedValue.thinkOutLoud, icon: "text.cursor") { settings.choices.thinkOutLoud = false }
-                    Option(title: "After I finish", about: "Ramble first, then get one clean version. Might feel slower.", isOn: c.wrappedValue.thinkOutLoud, icon: "text.badge.checkmark") { settings.choices.thinkOutLoud = true }
                 }
             case .cleanup:
                 heading("What about your ums?", "Words like um, uh, like and you know.")
@@ -131,6 +131,7 @@ private struct SetupView: View {
                     Option(title: "Keep a few", about: "Drops um and uh, keeps the ones that sound like you.", isOn: c.wrappedValue.fillers == .few) { settings.choices.fillers = .few }
                     Option(title: "Keep them all", about: "Every last um.", isOn: c.wrappedValue.fillers == .all) { settings.choices.fillers = .all }
                 }
+                Card { Switch("Make paragraphs", "Breaks up long dictations where the subject changes.", on: c.makesParagraphs) }.padding(.top, 14)
             case .edits:
                 heading("Change it by talking", "Say “scratch that” or “change red to blue” and it happens. You can also select text and say what to do with it.")
                 Card {
@@ -150,16 +151,18 @@ private struct SetupView: View {
                 heading("Quiet the music?", "If a song is playing out loud, iMutter can hear the lyrics too.")
                 MusicCard(c: c)
             case .bubble:
-                heading("Give the bubble a home", "That’s the real one on your screen. Drag it to any corner. It only shows up while iMutter is listening, thinking or stuck.")
+                heading("See it listening", "That’s the real one, on the side of your screen. It slides out while you talk, with your words in it, then gets out of the way.")
                 Card {
-                    Switch("Show the bubble", on: c.showsBubble)
+                    Switch("Show it while I talk", on: c.showsBubble)
                     SizeRow(c: c)
-                    Switch("Follow my typing", "Floats next to your words instead of a corner.", on: Binding { settings.choices.corner == .typing } set: { settings.choices.corner = $0 ? .typing : .bottomRight })
-                    Pick("Glass", "How much it bends what’s behind it.", c.bend)
+                    Pick("Where", "Which side of the screen it comes out of.", c.side)
                 }
             case .sending:
-                heading("Say “send it”", "End with those words and iMutter presses Return for you, so the message goes out hands-free.")
+                heading("Say “send it”", "End with that, “enter” or “press enter”, and the message goes out hands-free. “Did you send it?” still gets typed.")
                 SendItCard(c: c, title: "")
+            case .orders:
+                heading("Tell it what to do", "Say “new tab”, “go to Chrome” or “go to the tab about pizza”, and it happens. In the middle of a sentence, they’re just words. If you didn’t mean it, say “no no, type it”.")
+                Card { Switch("Do things when I ask", "Tabs, windows, scrolling and opening apps.", on: c.doesOrders) }
             case .privacy:
                 heading("It stays with you", "What you say never leaves this Mac. Choose what iMutter keeps here.")
                 Card {
@@ -180,9 +183,9 @@ private struct SetupView: View {
         @Bindable var settings = settings
         let c = settings.choices
         switch step {
-        case .update: QuoteShow(examples: Scenes.hello, bubble: 150, type: 48)
+        case .update: QuoteShow(examples: Scenes.hello, type: 48)
         case .permissions: PermissionStage()
-        case .models: QuoteShow(examples: Scenes.models, bubble: 150, type: 48)
+        case .models: QuoteShow(examples: Scenes.models, type: 48)
         case .timing: scene(Scenes.live, follows: !c.thinkOutLoud).id(c.thinkOutLoud)
         case .cleanup: scene(Scenes.fillers(c.fillers)).id(c.fillers)
         case .edits: scene(Scenes.editing(c.voiceEdits)).id(c.voiceEdits)
@@ -190,9 +193,10 @@ private struct SetupView: View {
         case .shorthand: if let s = c.styles.first(where: { $0.name == "Texting" }) { StyleStage(style: s, asks: "you still coming??", sample: "I don’t know, to be honest. I’m on my way though, because what the f*** is this traffic right now") }
         case .sounds: SoundStage(c: $settings.choices, playedAt: $playedAt)
         case .music: MusicStage(isOn: c.pausesMusic)
-        case .bubble: DesktopStage(corner: $settings.choices.corner, bend: c.bend, size: c.bubbleSize).opacity(c.showsBubble ? 1 : 0.55).frame(height: 300).padding(28)
-        case .sending: SendStage(isOn: c.sendIt)
-        case .privacy: QuoteShow(examples: Scenes.privacy, bubble: 150, type: 48)
+        case .bubble: DesktopStage(side: $settings.choices.side, size: c.bubbleSize).opacity(c.showsBubble ? 1 : 0.55).frame(height: 300).padding(28)
+        case .sending: SendStage(isOn: c.pressesEnter || c.sendIt, order: c.sendIt || !c.pressesEnter ? "send it" : "press enter")
+        case .orders: OrderShow(isOn: c.doesOrders)
+        case .privacy: QuoteShow(examples: Scenes.privacy, type: 48)
         case .practice: PracticeStage(model: practice)
         case .find: FindStage()
         default: EmptyView()
@@ -215,10 +219,10 @@ private struct Hello: View {
         ZStack {
             Sky()
             VStack(spacing: 0) {
-                QuoteShow(examples: Scenes.hello, bubble: 152, type: 54).frame(height: 350)
+                QuoteShow(examples: Scenes.hello, type: 54).frame(height: 350)
                 VStack(spacing: 13) {
                     Text("You mutter, it gets typed!").font(.system(size: 42, weight: .bold)).tracking(-1.2)
-                    Text("Hold \(Settings.shared.choices.talkKey.words) in any app and talk. iMutter types as you go, and fixes it when you change your mind.").font(.system(size: 16.5)).lineSpacing(3).multilineTextAlignment(.center).frame(maxWidth: 480).opacity(0.85)
+                    Text("Hold \(Settings.shared.choices.talkKey.words) in any app and talk. iMutter types it when you pause, and fixes it when you change your mind.").font(.system(size: 16.5)).lineSpacing(3).multilineTextAlignment(.center).frame(maxWidth: 480).opacity(0.85)
                     Button("Get started", action: start).buttonStyle(MainButton()).keyboardShortcut(.defaultAction).padding(.top, 13)
                 }.foregroundStyle(deep).opacity(shows ? 1 : 0).offset(y: shows ? 0 : 18).blur(radius: shows ? 0 : 8)
             }.padding(.bottom, 26)
@@ -233,7 +237,7 @@ private struct AllSet: View {
         ZStack {
             Sky()
             VStack(spacing: 0) {
-                QuoteShow(examples: Scenes.done, bubble: 152, type: 58).frame(height: 330)
+                QuoteShow(examples: Scenes.done, type: 58).frame(height: 330)
                 VStack(spacing: 13) {
                     Text("You’re all set! Enjoy iMutter.").font(.system(size: 42, weight: .bold)).tracking(-1.2)
                     HStack(spacing: 8) { Text("Hold"); Keys(keys: Settings.shared.choices.talkKey.labels); Text("anywhere to start.") }.font(.system(size: 16.5))
@@ -252,7 +256,7 @@ private struct PermissionsStep<Heading: View>: View {
     @State private var typing = AX.isAllowed
     var body: some View {
         let done = microphone && typing
-        heading(done ? "Ears and hands: ready" : onlyMissing ? "iMutter needs a permission back" : "Let it hear and type", done ? "iMutter can hear you and type for you." : "macOS checks with you before any app can do these.")
+        heading(done ? "Ears and hands: ready" : onlyMissing ? "Allow iMutter again" : "Let it hear and type", done ? "iMutter can hear you and type for you." : onlyMissing ? "This can happen after an update. Just allow what’s missing." : "macOS checks with you before any app can do these.")
         VStack(spacing: 10) {
             row("Microphone", "To hear you. Sound never leaves this Mac.", "mic.fill", microphone) { Task { await MicrophoneAccess.request(); microphone = MicrophoneAccess.isAllowed; SetupWindow.shared.comeBack() } }
             row("Accessibility", "To notice your talk keys and type into your apps.", "keyboard.fill", typing) { DragCard.shared.show() }
@@ -330,14 +334,15 @@ private struct ModelsStep: View {
 
 private struct SendStage: View {
     let isOn: Bool
+    var order = "press enter"
     @State private var sent = false
     var body: some View {
         VStack(spacing: 12) {
             Text("you coming?").foregroundStyle(deep).padding(.horizontal, 15).padding(.vertical, 10).background(.white, in: .rect(cornerRadius: 19)).frame(maxWidth: .infinity, alignment: .leading)
             Text("be there in five").foregroundStyle(.white).padding(.horizontal, 15).padding(.vertical, 10).background(accent, in: .rect(cornerRadius: 19)).frame(maxWidth: .infinity, alignment: .trailing).opacity(sent ? 1 : 0).scaleEffect(sent ? 1 : 0.8, anchor: .bottomTrailing)
             Spacer().frame(height: 60)
-            Text("“Be there in five, \(Text("send it").foregroundStyle(accent).bold())”").font(.system(size: 19, weight: .medium)).foregroundStyle(deep)
-            Text(isOn ? (sent ? "Sent" : "Message") : "be there in five send it").foregroundStyle(deep.opacity(isOn ? 0.55 : 1)).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 11).background(.white, in: .capsule)
+            Text("“Be there in five, \(Text(order).foregroundStyle(accent).bold())”").font(.system(size: 19, weight: .medium)).foregroundStyle(deep)
+            Text(isOn ? (sent ? "Sent" : "Message") : "be there in five " + order).foregroundStyle(deep.opacity(isOn ? 0.55 : 1)).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 11).background(.white, in: .capsule)
         }.font(.system(size: 16)).padding(38)
             .task(id: isOn) { withAnimation { sent = false }; while !Task.isCancelled, isOn { try? await Task.sleep(for: .seconds(1.5)); withAnimation(.spring(duration: 0.4, bounce: 0.3)) { sent = true }; try? await Task.sleep(for: .seconds(2.6)); withAnimation(.easeOut(duration: 0.3)) { sent = false } } }
     }

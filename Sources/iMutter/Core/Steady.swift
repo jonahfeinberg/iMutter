@@ -8,6 +8,8 @@ struct Steady {
 
     mutating func take(_ heard: Heard) -> String {
         var new = Phrase.words(heard.text).map(String.init)
+        // The stretch is over and read as a whole, which is as sure as it gets.
+        if heard.current.isEmpty, heard.quiet >= 0.8, !new.isEmpty { shown = new; last = new; return heard.text }
         // The newest word is often half-heard, so it waits for the next reading unless the speaker paused.
         if heard.quiet < 0.2, !heard.current.isEmpty, !new.isEmpty { new.removeLast() }
         if heard.quiet < 0.5, !heard.current.isEmpty, let end = new.last, let mark = end.last, ".,!?".contains(mark) { new[new.count - 1] = String(end.dropLast()) }

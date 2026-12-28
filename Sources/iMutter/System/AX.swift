@@ -21,6 +21,16 @@ enum AX {
         return (found as! AXUIElement)
     }
 
+    static func children(_ element: AXUIElement) -> [AXUIElement] { value(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] }
+
+    /// Where a window is, in screen coordinates from the top left.
+    static func frame(_ element: AXUIElement) -> CGRect? {
+        guard let at = value(element, kAXPositionAttribute), let big = value(element, kAXSizeAttribute), CFGetTypeID(at) == AXValueGetTypeID(), CFGetTypeID(big) == AXValueGetTypeID() else { return nil }
+        var origin = CGPoint.zero, size = CGSize.zero
+        guard AXValueGetValue(at as! AXValue, .cgPoint, &origin), AXValueGetValue(big as! AXValue, .cgSize, &size) else { return nil }
+        return CGRect(origin: origin, size: size)
+    }
+
     static func text(_ element: AXUIElement, _ name: String) -> String? { value(element, name) as? String }
 
     static func selection(_ element: AXUIElement) -> NSRange? {

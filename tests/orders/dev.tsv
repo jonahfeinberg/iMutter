@@ -1,0 +1,63 @@
+browser	New tab.	newTab
+browser	Open a new tab, please.	newTab
+	Fullscreen.	fullscreen
+	Full screen	fullscreen
+	Make this full screen.	fullscreen
+	Exit full screen.	leaveFullscreen
+browser	Exit this page.	closeTab
+browser	Close this tab.	closeTab
+	Go to Chrome.	open Google Chrome
+	Can you open Spotify?	open Spotify
+	Um, open Messages.	open Messages
+	Switch to VS Code.	open Visual Studio Code
+browser	Go to the tab about pizza.	tab pizza
+browser	Go to the pizza tab.	tab pizza
+browser	Switch to the YouTube tab, please.	tab YouTube
+browser	Go to the third tab.	tab #3
+browser	Last tab.	tab #0
+browser	Next tab.	nextTab
+browser	Go back.	back
+messages|	Go back.	type
+browser	Refresh.	reload
+browser	Bring back that tab.	reopenTab
+	Go to Chrome and open a new tab.	open Google Chrome + newTab
+	Quit Spotify.	quit Spotify
+	Close the window.	closeWindow
+	Minimize this.	minimize
+	Undo.	undo
+	Select all.	all
+	Open youtube.com.	site youtube.com
+messages|	Go to jonahfeinberg.com.	type
+	Enter.	enter
+messages|See you soon	Enter	enter
+messages|See you soon	Send it.	enter
+messages|	Send it.	type
+messages draft|	Send it.	enter
+	See you at six. Enter.	send: See you at six.
+	I'm on my way, send it.	send: I'm on my way.
+	Can you grab milk? Send it.	send: Can you grab milk?
+	Sounds good enter	send: Sounds good.
+	Did you send it?	type
+	When it's done, send it.	type
+	Finish the report and send it.	type
+	The essay looks perfect. Send it.	type
+	You have to knock before you enter.	type
+	I opened a new tab.	type
+	There's a new tab for homework on the class website.	type
+	Open the door.	type
+	Go to sleep.	type
+	Go home.	type
+	Go to the store.	type
+	Can you open the window?	type
+	Open Chrome and see if the site works for you.	type
+	Go to the page about whales in your science book.	type
+messages|Can you please	open Chrome.	type
+	Copy that.	type
+ selected	New tab.	type
+ selected	Copy this.	copy
+	Close out of this tab I'm on.	closeTab
+	Show me the messages from Sam.	type
+	I love Spotify.	type
+	Get out of full screen.	leaveFullscreen
+	Scroll down.	down
+	Tell him to open a new tab.	type

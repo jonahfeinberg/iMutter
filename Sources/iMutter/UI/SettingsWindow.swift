@@ -4,11 +4,11 @@ import SwiftUI
 final class SettingsWindow {
     static let shared = SettingsWindow()
     enum Page: String, CaseIterable {
-        case general = "General", talking = "Talking", cleanup = "Cleanup", style = "Writing style", words = "Names & words", snippets = "Snippets", bubble = "Bubble", sounds = "Sounds", models = "Models", privacy = "Privacy", plugins = "Plugins", stats = "Stats", about = "About"
+        case general = "General", talking = "Talking", cleanup = "Cleanup", style = "Writing style", words = "Names & words", snippets = "Snippets", bubble = "On screen", sounds = "Sounds", models = "Models", privacy = "Privacy", plugins = "Plugins", stats = "Stats", about = "About"
         var icon: String {
             switch self {
             case .general: "gearshape"; case .talking: "mic"; case .cleanup: "wand.and.stars"; case .style: "pencil"; case .words: "character.book.closed"; case .snippets: "text.append"
-            case .bubble: "bubble"; case .sounds: "speaker.wave.2"; case .models: "cube"; case .privacy: "lock.shield"; case .plugins: "puzzlepiece.extension"; case .stats: "chart.bar"; case .about: "info.circle"
+            case .bubble: "rectangle.righthalf.inset.filled"; case .sounds: "speaker.wave.2"; case .models: "cube"; case .privacy: "lock.shield"; case .plugins: "puzzlepiece.extension"; case .stats: "chart.bar"; case .about: "info.circle"
             }
         }
     }
@@ -219,7 +219,7 @@ struct SizeRow: View {
         Row(title: "Size") {
             HStack(spacing: 11) {
                 Circle().strokeBorder(faint, lineWidth: 1.5).frame(width: 9)
-                Slider(value: $c.bubbleSize, in: 24...90) { Text("Bubble size") }.labelsHidden().frame(width: 170)
+                Slider(value: $c.bubbleSize, in: 24...90) { Text("Size") }.labelsHidden().frame(width: 170)
                 Circle().strokeBorder(faint, lineWidth: 1.5).frame(width: 19)
             }
         }
@@ -296,11 +296,11 @@ private struct Talking: View {
         Card(title: "While you talk") {
             Switch("Fix “wait, I meant…” as I go", on: $c.fixesCorrections)
             Switch("Voice edits", "“Scratch that”, “change Tuesday to Thursday”, or select text and say how to change it.", on: $c.voiceEdits)
-            Switch("Think out loud", "Waits until you finish, then writes one clean version. Might feel slower.", on: $c.thinkOutLoud)
+            Pick("When to type", c.thinkOutLoud ? "Types the finished text whenever you pause." : "Words land as you say them, then get fixed.", $c.thinkOutLoud, [(true, "Once it’s sure"), (false, "As I talk")])
             Switch("Literal mode", "Always type exactly what I say.", on: $c.literal)
-            Switch("Hear quiet speech", "Boosts your voice when you whisper.", on: $c.whisper)
         }
         VoiceCard(c: $c)
+        Card(title: "Commands") { Switch("Do things when I ask", "“New tab”, “full screen”, “go to Chrome”, “go to the tab about pizza”. Only when that’s all you say. To take one back, say “no no, type it”.", on: $c.doesOrders) }
         SendItCard(c: $c)
     }
 }
@@ -348,11 +348,12 @@ private struct VoiceCard: View {
 
 struct SendItCard: View {
     @Binding var c: Choices
-    var title = "Send it"
+    var title = "Sending"
     var body: some View {
         Card(title: title) {
-            Switch("Say “send it” to press Return", "Only works at the very end of what you say.", on: $c.sendIt)
-            if c.sendIt {
+            Switch("“Send it” sends it", "Only at the very end of what you say.", on: $c.sendIt)
+            Switch("“Enter” and “press enter” do too", on: $c.pressesEnter)
+            if c.sendIt || c.pressesEnter {
                 Pick("Works in", "", $c.sendItEverywhere, [(true, "All apps"), (false, "Only apps I choose")])
                 if !c.sendItEverywhere {
                     ForEach(c.sendItApps, id: \.self) { id in Row(title: Apps.name(id)) { Button("Remove") { c.sendItApps.removeAll { $0 == id } } } }
@@ -380,14 +381,10 @@ private struct CleanupPage: View {
         BannerText(examples: Scenes.fillers(c.fillers)).id(c.fillers)
         Card(title: "Fix") {
             Pick("Filler words", "um, uh, like, you know", $c.fillers)
-            Switch("Final check when I let go", "One last pass over everything you said, if it needs it.", on: $c.finalCheck)
-            Switch("Spoken lists become bullets", on: $c.lists)
+            Switch("Make paragraphs", "Breaks up long dictations where the subject changes. Chats stay in one piece.", on: $c.makesParagraphs)
         }
-        Card(title: "Convert") {
-            Switch("Emoji by description", "“Melting face emoji” → 🫠", on: $c.emoji)
-            Switch("Math and symbols", "“X squared” → x²", on: $c.math)
-            Switch("Dates, times and money", "“Seven thirty PM” → 7:30 PM", on: $c.dates)
-            Pick("Code words", "“Camel case user name” → userName", $c.code)
+        Card(title: "Context") {
+            Switch("Understand what’s on screen", "Uses the app, website and names around you to get words right. It stays on this Mac, and nothing is saved.", on: $c.usesNearbyText)
         }
     }
 }
@@ -402,6 +399,7 @@ private struct StylePage: View {
             StyleQuiz(c: $c, shown: $shown)
         }
         if let i = c.styles.firstIndex(where: { $0.name == shown }) {
+            Card(title: "Tone") { Pick("How should it sound?", c.styles[i].feel.about, Binding { c.styles[i].feel } set: { c.styles[i].tone = $0 }) }
             VStack(alignment: .leading, spacing: 10) {
                 Text("Short forms").font(.system(size: 14, weight: .semibold))
                 ShorthandPicker(style: $c.styles[i])
@@ -442,7 +440,6 @@ private struct WordsPage: View {
         }
         Card(title: "Learning") {
             Switch("Learn from my fixes", "If you correct a name by hand, iMutter remembers it.", on: $c.learnsFromFixes)
-            Switch("Use nearby text", "Reads names around your cursor to spell them right. Nothing is saved.", on: $c.usesNearbyText)
         }
     }
 
@@ -497,22 +494,21 @@ private struct SnippetsPage: View {
 
 private struct BubblePage: View {
     @Binding var c: Choices
-    @State private var state = Dictation.State.listening
+    @State private var shown = 1
     var body: some View {
         Banner(height: 230) {
             VStack(spacing: 0) {
-                QuoteShow(examples: Scenes.bubble, bubble: 100, type: 42, state: state).id(c.bend)
-                Segments(title: "Preview", value: $state, options: [(.listening, "Listening"), (.thinking, "Thinking"), (.error, "Error")], fills: false).fixedSize().padding(.bottom, 16)
-            }
+                Spacer(minLength: 0)
+                Segments(title: "Preview", value: $shown, options: [(0, "Listening"), (1, "Your words"), (2, "Error")], fills: false).fixedSize().padding(.bottom, 16)
+            }.frame(maxWidth: .infinity).background { EdgeCard(side: c.side, isError: shown == 2, size: c.bubbleSize, text: shown == 1 ? "See you Thursday. Bring the blue folder!" : shown == 2 ? "The microphone didn’t start." : "", top: c.side == .top ? 0 : 30, level: { let n = CACurrentMediaTime(); return 0.42 + 0.3 * sin(n * 5.1) * sin(n * 2.3) }) }
         }
         Card(title: "Look") {
-            Switch("Show the bubble", "While listening, thinking, or if something’s wrong.", on: $c.showsBubble)
-            Pick("Glass", "How much it bends what’s behind it.", $c.bend)
-            Pick("Where", $c.corner)
+            Switch("Show it while I talk", "Problems and questions always show.", on: $c.showsBubble)
+            Pick("Where", "Which side of the screen it comes out of.", $c.side)
             SizeRow(c: $c)
             Switch("Changed words shimmer", "In apps that say where their text is.", on: $c.shimmer)
         }
-        Text("The real bubble is on your screen now. Drag it to any corner.").font(.system(size: 12.5)).foregroundStyle(faint).padding(.horizontal, 4).onAppear { Overlay.shared.isPreviewing = true }.onDisappear { Overlay.shared.isPreviewing = false }
+        Text("The real one is on your screen now.").font(.system(size: 12.5)).foregroundStyle(faint).padding(.horizontal, 4).onAppear { Overlay.shared.isPreviewing = true }.onDisappear { Overlay.shared.isPreviewing = false }
     }
 }
 
@@ -542,7 +538,7 @@ private struct PrivacyPage: View {
     @Binding var c: Choices
     @State private var tick = 0
     var body: some View {
-        Banner(height: 178) { QuoteShow(examples: Scenes.privacy, bubble: 104, type: 38) }
+        Banner(height: 178) { QuoteShow(examples: Scenes.privacy, type: 38) }
         Label("Nothing you say leaves this Mac. The internet is only used to download models, and to check for updates during setup or when you ask.", systemImage: "lock.fill").font(.system(size: 13)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
         Card(title: "Your words") {
             Pick("Keep history", "", $c.history).onChange(of: c.history) { History.shared.tidy() }

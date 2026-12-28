@@ -120,16 +120,13 @@ struct StyleStage: View {
     }
 }
 
-/// A little Mac screen. Click a corner to put the bubble there.
+/// A little Mac screen. Click a side to have the black shape come out of it.
 struct DesktopStage: View {
-    @Binding var corner: Choices.Corner
-    var bend: Choices.Bend
+    @Binding var side: Choices.Side
     var size: Double
     var body: some View {
         GeometryReader { g in
-            let bubble = CGFloat(20 + size * 0.75)
-            let w = g.size.width, h = g.size.height, edge = bubble * 0.5 + 16
-            let spot: CGPoint = switch corner { case .bottomRight: .init(x: w - edge, y: h - edge); case .bottomLeft: .init(x: edge, y: h - edge); case .topRight: .init(x: w - edge, y: edge + 14); case .topLeft: .init(x: edge, y: edge + 14); case .typing: .init(x: w * 0.27 - 4, y: h * 0.56) }
+            let w = g.size.width, h = g.size.height
             ZStack {
                 Sky()
                 VStack(alignment: .leading, spacing: 8) {
@@ -137,15 +134,14 @@ struct DesktopStage: View {
                     Text("Notes for Friday").font(.system(size: 14, weight: .semibold)).padding(.top, 4)
                     Text("Bring the blue folder and ask about the trip. The bus leaves at eight, so be there early.").font(.system(size: 12.5)).lineSpacing(3)
                     Spacer(minLength: 0)
-                }.foregroundStyle(deep).padding(14).frame(width: w * 0.62, height: h * 0.66, alignment: .topLeading).background(.white.opacity(0.92), in: .rect(cornerRadius: 12)).shadow(color: deep.opacity(0.16), radius: 14, y: 8)
+                }.foregroundStyle(deep).padding(14).frame(width: w * 0.56, height: h * 0.52, alignment: .topLeading).background(.white.opacity(0.92), in: .rect(cornerRadius: 12)).shadow(color: deep.opacity(0.16), radius: 14, y: 8).position(x: w / 2, y: h * 0.66)
                 Rectangle().fill(.white.opacity(0.5)).frame(height: 15).frame(maxHeight: .infinity, alignment: .top)
-                ForEach(Choices.Corner.allCases.filter { $0 != .typing }, id: \.self) { c in
-                    let right = c == .bottomRight || c == .topRight, bottom = c == .bottomRight || c == .bottomLeft
-                    Button { corner = c } label: { Circle().strokeBorder(deep.opacity(corner == c ? 0 : 0.35), style: .init(lineWidth: 1.5, dash: [4, 4])).frame(width: 30).frame(width: 70, height: 70).contentShape(.rect) }
-                        .buttonStyle(.plain).accessibilityLabel(c.rawValue).position(x: right ? w - 38 : 38, y: bottom ? h - 38 : 48)
+                ForEach(Choices.Side.allCases, id: \.self) { s in
+                    Button { side = s } label: { Circle().strokeBorder(deep.opacity(side == s ? 0 : 0.35), style: .init(lineWidth: 1.5, dash: [4, 4])).frame(width: 26).frame(width: 60, height: 60).contentShape(.rect) }
+                        .buttonStyle(.plain).accessibilityLabel(s.rawValue).position(x: s == .left ? 28 : s == .right ? w - 28 : w / 2, y: s == .top ? 40 : h * 0.36)
                 }
-                BubblePreview(state: .listening, size: bubble).id(bend).allowsHitTesting(false).position(spot).animation(.spring(duration: 0.55, bounce: 0.25), value: corner)
-            }.clipShape(.rect(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white, lineWidth: 5)).shadow(color: deep.opacity(0.2), radius: 20, y: 12)
+                EdgeCard(side: side, size: CGFloat(14 + size * 0.45), text: "See you Thursday.", top: side == .top ? 8 : h * 0.24, widest: 84, level: { let n = CACurrentMediaTime(); return 0.42 + 0.3 * sin(n * 5.1) * sin(n * 2.3) }).id(side).transition(.opacity).allowsHitTesting(false)
+            }.animation(.smooth(duration: 0.3), value: side).clipShape(.rect(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white, lineWidth: 5)).shadow(color: deep.opacity(0.2), radius: 20, y: 12)
         }
     }
 }

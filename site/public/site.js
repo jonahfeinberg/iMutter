@@ -9,149 +9,91 @@ nav.onclick = e => { if (e.target.closest('a')) setMenu(false) }
 addEventListener('keydown', e => { if (e.key === 'Escape' && nav.classList.contains('open')) { setMenu(false); menu.focus() } })
 addEventListener('click', e => { if (!e.target.closest('.top')) setMenu(false) })
 
-// The bubble glides over a messy sentence, swallows the junk, and what's left slides together. Same as the app's start screen.
-const scenes = [
-  // [said, typed]. Nothing typed means the bubble eats it. Nothing said means it pops out of the bubble.
-  [['“um,', ''], ['let’s', 'Let’s'], ['meet', 'meet'], ['Tuesday,', ''], ['wait,', ''], ['I', ''], ['meant', ''], ['Thursday”', 'Thursday.']],
-  [['“I', ''], ['can’t', ''], ['come.', ''], ['Scratch', ''], ['that.', ''], ['I’ll', 'I’ll'], ['be', 'be'], ['there', 'there'], ['at', 'at'], ['8”', '8.']],
-  [['“that', 'That'], ['was', 'was'], ['so', 'so'], ['good,', 'good'], ['fire', ''], ['emoji”', ''], ['', '🔥']],
-]
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = x => { x = clamp(x); return x * x * (3 - 2 * x) }
 const settle = x => x <= 0 ? 0 : 1 - Math.exp(-6.5 * x) * Math.cos(5.2 * x)
-const mix = (a, b, k) => a + (b - a) * k
+const wait = ms => new Promise(r => setTimeout(r, ms))
 
-function show(el) {
-  const still = $('.still', el), bubble = document.createElement('div')
-  let words = [], plan, at = 0, t = 0, last = 0, seen = true, paused = false, frame = 0, spot = null, back = null, pointer = null, popped = null
-  const lean = { x: 0, y: 0 }
-  bubble.className = 'bubble'
-  still.className = 'sr'
-  const stage = document.createElement('div')
-  stage.setAttribute('aria-hidden', 'true')
-  el.append(stage)
-
-  function measure(texts, size) {
-    const box = document.createElement('div'), pad = plan.isWide ? plan.d * 1.12 : 0
-    box.className = 'measure'
-    Object.assign(box.style, { fontSize: size + 'px', paddingInline: pad + 'px', paddingTop: plan.isWide ? 0 : plan.d * .62 + 'px' })
-    const spans = texts.map(x => { const s = document.createElement('span'); s.textContent = x; if (x) box.append(s); return s })
-    stage.append(box)
-    const out = spans.map(s => s.isConnected ? { x: s.offsetLeft + s.offsetWidth / 2, y: s.offsetTop + s.offsetHeight / 2, w: s.offsetWidth } : null)
-    box.remove()
-    return out
+// The black shape from the app. It slides out of the right side with sound bars, and grows to fit the words.
+function pour(host) {
+  const box = document.createElement('div'), bars = document.createElement('div'), words = document.createElement('p'), room = document.createElement('div')
+  room.className = 'room'; room.append(words)
+  box.className = 'pour'; box.setAttribute('aria-hidden', 'true')
+  bars.className = 'voice'; bars.innerHTML = '<i></i><i></i><i></i><i></i>'
+  box.append(bars, room); host.append(box)
+  const fit = () => {
+    const some = words.childElementCount > 0
+    box.style.width = (some ? Math.max(84, words.offsetWidth + 40) : 84) + 'px'
+    box.style.height = (some ? words.offsetHeight + 66 : 52) + 'px'
   }
-
-  function build() {
-    const W = el.clientWidth, H = el.clientHeight, isWide = W > 720, scene = scenes[at]
-    plan = { W, H, isWide, d: isWide ? 150 : 96 }
-    const big = isWide ? 52 : Math.min(34, W / 10.5), small = big * (isWide ? .72 : .74)
-    const from = measure(scene.map(w => w[0]), small), to = measure(scene.map(w => w[1]), big)
-    const xs = from.filter(Boolean), d = plan.d
-    plan.k = small / big
-    plan.talk = .55
-    plan.go = plan.talk + scene.length * .17 + .5
-    plan.glide = 1.7
-    plan.rest = [isWide ? d * .6 : W / 2 - W * .3, isWide ? H / 2 : d * .56]
-    const ends = to.filter(Boolean), right = Math.max(...ends.map(p => p.x + p.w / 2))
-    plan.end = isWide ? [Math.min(W - d * .56, right + d * .72), H / 2] : [W / 2 + W * .3, d * .56]
-    plan.y = xs.reduce((s, p) => s + p.y, 0) / xs.length
-    plan.left = Math.min(...xs.map(p => p.x)); plan.far = Math.max(...xs.map(p => p.x))
-    plan.stop = plan.go + plan.glide + 3.6
-    stage.replaceChildren()
-    words = scene.map(([said, typed], i) => {
-      const node = document.createElement('span')
-      node.className = 'word'; node.style.fontSize = big + 'px'
-      stage.append(node)
-      // When the bubble reaches this word
-      const p = from[i] || to[i], hit = plan.go + plan.glide * (.2 + .6 * clamp((p.x - plan.left) / Math.max(1, plan.far - plan.left)))
-      return { node, said, typed, from: from[i], to: to[i], hit, born: plan.talk + i * .17 }
-    })
-    plan.join = Math.max(...words.filter(w => !w.typed || !w.said).map(w => w.hit)) - .1
-    bubble.style.width = bubble.style.height = d + 'px'
-    stage.append(bubble)
+  fit()
+  return {
+    open() { words.replaceChildren(); fit(); box.classList.add('on') },
+    close() { box.classList.remove('on') },
+    say(text) { const s = document.createElement('span'); s.textContent = text; words.append(words.firstChild ? ' ' : '', s); fit() },
+    fill(text) { words.replaceChildren(); text.split(' ').forEach(w => this.say(w)) },
   }
-
-  function where(t) {
-    // Across the words while it's working, resting at the sides otherwise. Always one smooth curve.
-    const k = smooth((t - plan.go) / plan.glide), [ax, ay] = plan.rest, [bx, by] = plan.end
-    const dip = Math.sin(Math.PI * k)
-    const x = mix(ax, bx, k), y = mix(ay, by, k) + dip * (plan.isWide ? -8 : plan.y - plan.rest[1])
-    // Between sentences it glides home from wherever it was.
-    const home = back ? smooth(t / .75) : 1
-    return back ? [mix(back[0], x, home), mix(back[1], y, home)] : [x, y]
-  }
-
-  function draw() {
-    const [bx, by] = where(t), [cx] = where(t + .03), d = plan.d, leave = smooth((t - plan.stop + .35) / .35)
-    spot = [bx, by]
-    const [px, py] = pointer || [bx, by], far = Math.hypot(px - bx, py - by) || 1, pull = pointer ? Math.min(20, far * .07) : 0
-    lean.x += (pull * (px - bx) / far - lean.x) * .07; lean.y += (pull * (py - by) / far - lean.y) * .07
-    // A click: a quick breath out, a snap to nothing, then it blows itself up again.
-    let pop = 1
-    if (popped !== null) {
-      const p = (performance.now() - popped) / 1000
-      pop = p < .08 ? 1 + .09 * Math.sin(p / .08 * Math.PI / 2) : p < .22 ? 1.09 * (1 - ((p - .08) / .14) ** 3) : p < .6 ? 0 : settle((p - .6) / .7)
-      if (p > 2) popped = null
-    }
-    let gulp = 0
-    for (const w of words) {
-      const s = w.node, enter = smooth((t - w.born) / .28)
-      let x, y, k, o, final = false
-      if (!w.said) {
-        const p = settle((t - w.hit) / .8)
-        ;({ x, y } = w.to); x = mix(bx, x, clamp(p)); y = mix(by, y, clamp(p)); k = Math.max(0, p); o = t < w.hit ? 0 : 1 - leave; final = true
-      } else if (!w.typed) {
-        const p = clamp((t - w.hit + .18) / .4), pull = p * p
-        x = mix(w.from.x, bx, pull); y = mix(w.from.y, by, pull) + 10 * (1 - enter); k = plan.k * (1 - pull * p); o = .68 * enter
-        gulp += Math.exp(-(((t - w.hit - .2) / .1) ** 2))
-      } else {
-        const p = settle((t - Math.max(plan.join, w.hit)) / .85), sure = smooth((t - w.hit) / .3)
-        x = mix(w.from.x, w.to.x, p); y = mix(w.from.y, w.to.y, p) + 10 * (1 - enter) - 14 * leave; k = mix(plan.k, 1, p); o = mix(.68, 1, sure) * enter * (1 - leave); final = p > .25
-      }
-      const text = final ? w.typed : w.said
-      if (s.textContent !== text) { s.textContent = text; w.w = s.offsetWidth; w.h = s.offsetHeight }
-      s.style.opacity = o
-      s.style.transform = `translate(${x - w.w / 2}px, ${y - w.h / 2}px) scale(${k})`
-    }
-    // It swells from a bead, stretches the way it's going, and wobbles each time it eats a word.
-    const c = performance.now() / 1000, grow = (back ? 1 : settle(t / .7)) * (1 + .035 * Math.min(1, gulp)), speed = clamp((cx - bx) / 14, -.12, .12)
-    const talk = t > plan.talk && t < plan.go ? 1 : .35, wob = .028 * talk * Math.sin(c * 7) + .05 * Math.min(1, gulp) * Math.sin(c * 22)
-    const turn = c * 26 % 360, lift = 5 * Math.sin(c * 1.3)
-    bubble.style.transform = `translate(${bx - d / 2 + lean.x}px, ${by - d / 2 + lift + lean.y}px) scale(${grow * Math.max(0, pop)}) scale(${1 + speed + wob}, ${1 - speed - wob}) `
-    bubble.style.borderRadius = `${50 + 3 * Math.sin(turn / 40)}% ${50 - 3 * Math.sin(turn / 40)}% ${50 + 3 * Math.cos(turn / 50)}% ${50 - 3 * Math.cos(turn / 50)}% / 50% 52% 48% 50%`
-  }
-
-  function next(i) { back = spot; at = i; build(); t = 0 }
-  function tick(now) {
-    frame = 0
-    const dt = Math.min((now - last) / 1000, .05); last = now; t += dt
-    if (t > plan.stop) next((at + 1) % scenes.length)
-    draw(); run()
-  }
-  function run() { if (!frame && seen && !paused && !calm.matches && !document.hidden) frame = requestAnimationFrame(tick) }
-  function start() { last = performance.now(); run() }
-  // Without motion, show the finished sentence.
-  function hold() { if (calm.matches) { t = plan.go + plan.glide + 2; draw() } }
-
-  // The bubble leans toward the mouse, and pops when it's clicked. A click anywhere else pauses.
-  const point = e => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
-  const near = e => { const [x, y] = point(e); return spot && Math.hypot(x - spot[0] - lean.x, y - spot[1] - lean.y) < plan.d * .56 }
-  el.parentElement.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { pointer = point(e); el.style.cursor = near(e) ? 'pointer' : '' } })
-  el.parentElement.addEventListener('pointerleave', () => { pointer = null })
-  el.onclick = e => {
-    if (near(e) && !calm.matches) { if (popped === null) popped = performance.now(); paused = false } else paused = !paused
-    start()
-  }
-  new IntersectionObserver(([e]) => { seen = e.isIntersecting; start() }).observe(el)
-  document.addEventListener('visibilitychange', start)
-  calm.addEventListener('change', () => { hold(); start() })
-  let width = 0
-  new ResizeObserver(() => { if (el.clientWidth !== width) { width = el.clientWidth; back = null; if (t < .8) t = .8; build(); draw() } }).observe(el)
-  build(); width = el.clientWidth; hold(); draw(); start()
-  // For checking single moments: imutterShow(1, 2.4)
-  window.imutterShow = (i, s) => { paused = true; back = null; at = i; build(); t = s; draw() }
 }
-if ($('[data-show]')) show($('[data-show]'))
+
+// Loops something, but only while it can be seen and isn't paused. A click pauses it.
+function loop(el, round) {
+  let seen = false, paused = false, go = []
+  const ok = () => seen && !paused && !document.hidden, wake = () => { if (ok()) go.splice(0).forEach(f => f()) }
+  const rest = async ms => { await wait(ms); while (!ok()) await new Promise(r => go.push(r)) }
+  new IntersectionObserver(([e]) => { seen = e.isIntersecting; wake() }, { threshold: .15 }).observe(el)
+  document.addEventListener('visibilitychange', wake)
+  el.addEventListener('click', e => { if (!e.target.closest('a, button')) { paused = !paused; el.classList.toggle('paused', paused); wake() } })
+  ;(async () => { await rest(0); while (!calm.matches) await round(rest) })()
+}
+
+// The start screen: somebody talks, and the clean version gets typed.
+const show = $('[data-show]')
+if (show) {
+  const shape = pour(show.parentElement), page = document.createElement('p')
+  const scenes = [['um, let’s meet Tuesday, wait, I meant Thursday', 'Let’s meet Thursday.'], ['that was so good, fire emoji', 'That was so good 🔥'], ['I can’t come. Scratch that. I’ll be there at 8', 'I’ll be there at 8.']]
+  $('.still', show).className = 'sr'
+  page.className = 'page-text'; page.setAttribute('aria-hidden', 'true'); show.append(page)
+  if (calm.matches) { shape.open(); shape.fill(scenes[0][0]); page.textContent = scenes[0][1] }
+  else loop(show.parentElement, async rest => {
+    for (const [said, typed] of scenes) {
+      page.textContent = ''; page.classList.remove('done')
+      await rest(700)
+      shape.open()
+      await rest(600)
+      for (const w of said.split(' ')) { shape.say(w); await rest(/[,.]$/.test(w) ? 380 : 200) }
+      await rest(550)
+      for (const w of typed.split(' ')) { const s = document.createElement('span'); s.textContent = w; page.append(page.firstChild ? ' ' : '', s); await rest(45) }
+      await rest(400)
+      shape.close(); page.classList.add('done')
+      await rest(2600)
+    }
+  })
+}
+
+// A little browser that does what it's told.
+const demo = $('[data-orders]')
+if (demo) {
+  const shape = pour(demo), tabs = $('.tabs', demo), title = $('.view b', demo)
+  const pick = i => { [...tabs.children].forEach((t, n) => t.classList.toggle('on', n === i)); title.textContent = tabs.children[i].textContent }
+  if (calm.matches) { shape.open(); shape.fill('Go to the tab about pizza'); pick(1) }
+  else loop(demo, async rest => {
+    const steps = [['Go to the tab about pizza', () => pick(1)], ['New tab', () => { const t = document.createElement('span'); t.className = 'fresh'; t.textContent = 'New tab'; tabs.append(t); pick(2) }], ['Full screen', () => demo.classList.add('full')]]
+    await rest(700)
+    for (const [said, act] of steps) {
+      shape.open()
+      await rest(550)
+      for (const w of said.split(' ')) { shape.say(w); await rest(210) }
+      await rest(450)
+      act()
+      await rest(350)
+      shape.close()
+      await rest(1400)
+    }
+    await rest(700)
+    demo.classList.remove('full')
+    await rest(600)
+    tabs.children[2].remove(); pick(0)
+  })
+}
 
 // Runs something the first time it's properly on screen. Without motion, the finished version just stays.
 const once = (el, go, part = .45) => {
@@ -159,8 +101,6 @@ const once = (el, go, part = .45) => {
   const o = new IntersectionObserver(([e]) => { if (e.isIntersecting) { o.disconnect(); go() } }, { threshold: part })
   o.observe(el)
 }
-const wait = ms => new Promise(r => setTimeout(r, ms))
-
 // The messy message, said out loud and cleaned up as it goes. The real words stay in the page for screen readers.
 const messy = $('.messy')
 if (messy && !calm.matches) {
@@ -228,7 +168,7 @@ if (both && !calm.matches) {
   }, .55)
 }
 
-// Words floating around inside a Mac as soft bubbles. Grab one, throw it, or click to pop it. They can't get out.
+// Words floating around inside a Mac as soft blobs. Grab one, throw it, or click to pop it. They can't get out.
 const mac = $('[data-mac]')
 if (mac) {
   const screen = $('.screen', mac), more = ['Hey Maya!', 'tbh', '7:30', 'uh,', 'glue', '😴', 'Friday', 'wait,'], K = 170, SPRING = 20, DAMP = 4.6
@@ -382,7 +322,7 @@ function water(el) {
     s.append(path); el.append(s); edges.push({ path, up })
   }
   $$('.hero, .head').forEach(el => edge(el)); $$('.styles, .trust').forEach(el => { edge(el, true); edge(el) })
-  const floats = $$('[data-float]').map(el => ({ el, k: +el.dataset.float, loose: el.classList.contains('drop') })), sinks = $$('[data-sink]').map(el => ({ el, k: +el.dataset.sink })), lid = $('.lid')
+  const floats = $$('[data-float]').map(el => ({ el, k: +el.dataset.float })), sinks = $$('[data-sink]').map(el => ({ el, k: +el.dataset.sink })), lid = $('.lid')
   let soft = scrollY, speed = 0, bend = 0, vb = 0, clock = 8, last = 0, frame = 0, mouse = null, mx = 0, tall = innerHeight, lidAt = 0, drawn = 0
   const place = el => { let y = 0; for (let e = el; e; e = e.offsetParent) y += e.offsetTop; return y }
   const rest = () => Math.min(34, innerWidth * .03)
@@ -394,12 +334,11 @@ function water(el) {
     curve(); go()
   }
   const move = () => {
-    const middle = soft + tall / 2, stretch = clamp(speed / 9000, -.14, .14)
+    const middle = soft + tall / 2
     for (const f of floats) {
       const far = f.at - middle
       if (Math.abs(far) > tall * 1.4) continue
-      f.el.style.translate = `${f.loose ? (mx * f.k * -34).toFixed(2) : 0}px ${(clamp(far, -tall, tall) * f.k).toFixed(2)}px`
-      if (f.loose) f.el.style.scale = `${1 - Math.abs(stretch) * .7} ${1 + Math.abs(stretch)}`
+      f.el.style.translate = `0 ${(clamp(far, -tall, tall) * f.k).toFixed(2)}px`
     }
     if (soft < tall * 1.3) for (const s of sinks) s.el.style.translate = `0 ${(Math.max(0, soft) * s.k).toFixed(2)}px`
     if (lid) lid.style.setProperty('--open', smooth((soft + tall * 1.02 - lidAt) / (tall * .42)).toFixed(4))
@@ -443,24 +382,18 @@ function water(el) {
 
 $$('.bars').forEach(b => { if (!calm.matches) { b.classList.add('ready'); once(b, () => b.classList.add('playing'), .8) } })
 
-// The bubble on its own: click to pop it, and it blows itself back up.
-const pool = $('[data-pop]')
+// The shape on its own: click to make it slide away and back.
+const pool = $('[data-pool]')
 if (pool) {
-  const b = $('.bubble', pool)
-  let busy = false
-  const grow = () => b.animate([0, .06, .12, .2, .3, .4, .5, .62, .75, .88, 1].map(k => {
-    const s = Math.max(0, settle(k * 1.3)), w = .16 * Math.exp(-4 * k) * Math.cos(k * 26)
-    return { offset: k, transform: `scale(${s * (1 - w)}, ${s * (1 + w)})` }
-  }), { duration: 900, fill: 'forwards' })
+  const shape = pour(pool), lines = ['Hi!', 'Um, hello again', 'Okay, last one', 'Just kidding']
+  let at = 0, busy = false
+  shape.open(); shape.fill(lines[0])
   pool.onclick = async () => {
     if (busy) return
-    busy = true
-    if (calm.matches) { b.style.visibility = 'hidden'; await new Promise(r => setTimeout(r, 500)); b.style.visibility = '' }
-    else {
-      await b.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.09)', offset: .36, easing: 'cubic-bezier(.6, 0, 1, .6)' }, { transform: 'scale(0, 0)' }], { duration: 220, fill: 'forwards' }).finished
-      await new Promise(r => setTimeout(r, 450))
-      await grow().finished
-    }
+    busy = true; at = (at + 1) % lines.length
+    shape.close(); await wait(calm.matches ? 100 : 600)
+    shape.open(); await wait(350)
+    for (const w of lines[at].split(' ')) { shape.say(w); await wait(calm.matches ? 0 : 190) }
     busy = false
   }
 }
@@ -480,17 +413,22 @@ if (links.length) {
 // A real run of iMutter, with its real times.
 const replay = $('[data-replay]')
 if (replay) {
-  const log = [[.69, 'We'], [.86, 'We need'], [1.39, 'We need paper'], [1.57, 'We need paper and'], [1.91, 'We need paper and tape'], [2.4, 'We need paper and tape Change'], [2.71, 'We need paper and tape Change tape'], [2.86, 'We need paper and tape Change tape to'], [3.48, 'We need paper and tape Change tape to glue'], [3.78, 'We need paper and glue.']]
+  const log = [[.36, 'We'], [.64, 'need'], [1.09, 'paper and'], [1.54, 'tape.'], [2.12, 'Change'], [2.42, 'tape to'], [2.85, 'glue']], done = 3.1, final = 'We need paper and glue.'
   const text = $('.text', replay), time = $('.time', replay), again = $('button', replay)
+  const shape = pour(replay)
   let run = 0
   const play = () => {
     const id = ++run, start = performance.now()
+    let at = 0
+    shape.open(); text.textContent = ''
     requestAnimationFrame(function step(now) {
       if (id !== run) return
-      const t = Math.max(0, now - start) / 1000, i = log.findLastIndex(l => l[0] <= t)
-      text.textContent = i < 0 ? '…' : log[i][1]
-      time.textContent = Math.min(t, 3.8).toFixed(1) + ' s'
-      if (t < 3.8) requestAnimationFrame(step)
+      const t = Math.max(0, now - start) / 1000
+      while (at < log.length && log[at][0] <= t) log[at++][1].split(' ').forEach(w => shape.say(w))
+      time.textContent = Math.min(t, done).toFixed(1) + ' s'
+      if (t < done) return requestAnimationFrame(step)
+      text.textContent = final
+      setTimeout(() => { if (id === run) shape.close() }, 500)
     })
   }
   text.setAttribute('aria-hidden', 'true')

@@ -11,6 +11,7 @@ actor LanguageModel {
     private var key = ""
     private var starting: Task<Void, Error>?
     private var lastUse = Date()
+    private var warmFor: String?
 
     /// Macs with 8 GB have little to spare, so the model is unloaded sooner there.
     static let isSmallMac = ProcessInfo.processInfo.physicalMemory <= 8 << 30 || ProcessInfo.processInfo.environment["IMUTTER_SMALL"] != nil
@@ -66,8 +67,9 @@ actor LanguageModel {
         throw Trouble(errorDescription: "The language model didn’t start.")
     }
 
+    // Cleaned text is mostly the same words again, so guessing the next few from what was said makes answers twice as quick.
     private static var extras: [String] {
-        ProcessInfo.processInfo.environment["IMUTTER_LLAMA"].map { $0.split(separator: " ").map(String.init) } ?? ["--spec-type", "ngram-simple"]
+        ProcessInfo.processInfo.environment["IMUTTER_LLAMA"].map { $0.split(separator: " ").map(String.init) } ?? ["--spec-type", "ngram-simple", "--spec-ngram-simple-size-n", "1", "--spec-ngram-simple-size-m", "5"]
     }
 
     func unload() {
@@ -75,6 +77,15 @@ actor LanguageModel {
         lifeline = nil
         process = nil
         address = nil
+        warmFor = nil
+    }
+
+    /// The model remembers one set of instructions at a time.
+    func warmUp(_ prompt: [[String: String]], as kind: String = "clean") async throws {
+        try await load()
+        guard warmFor != kind else { return }
+        warmFor = kind
+        _ = try? await ask(prompt + [["role": "user", "content": "Hi."]], longest: 8)
     }
 
     /// Bytes of memory the model is using right now: its own, plus the parts of its file that are loaded.

@@ -1,0 +1,24 @@
+browser	Close this page.	closeTab
+browser	Exit out of this tab please.	closeTab
+browser	Show me the tab about the science fair.	tab science fair
+browser	Go to my email tab.	tab email
+browser	Reopen the tab I just closed.	reopenTab
+	Have this window take up the full screen.	fullscreen
+	Un-fullscreen.	leaveFullscreen
+	Open up Notes.	open Notes
+	Hey, can you open Safari for me?	open Safari
+	Please minimize this window.	minimize
+	Bye, talk later, enter.	send: Bye, talk later.
+	That works for me send it	send: That works for me.
+	Happy to help! Send it.	send: Happy to help!
+	I'm not sure we should send it.	type
+	The rocket is ready, and tomorrow they send it.	type
+	Open your mail when you get home.	type
+	Close the window before it rains.	type
+	Open a tab at the snack bar.	type
+	Go to the last page of the packet.	type
+	My favorite app is Spotify.	type
+	We need full screen for the movie.	type
+	Go to Chrome, then new tab.	open Google Chrome + newTab
+	Bring up the messages app.	open Messages
+	No entry without a pass. Please enter.	type

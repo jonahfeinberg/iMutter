@@ -10,6 +10,14 @@ enum Checks {
         do {
             switch rest.first {
             case "text": try await text(rest[1])
+            case "screen": for file in rest.dropFirst() { try await screen(file) }
+            case "look": await look()
+            case "edge": await edge(rest[1])
+            case "edit": try await edit(rest[1])
+            case "spoken": await spoken()
+            case "orders": try await orders(rest[1])
+            case "hold": try await hold(Array(rest.dropFirst()))
+            case "shape": try await shape(rest[1])
             case "audio": for file in rest.dropFirst() { try await audio(file) }
             case "flow": for file in rest.dropFirst() { try await flow(file) }
             case "letgo": for file in rest.dropFirst() { try await letgo(file) }
@@ -24,7 +32,6 @@ enum Checks {
             case "memory": try await memory()
             case "move": await move(rest[1])
             case "uninstall": await uninstall(everything: rest.count > 1 && rest[1] == "all")
-            case "bubble": await bubble(rest[1])
             case "scenes": await scenes(rest[1])
             default: print("Say what to check: text, audio, flow, windows or type.")
             }
@@ -35,8 +42,7 @@ enum Checks {
     private static func text(_ path: String) async throws {
         var start = Date()
         try await LanguageModel.shared.load()
-        var rules = CleanRules()
-        rules.code = true
+        let rules = CleanRules()
         _ = try await Cleaner.clean("Hello there.", rules)
         print(String(format: "ready in %.1f s", Date().timeIntervalSince(start)))
         var right = 0, total = 0, times: [Double] = []
@@ -65,6 +71,9 @@ enum Checks {
         _ = try await Cleaner.clean("Hello there.", rules)
         let listener = LiveListener(), composer = Composer(rules: rules), start = Date()
         var at = 0, steady = Steady(), last = "", rewrites = 0
+        composer.makesParagraphs = true
+        var printed = "", tried = ""
+        await Cleaner.warmUp(rules)
         func show() {
             let text = Rules.finish(composer.text, choices: choices, place: Place(), isFinal: false).text
             guard text != last else { return }
@@ -78,11 +87,26 @@ enum Checks {
             let now = min(all.count, Int(Date().timeIntervalSince(start) * 16000))
             await listener.add(Array(all[at..<now]))
             at = now
+            if let heard = try await listener.read() {
+                composer.hear(Rules.heard(steady.take(heard), choices, Place()), quiet: heard.quiet)
+                show()
+                if heard.quiet >= 0.8, heard.text != tried { tried = heard.text; if let text = await composer.printable({ Spoken.beforeEnter($0, sendIt: true, pressEnter: true) ?? $0 }), text != printed { printed = text; composer.didPrint(text); print(String(format: "TYPES at %.2f, %.2f s into the pause:", Date().timeIntervalSince(start), heard.quiet), text) } }
+            }
+            try await Task.sleep(for: .milliseconds(90))
+        }
+        // Nobody lets go in the same instant they stop talking.
+        let letGo = Date().addingTimeInterval(0.35)
+        while Date() < letGo {
+            await listener.add([Float](repeating: 0, count: 1440))
             if let heard = try await listener.read() { composer.hear(Rules.heard(steady.take(heard), choices, Place()), quiet: heard.quiet); show() }
             try await Task.sleep(for: .milliseconds(90))
         }
-        let began = Date(), heard = try await listener.finish()
-        let text = Rules.finish(await composer.finish(Rules.heard(heard.text, choices, Place()), finalCheck: true), choices: choices, place: Place()).text
+        let began = Date()
+        composer.prepare()
+        // The app also waits this long for the last sound to arrive.
+        try await Task.sleep(for: .milliseconds(120))
+        let heard = try await listener.finish()
+        let text = Rules.finish(await composer.finish({ Spoken.beforeEnter($0, sendIt: true, pressEnter: true) ?? $0 }(Rules.heard(heard.text, choices, Place()))), choices: choices, place: Place()).text
         print("FINAL", text, String(format: "(%.2f s after letting go, %d live rewrites)", Date().timeIntervalSince(began), rewrites))
     }
 
@@ -192,8 +216,8 @@ enum Checks {
     @MainActor
     private static func scenes(_ folder: String) async {
         let show = VStack(spacing: 0) {
-            QuoteShow(examples: Scenes.hello, bubble: 152, type: 54).frame(height: 330)
-            HStack(spacing: 0) { QuoteShow(examples: Scenes.privacy, bubble: 150, type: 48).frame(width: 450); SpokenShow(examples: Scenes.live, quoteSize: 21) { $0.frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading).padding().background(.white) }.padding(20) }.frame(height: 300)
+            QuoteShow(examples: Scenes.hello, type: 54).frame(height: 330)
+            HStack(spacing: 0) { QuoteShow(examples: Scenes.privacy, type: 48).frame(width: 450); SpokenShow(examples: Scenes.live, quoteSize: 21) { $0.frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading).padding().background(.white) }.padding(20) }.frame(height: 300)
         }.frame(width: 900).background(Color(red: 0.75, green: 0.89, blue: 1))
         let window = NSWindow(contentRect: .init(x: 100, y: 100, width: 900, height: 630), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -211,51 +235,12 @@ enum Checks {
         window.close()
     }
 
-    /// Pictures of the bubble floating in and popping, over some words.
-    @MainActor
-    private static func bubble(_ folder: String) async {
-        final class Say { var state = Dictation.State.idle }
-        let say = Say(), size: CGFloat = 80, side = size * BubbleView.room
-        let window = NSWindow(contentRect: .init(x: 200, y: 200, width: side, height: side), styleMask: .borderless, backing: .buffered, defer: false)
-        let back = NSTextField(labelWithString: "um, let’s meet Tuesday, wait, I meant Thursday"), root = NSView(frame: .init(x: 0, y: 0, width: side, height: side)), view = BubbleView(size: size) { (say.state, 0.3) }
-        back.font = .systemFont(ofSize: 30, weight: .bold)
-        back.textColor = NSColor(red: 0.05, green: 0.15, blue: 0.4, alpha: 1)
-        back.maximumNumberOfLines = 0
-        back.preferredMaxLayoutWidth = side - 10
-        back.frame = .init(x: 8, y: 0, width: side - 10, height: side - 6)
-        window.backgroundColor = NSColor(red: 0.8, green: 0.91, blue: 1, alpha: 1)
-        window.isReleasedWhenClosed = false
-        window.level = .floating
-        root.addSubview(back)
-        root.addSubview(view)
-        window.contentView = root
-        window.orderFrontRegardless()
-        try? await Task.sleep(for: .milliseconds(500))
-        // Exact frames, 1/40 of a second apart.
-        view.setRunning(false)
-        for (name, state) in [("a-open", Dictation.State.listening), ("b-close", .idle)] {
-            say.state = state
-            for i in 0..<21 {
-                for _ in 0..<3 { view.advance(0.025 / 3) }
-                CATransaction.flush()
-                try? await Task.sleep(for: .milliseconds(60))
-                let p = Process()
-                p.executableURL = URL(filePath: "/usr/sbin/screencapture")
-                p.arguments = ["-x", "-o", "-l", "\(window.windowNumber)", folder + "/\(name)-" + String(format: "%02d", i) + ".png"]
-                try? p.run()
-                while p.isRunning { try? await Task.sleep(for: .milliseconds(10)) }
-            }
-            for _ in 0..<60 { view.advance(0.02) }
-        }
-        window.close()
-    }
-
     /// Saves a picture of every settings page and setup step.
     @MainActor
     private static func windows(_ folder: String, only: String) async {
         if ProcessInfo.processInfo.environment["FN"] != nil { Settings.shared.choices.talkKey = .fnAlone }
         func shoot(_ name: String) async {
-            try? await Task.sleep(for: .milliseconds(450))
+            try? await Task.sleep(for: .milliseconds(Int(ProcessInfo.processInfo.environment["WAIT"] ?? "") ?? 450))
             guard let window = NSApp.windows.first(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { print("no window for", name); return }
             let process = Process()
             process.executableURL = URL(filePath: "/usr/sbin/screencapture")
@@ -530,5 +515,245 @@ enum Checks {
         await wait(100) { status() == .ready || { if case .failed = status() { true } else { false } }() }
         show("finished:")
         cancel(); show("cancel when done:")
+    }
+
+    /// What was heard, what's on screen, and what it should become.
+    @MainActor
+    private static func screen(_ path: String) async throws {
+        let rules = CleanRules()
+        await Cleaner.warmUp(rules)
+        var right = 0, total = 0, times: [Double] = []
+        for line in try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let parts = line.components(separatedBy: "\t")
+            guard parts.count == 3 else { continue }
+            let matcher = SoundMatcher(Screen.terms(in: parts[1])), said = matcher.fixed(Rules.heard(parts[0], Choices(), Place())), maybes = matcher.maybes(said), start = Date()
+            let got = Cleaner.needsModel(said, rules) || !maybes.isEmpty ? try await Cleaner.clean(said, rules, maybes: maybes) : said
+            if got != said || !maybes.isEmpty { times.append(Date().timeIntervalSince(start)) }
+            let same = parts[2].components(separatedBy: "|").contains(got)
+            total += 1
+            right += same ? 1 : 0
+            if !same || ProcessInfo.processInfo.environment["ALL"] != nil { print(same ? "ok" : "DIFF", "\n  said \(parts[0])\n  want \(parts[2])\n  got  \(got)\n  maybe \(maybes.map { $0.heard + " → " + $0.word }), terms \(Screen.terms(in: parts[1]))") }
+        }
+        print("\(right)/\(total) right;", String(format: "model used %d times, slowest %.2f s", times.count, times.max() ?? 0))
+    }
+
+    /// The black shape, moment by moment: opening, words landing, a message, and closing. Pictures are taken inside the app, so nothing else is in them.
+    @MainActor
+    private static func edge(_ folder: String) async {
+        for side in Choices.Side.allCases {
+            let model = EdgeModel(), size = NSSize(width: 320, height: 330)
+            model.side = side
+            model.top = side == .top ? 32 : 40
+            model.level = { 0.5 }
+            let window = NSWindow(contentRect: .init(origin: .init(x: 120, y: 200), size: size), styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: EdgeWindowView(model: model).background(Color(red: 0.72, green: 0.86, blue: 1)))
+            window.orderFrontRegardless()
+            func shoot(_ name: String, count: Int = 1) async {
+                for i in 0..<count {
+                    let p = Process()
+                    p.executableURL = URL(filePath: "/usr/sbin/screencapture")
+                    p.arguments = ["-x", "-o", "-l", "\(window.windowNumber)", folder + "/\(side.rawValue)-\(name)\(i).png"]
+                    try? p.run()
+                    try? await Task.sleep(for: .milliseconds(70))
+                }
+                // The pictures are taken a moment later than asked.
+                try? await Task.sleep(for: .milliseconds(900))
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+            model.isOn = true
+            await shoot("a", count: side == .right ? 6 : 1)
+            (model.showsEnd, model.text) = (true, "Let’s meet")
+            await shoot("b")
+            model.text = "Let’s meet Thursday at the park, and bring the blue folder with the drawings in it"
+            await shoot("c", count: side == .right ? 5 : 1)
+            await shoot("d")
+            model.text += " so we can look at them together before the show starts at seven thirty and everybody gets there"
+            try? await Task.sleep(for: .milliseconds(700))
+            await shoot("e")
+            (model.showsEnd, model.title, model.text, model.button) = (false, "Changed to", "Could you please send me the file?", "Undo")
+            try? await Task.sleep(for: .milliseconds(700))
+            await shoot("f")
+            (model.title, model.text, model.button, model.isError) = ("", "The microphone didn’t start.", nil, true)
+            await shoot("g")
+            model.isOn = false
+            await shoot("h", count: side == .right ? 5 : 1)
+            window.close()
+        }
+    }
+
+    /// Selected text, what was said about it, and what has to be true of the result.
+    private static func edit(_ path: String) async throws {
+        try await LanguageModel.shared.load()
+        await Editor.warmUp()
+        var right = 0, total = 0, slowest = 0.0
+        for line in try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.components(separatedBy: "\t").map { $0.replacingOccurrences(of: "\\n", with: "\n") }
+            guard p.count == 3 else { continue }
+            let start = Date(), got = try await Editor.edit(p[0], spoken: p[1])
+            slowest = max(slowest, Date().timeIntervalSince(start))
+            let low = got.lowercased(), wrong = p[2].components(separatedBy: "; ").filter { rule in
+                let parts = rule.split(separator: ":", maxSplits: 1).map(String.init), value = parts.count > 1 ? parts[1] : "", list = value.lowercased().components(separatedBy: ",")
+                return switch parts[0] {
+                case "is": squash(got) != squash(value)
+                case "has": !list.allSatisfy { $0.components(separatedBy: "|").contains(where: low.contains) }
+                case "no": list.contains(where: low.contains)
+                case "shorter": got.count >= p[0].count
+                case "longer": got.count <= p[0].count
+                case "list": got.split(separator: "\n").filter { Phrase.matches(#"^\s*(-|•|\d+\.) "#, String($0)) }.count != Int(value)
+                case "changed": got == p[0]
+                default: true
+                }
+            }
+            total += 1
+            right += wrong.isEmpty ? 1 : 0
+            if !wrong.isEmpty || ProcessInfo.processInfo.environment["ALL"] != nil { print(wrong.isEmpty ? "ok" : "DIFF \(wrong)", "\n  had  \(p[0])\n  said \(p[1])\n  got  \(got)") }
+        }
+        print("\(right)/\(total) right;", String(format: "slowest %.2f s", slowest))
+    }
+
+    @MainActor private static func spoken() {
+        var right = 0, total = 0
+        func same(_ said: String, _ want: String?) {
+            let got = Spoken.beforeEnter(said, sendIt: false, pressEnter: true)
+            total += 1
+            if got == want { right += 1 } else { print("DIFF enter:", said, "→", got ?? "nil", "wanted", want ?? "nil") }
+        }
+        same("See you at six. Press enter.", "See you at six.")
+        same("See you at six, press enter.", "See you at six.")
+        same("Be there in five press enter", "Be there in five.")
+        same("Are you coming? Hit enter.", "Are you coming?")
+        same("Press enter.", "")
+        same("Sounds good, press return", "Sounds good.")
+        for talk in ["To save it, press enter.", "Then you just press enter.", "Don't press enter.", "Type your name, then press enter.", "Type your password. Then press enter.", "I told you to press enter.", "If it asks, hit enter.", "Press enter to keep going.", "When you're done, press enter.", "Click the box and press enter."] { same(talk, nil) }
+        var c = Choices(), mail = Place(bundle: "com.apple.mail")
+        func finish(_ s: String, _ place: Place, _ want: String) { total += 1; let got = Rules.finish(s, choices: c, place: place).text; if got == want { right += 1 } else { print("DIFF finish:", got.debugDescription, "wanted", want.debugDescription) } }
+        finish("Hi Sam, are you free on Friday? I'm gonna be in town. Thanks, Maya.", mail, "Hi Sam,\n\nAre you free on Friday? I'm going to be in town.\n\nThanks,\nMaya")
+        finish("Hi Sam, are you free?", Place(bundle: "com.apple.Notes"), "Hi Sam, are you free?")
+        finish("I gotta go. Yeah, it's kinda late.", mail, "I have to go. Yes, it's kind of late.")
+        finish("I need to add a new paragraph about dogs.", Place(), "I need to add a new paragraph about dogs.")
+        finish("They have a new line of shoes.", Place(), "They have a new line of shoes.")
+        finish("First part. New paragraph. Second part.", Place(), "First part\n\nSecond part.")
+        finish("Please go to JonahFeinberg.com.", Place(), "Please go to jonahfeinberg.com.")
+        finish("JonahFeinberg.com is mine. So is Docs.JonahFeinberg.com, and Help@LumenDesk.com.", Place(), "jonahfeinberg.com is mine. So is docs.jonahfeinberg.com, and help@lumendesk.com.")
+        finish("I saw Tom. Come here. The U.S. Company won.", Place(), "I saw Tom. Come here. The U.S. Company won.")
+        // What's on screen can have capitals.
+        let seen = SoundMatcher(["JonahFeinberg.com"]).fixed(Rules.heard("Please go to Jonah Feinberg dot com.", c, Place()))
+        finish(seen, Place(), "Please go to jonahfeinberg.com.")
+        mail.box = .search
+        finish("Hi Sam, are you free?", mail, "Hi Sam, are you free?")
+        c.styles[2].tone = .relaxed
+        finish("I am here and I do not mind. Yes, it is.", Place(), "I'm here and I don't mind. Yes, it is.")
+        print("spoken \(right)/\(total) right")
+    }
+
+    static let someApps = ["Google Chrome", "Safari", "Spotify", "Notes", "Messages", "Mail", "Music", "Photos", "Pages", "Calendar", "Home", "Maps", "Preview", "Discord", "Visual Studio Code", "Xcode", "System Settings", "Finder", "zoom.us", "App Store", "Canvas", "Steam", "1Password", "Terminal", "Keynote", "Books", "News"].map { Order.App(name: $0, path: "/Applications/\($0).app") }
+
+    /// Lines of: where | what's before the cursor, tab, said, tab, what should happen. "type" means it's just words.
+    /// Holds the keys down through some recordings with breaks between them. Shows when things are done, taken back and typed. Nothing really happens.
+    @MainActor private static func hold(_ files: [String]) async throws {
+        guard Paths.pretend("IMUTTER_HOME") != nil else { return print("Only for test copies.") }
+        Settings.shared.choices.sounds = .off
+        Settings.shared.choices.pausesMusic = false
+        Settings.shared.choices.usesNearbyText = false
+        try await SpeechEngine.shared.load()
+        try await LanguageModel.shared.load()
+        await Cleaner.warmUp(CleanRules())
+        let d = Dictation.shared, start = Date(), rest = files.filter { $0 != "click" && $0 != "early" }
+        func log(_ s: String) { print(String(format: "%5.2f", Date().timeIntervalSince(start)), s) }
+        var all: [Float] = [], ends: [Double] = []
+        for file in rest { all += try samples(file); ends.append(Double(all.count) / 16000); all += [Float](repeating: 0, count: 16000 * 25 / 10) }
+        print("words end at", ends.map { String(format: "%.2f", $0) }.joined(separator: ", "))
+        nonisolated(unsafe) var at = 0
+        let sound = all
+        Microphone.feed = { let now = Int(Date().timeIntervalSince(start) * 16000), from = min(at, sound.count), to = min(max(now, from), sound.count); at = to; return Array(sound[from..<to]) }
+        TypingField.pretend = { log("typed: \($0.isEmpty ? "(erased)" : $0)") }
+        Actions.pretend = { orders in
+            log("DID \(orders.map(name).joined(separator: " + "))")
+            return (.done("Did it"), { log("TOOK BACK \(orders.map(name).joined(separator: " + "))"); return true })
+        }
+        d.start()
+        // "early" lets go right after the last word. "click" presses the button after the first break.
+        let last = files.contains("early") ? ends.last! + 0.15 : Double(all.count) / 16000
+        var clicked = !files.contains("click")
+        while Date().timeIntervalSince(start) < last {
+            if !clicked, Date().timeIntervalSince(start) > ends[0] + 2, d.notice?.button != nil { clicked = true; log("click"); d.pressNotice() }
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+        log("let go, \(d.state)")
+        d.stop()
+        for _ in 0..<60 { if d.state == .idle { break }; try? await Task.sleep(for: .milliseconds(50)) }
+        try? await Task.sleep(for: .milliseconds(300))
+        log("done, \(d.state) \(d.notice?.text ?? "")")
+    }
+
+    @MainActor private static func orders(_ path: String) async throws {
+        try await LanguageModel.shared.load()
+        let rules = CleanRules()
+        await Cleaner.warmUp(rules)
+        var right = 0, total = 0, asked = 0, slowest = 0.0
+        for line in try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").map(String.init) where !line.hasPrefix("#") {
+            let part = line.components(separatedBy: "\t")
+            guard part.count == 3 else { print("BAD LINE", line); continue }
+            var around = Order.Around(apps: someApps)
+            let place = part[0].split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+            around.isBrowser = place[0].contains("browser")
+            around.hasSelection = place[0].contains("selected")
+            around.hasDraft = place[0].contains("draft")
+            around.before = place.count > 1 ? place[1] : nil
+            let start = Date()
+            var got = "type"
+            if place[0].contains("did"), let regret = Order.regrets(part[1]) { got = regret == .type ? "take back, type" : "take back" }
+            else if let found = Order.read(part[1], around) { got = found.map(Self.name).joined(separator: " + ") }
+            else if Order.isUnclear(part[1], around) { asked += 1; if let found = await Order.ask(part[1], around, rules) { got = found.map(Self.name).joined(separator: " + ") } }
+            else if let kept = Spoken.beforeEnter(part[1], sendIt: true, pressEnter: true) { got = "send: " + kept }
+            else if let maybe = Spoken.maybeEnter(part[1], sendIt: true, pressEnter: true) { asked += 1; if await Order.endsWithSending(part[1], rules) { got = "send: " + maybe.before } }
+            slowest = max(slowest, Date().timeIntervalSince(start))
+            total += 1
+            if got == part[2] { right += 1 } else { print("DIFF [\(part[0])] \(part[1]) → \(got), wanted \(part[2])") }
+        }
+        // Which tab, from titles alone.
+        let titles = ["Domino's | Order Pizza Online", "Inbox (12) - Gmail", "YouTube", "Khan Academy | Free Online Courses", "Humpback whale - Wikipedia", "Google Flights - Boston to Denver", "Apple"]
+        for (about, want) in [("pizza", 0), ("my email", 1), ("you tube", 2), ("whales", 4), ("the plane tickets", 5), ("math lessons", 3), ("basketball scores", nil), ("Gmail", 1)] as [(String, Int?)] {
+            let got = await Tabs.pick(about, titles)
+            total += 1
+            if got == want { right += 1 } else { print("DIFF tab about \(about) → \(got ?? -1)") }
+        }
+        let mine = Actions.apps()
+        print("apps on this Mac: \(mine.count);", ["chrome", "settings", "notes", "finder", "vs code", "the door"].map { "\($0) = \(Order.app($0, mine)?.name ?? "none")" }.joined(separator: ", "))
+        print("orders \(right)/\(total) right; model used \(asked) times, slowest \(String(format: "%.2f", slowest)) s")
+    }
+
+    private static func name(_ o: Order) -> String {
+        switch o {
+        case .move(let m): "\(m)"
+        case .open(let a): "open " + a.name
+        case .quit(let a): "quit " + (a?.name ?? "this")
+        case .site(let s): "site " + s
+        case .tab(let s): "tab " + s
+        case .tabNumber(let n): "tab #\(n)"
+        }
+    }
+
+    /// Paragraphs and formal wording for each line of a file, to read over.
+    private static func shape(_ path: String) async throws {
+        try await LanguageModel.shared.load()
+        let rules = CleanRules()
+        await Cleaner.warmUp(rules)
+        for line in try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").map(String.init) {
+            let start = Date(), long = Cleaner.splits(line) != nil, got = long ? await Cleaner.paragraphs(line, rules) : await Cleaner.formal(line, rules)
+            print(long ? "PARAGRAPHS" : "FORMAL", String(format: "%.2f s", Date().timeIntervalSince(start)), long ? got.replacingOccurrences(of: "\n\n", with: "\n   ¶ ") : line + "\n   → " + got)
+        }
+    }
+
+    /// What iMutter sees in the app that's in front three seconds from now. Needs Accessibility.
+    @MainActor
+    private static func look() async {
+        guard AX.isAllowed else { return print("Needs Accessibility.") }
+        try? await Task.sleep(for: .seconds(3))
+        guard let field = TypingField() else { return print("Nothing is in front.") }
+        let start = Date(), screen = await Screen.read(field.element, pid: field.pid), middle = Date(), terms = Screen.terms(in: screen.text) + screen.owners(app: field.place.appName)
+        print(field.place.appName, "site:", screen.site, "box:", screen.box, "letters:", screen.text.count, String(format: "read %.0f ms, words %.0f ms", middle.timeIntervalSince(start) * 1000, Date().timeIntervalSince(middle) * 1000))
+        print(terms.joined(separator: ", "))
     }
 }

@@ -12,6 +12,9 @@ struct WritingStyle: Codable, Identifiable, Hashable, Sendable {
     var example: String
     /// Short forms to use, like "bc" for "because".
     var short: [String: String]?
+    var tone: Tone?
+    /// Emails are neat unless the person picked something else.
+    var feel: Tone { tone ?? (name == "Email" ? .neat : .mine) }
 
     private var plain: String { example.replacingOccurrences(of: "’", with: "'") }
     private func has(_ pattern: String) -> Bool { plain.range(of: pattern, options: .regularExpression) != nil }

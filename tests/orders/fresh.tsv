@@ -1,0 +1,57 @@
+browser	Okay, now open up a new tab for me.	newTab
+browser	Get rid of this tab.	closeTab
+browser	Close out of this website.	closeTab
+browser	Take me to the tab with my math homework.	tab math homework
+browser	Switch over to the Gmail tab.	tab Gmail
+browser	Can you find the tab about flights to Denver?	tab flights to Denver
+browser	Tab number four?	type
+browser	Previous tab.	lastTab
+browser	Refresh the page please.	reload
+browser	Take me back to the last page I was looking at.	back
+	Pull up Discord.	open Discord
+	Launch Steam.	open Steam
+	Go back to Safari.	open Safari
+	Open system settings.	open System Settings
+	Open the calendar app.	open Calendar
+	Open the App Store.	open App Store
+	Could you pull up my photos on the screen?	open Photos
+	Close Discord.	quit Discord
+	Make the screen bigger so this window fills all of it.	fullscreen
+	Get out of full screen mode.	leaveFullscreen
+	Open a new window.	newWindow
+	Hit enter.	enter
+notes|Dear Sam	Paste it here.	paste
+	Zoom out.	smaller
+	Scroll all the way down to the bottom of the page.	bottom
+	Love you, see you tonight. Send.	send: Love you, see you tonight.
+	What time is practice? Enter.	send: What time is practice?
+	Tell Grandma I said hi, send it	send: Tell Grandma I said hi.
+	Running ten minutes late, enter.	send: Running ten minutes late.
+	Can you proofread it before you send it?	type
+	Grab the package from the porch and send it.	type
+	Only one person at a time can enter.	type
+	I need you to press send.	type
+	Turn left and enter.	type
+	Close the garage door.	type
+	Open your book to page nine.	type
+	Leave the window open tonight.	type
+	Show me the page you were talking about.	type
+	Go to the park with Theo.	type
+	Open Pages when you get a chance.	type
+	Take the photos home.	type
+	Put the notes in my backpack.	type
+	Get home before dinner.	type
+	Make the page numbers bigger.	type
+	The site needs a new tab.	type
+	You should try full screen.	type
+	Save me a seat.	type
+	Copy the notes from the board.	type
+	Start the music at eight.	type
+	Go to page ten.	type
+	Switch to the other window seat.	type
+messages|	Submit it.	type
+messages|I want to	go to Safari.	type
+	I'll open Chrome later.	type
+	Move the maps to the car.	type
+	Close the tab at the bar.	type
+	Hide the presents.	type

@@ -12,13 +12,20 @@ struct Place: Sendable {
     /// Text just after the cursor.
     var after: String?
     var nearbyNames: [String] = []
+    /// The website, for browsers.
+    var site = ""
+    var box = Screen.Box.text
 
     static let codeApps: Set<String> = ["com.microsoft.VSCode", "com.apple.dt.Xcode", "com.todesktop.230313mzl4w4u92", "dev.zed.Zed", "com.sublimetext.4", "com.jetbrains.intellij", "com.jetbrains.pycharm", "com.panic.Nova"]
     static let terminals: Set<String> = ["com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "dev.warp.Warp-Stable", "net.kovidgoyal.kitty"]
-    var isCode: Bool { Self.codeApps.contains(bundle) || isTerminal }
+    var isCode: Bool { Self.codeApps.contains(bundle) || isTerminal || isOn(["replit.com", "github.dev", "vscode.dev", "leetcode.com", "codesandbox.io", "stackblitz.com", "colab.research.google.com", "codepen.io"]) }
+    private func isOn(_ sites: [String]) -> Bool { !site.isEmpty && sites.contains { site == $0 || site.hasSuffix("." + $0) } }
+    /// Where people text or write email in a browser.
+    var isChatSite: Bool { isOn(["discord.com", "web.whatsapp.com", "messenger.com", "instagram.com", "messages.google.com", "web.telegram.org", "web.snapchat.com", "x.com", "twitter.com", "threads.net", "threads.com"]) }
+    var isMailSite: Bool { isOn(["mail.google.com", "outlook.live.com", "outlook.office.com", "outlook.office365.com", "mail.yahoo.com", "mail.proton.me", "icloud.com"]) }
     var isTerminal: Bool { Self.terminals.contains(bundle) }
     var format: Format {
-        if ["com.hnc.Discord", "md.obsidian", "com.tinyspeck.slackmacgap", "com.anthropic.claudefordesktop", "com.openai.chat"].contains(bundle) { return .markdown }
+        if ["com.hnc.Discord", "md.obsidian", "com.tinyspeck.slackmacgap", "com.anthropic.claudefordesktop", "com.openai.chat"].contains(bundle) || isOn(["discord.com", "github.com", "claude.ai", "chatgpt.com", "app.slack.com", "reddit.com", "gemini.google.com", "stackoverflow.com"]) { return .markdown }
         if ["com.apple.Notes", "com.apple.mail", "com.apple.TextEdit", "com.apple.iWork.Pages", "com.microsoft.Word", "com.microsoft.Outlook"].contains(bundle) { return .rich }
         return .plain
     }
@@ -39,13 +46,15 @@ enum Rules {
     static func finish(_ text: String, choices c: Choices, place: Place, clipboard: String? = nil, isFinal: Bool = true, literal: Bool = false) -> Result {
         var s = fixNames(text, c, place)
         if !literal {
+            // The screen may show an address with capitals, but nobody types it that way.
+            s = small(s, keeping: Set(c.words.map(\.word)))
             s = snippets(s, c)
-            if c.emoji { s = emoji(s) }
+            s = emoji(s)
             // No period after an emoji.
             s = Phrase.replace(#"([\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]\x{FE0F}?)\.(?=\s|$)"#, in: s) { $0[1] }
             if let clipboard { s = Phrase.replace(#"\b(paste|insert) (my |the )?clipboard( here)?\b"#, in: s) { _ in clipboard } }
-            s = Phrase.replace(#"[,.]?\s*\bnew paragraph\b[,.]?\s*"#, in: s) { _ in "\n\n" }
-            s = Phrase.replace(#"[,.]?\s*\bnew ?line\b[,.]?\s*"#, in: s) { _ in "\n" }
+            s = Phrase.replace(#"[,.]?(?:\s+|^)"# + Spoken.about + #"\bnew paragraph\b(?! (?:about|for|on|that|with)\b)[,.]?\s*"#, in: s) { _ in "\n\n" }
+            s = Phrase.replace(#"[,.]?(?:\s+|^)"# + Spoken.about + #"\bnew ?line\b(?! of\b)[,.]?\s*"#, in: s) { _ in "\n" }
         }
         var result = Result()
         s = Phrase.replace(#"\*\*(.+?)\*\*"#, in: s) { parts in
@@ -53,21 +62,41 @@ enum Rules {
             if place.format == .rich { result.bold.append(parts[1]) }
             return place.format == .markdown ? parts[0] : parts[1]
         }
-        if !literal { s = style(s, c, place, isFinal: isFinal) }
+        if !literal {
+            if isFinal, isLetter(place, c) { s = Spoken.letter(s) }
+            s = style(s, c, place, isFinal: isFinal)
+        }
         if place.isTerminal { s = s.replacingOccurrences(of: "\n", with: " ") }
+        if !literal, isFinal { s = boxed(s, place) }
         result.text = continuing(s, c, place)
         if let blank = result.text.range(of: #"\[[^\]\n]+\]"#, options: .regularExpression).map({ String(result.text[$0]) }), c.snippets.contains(where: { $0.get.contains(blank) }) { result.blank = blank }
         return result
     }
 
     static func styleFor(_ place: Place, _ c: Choices) -> WritingStyle? {
-        let name = c.styleForApp[place.bundle] ?? c.otherStyle
-        return c.styles.first { $0.name == name }
+        let name = c.styleForApp[place.bundle] ?? (place.isChatSite ? "Texting" : place.isMailSite ? "Email" : c.otherStyle)
+        return c.styles.first { $0.name == name } ?? c.styles.first { $0.name == c.otherStyle }
+    }
+
+    /// Email gets its hello and goodbye on their own lines.
+    static func isLetter(_ place: Place, _ c: Choices) -> Bool { c.makesParagraphs && place.box == .text && (["com.apple.mail", "com.microsoft.Outlook", "com.readdle.SparkDesktop", "com.superhuman.electron"].contains(place.bundle) || place.isMailSite) }
+
+    /// Long dictations get paragraphs, except in chats, code and small boxes.
+    static func wantsParagraphs(_ place: Place, _ c: Choices) -> Bool { c.makesParagraphs && place.box == .text && !place.isCode && !place.isChatSite && styleFor(place, c)?.name != "Texting" }
+
+    /// Search bars and address boxes don't want a sentence.
+    private static func boxed(_ text: String, _ place: Place) -> String {
+        guard place.box != .text else { return text }
+        var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        while s.last == ".", !s.hasSuffix("..") { s.removeLast() }
+        // One address on its own is all lowercase.
+        if place.box != .search || Phrase.matches(#"^\S+\.\w{2,}$"#, s), !s.contains(" ") { s = s.lowercased() }
+        return s
     }
 
     static func style(_ text: String, _ c: Choices, _ place: Place, isFinal: Bool) -> String {
         guard let style = styleFor(place, c), !text.contains("```") else { return text }
-        return style.apply(text, keeping: Set(c.words.map(\.word)), isFinal: isFinal)
+        return style.apply(style.feel.apply(text), keeping: Set(c.words.map(\.word)), isFinal: isFinal)
     }
 
     /// Capital or not, space or not, so new words fit onto what is already there.
@@ -171,10 +200,11 @@ enum Rules {
     }
 
     /// "fire emoji" becomes 🔥. Tries the longest name first.
-    static func emoji(_ s: String) -> String {
+    /// Before cleaning, only names of two words or more, since the model can tell what kind of "wave emoji" fits.
+    static func emoji(_ s: String, isEarly: Bool = false) -> String {
         Phrase.replace(#"((?:[\w-]+ ){0,3}[\w-]+),? emoji\b[,.]?"#, in: s) { parts in
             let words = parts[1].split(separator: " ").map(String.init)
-            for start in words.indices { if let e = emojiNamed(words[start...].joined(separator: " ")) { return (words[..<start] + [e]).joined(separator: " ") } }
+            for start in words.indices where !isEarly || (start < words.count - 1 && !(start > 0 && ["the", "a", "an", "that", "this"].contains(words[start - 1].lowercased()))) { if let e = emojiNamed(words[start...].joined(separator: " ")) { return (words[..<start] + [e]).joined(separator: " ") } }
             return nil
         }
     }
@@ -184,7 +214,22 @@ enum Rules {
     /// What was heard, with the things only the exact words can tell sorted out before any cleaning.
     static func heard(_ text: String, _ c: Choices, _ place: Place, literal: Bool = false) -> String {
         let s = been(text, c, place)
-        return literal ? s : marks(s)
+        return literal ? s : emoji(addresses(Spoken.ends(marks(s))), isEarly: true)
+    }
+
+    /// "My site is Mr. Feinberg dot com" is mrfeinberg.com. Only for what's plainly one address.
+    static func addresses(_ text: String) -> String {
+        let s = Phrase.replace(#"\b(mister|mr\.?|missus|mrs\.?|doctor|dr\.?) ?([\p{L}\d-]+)(?: dot |\.)("# + ends + #")\b"#, in: text) { p in
+            let title = p[1].lowercased().replacingOccurrences(of: ".", with: "")
+            return (["mister": "mr", "missus": "mrs", "doctor": "dr"][title] ?? title) + (p[2] + "." + p[3]).lowercased()
+        }
+        return small(s)
+    }
+
+    private static let ends = "com|org|net|io|dev|edu|gov|app|co|ai|me|tv"
+    /// The speech model likes capitals, but websites and emails don't have them.
+    static func small(_ text: String, keeping known: Set<String> = []) -> String {
+        Phrase.replace(#"(?<![\w@.])(?:[\w+-]+(?:\.[\w+-]+)*@)?[\p{L}\d][\p{L}\d-]*(?:\.[\p{L}\d-]+)*\.(?:"# + ends + #")(?![\w.]\w|\w)"#, in: text) { known.contains($0[0]) ? nil : $0[0].lowercased() }
     }
 
     /// "How's your day been? Question mark." The speech model adds its own punctuation, so the spoken mark takes its place.

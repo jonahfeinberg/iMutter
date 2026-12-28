@@ -1,0 +1,31 @@
+did	No no, type it.	take back, type
+did	No, no. Type it.	take back, type
+did	Type it instead.	take back, type
+did	no type that	take back, type
+did	Wait, no, I wanted you to type that.	take back, type
+did	I meant type it.	take back, type
+did	Oh sorry, just type it out please.	take back, type
+did	No, I wanted that typed.	take back, type
+did	Undo that.	take back
+did	No no, take that back.	take back
+did	No, no.	type
+did	No, type it up for the meeting tomorrow.	type
+did	Type it into the search box on their site.	type
+did	No, I typed it already.	type
+	No no, type it.	type
+browser	Go to my new tab.	tab new tab
+browser	Go to the new tab.	tab new tab
+browser	Switch back to my new tab.	tab new tab
+	Take me to the new tab I just opened.	tab new tab
+browser	Open a new tab.	newTab
+browser	New tab.	newTab
+browser	Go to a new tab.	newTab
+browser	Go to the tab about New York.	tab New York
+did	No, no. Target.	take back, type
+did	Target.	type
+	No, no. Target.	type
+	Go to nodes.	open Notes
+did	No no, ticket.	take back, type
+did	No, no, today.	type
+did	No, Tuesday.	type
+did	No no, take the bus.	type
