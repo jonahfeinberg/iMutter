@@ -1,23 +1,7 @@
 import SwiftUI
 
-let deep = Color(red: 0.02, green: 0.17, blue: 0.42)
-
-/// A slowly drifting blue sky. The bubble floats on it, with real words behind it to bend.
-struct Sky: View {
-    @Environment(\.accessibilityReduceMotion) private var calm
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: calm)) { c in
-            let t = calm ? 0 : c.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 100_000)
-            func wave(_ speed: Double, _ start: Double) -> Float { Float(0.13 * sin(t * speed + start)) }
-            let tones: [Int] = [0xE9F7FF, 0xC9EBFF, 0x9AD4FF, 0xBFE6FF, 0xF4FBFF, 0x8CCBFF, 0x7CC4FF, 0xA9DCFF, 0x4FA4FF]
-            return MeshGradient(width: 3, height: 3, points: [
-                .init(0, 0), .init(0.5 + wave(0.31, 0), 0), .init(1, 0),
-                .init(0, 0.5 + wave(0.23, 1)), .init(0.5 + wave(0.37, 2), 0.5 + wave(0.29, 3)), .init(1, 0.5 + wave(0.27, 4)),
-                .init(0, 1), .init(0.5 + wave(0.33, 5), 1), .init(1, 1),
-            ], colors: tones.map { Color(red: Double($0 >> 16 & 255) / 255, green: Double($0 >> 8 & 255) / 255, blue: Double($0 & 255) / 255) })
-        }
-    }
-}
+/// The plain, quiet backdrop for pictures of the app.
+struct Sky: View { var body: some View { scene } }
 
 /// Something said out loud, and what gets typed.
 struct Example: Equatable {
@@ -65,12 +49,12 @@ struct SpokenShow<Page: View>: View {
         var out = AttributedString("“")
         out.foregroundColor = deep
         for (i, w) in words.enumerated() { var p = AttributedString((i == 0 ? "" : " ") + w + (i == words.count - 1 ? "”" : "")); p.foregroundColor = deep.opacity(i < landed ? 1 : 0.38); out += p }
-        return Text(out).font(.system(size: quoteSize, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+        return Text(out).font(brand(quoteSize * 1.04, .medium)).fixedSize(horizontal: false, vertical: true)
     }
     private func result(_ e: Example, _ text: String, since: Double, caret: Bool) -> some View {
         var shown = AttributedString(text)
         if since > 0, !e.mark.isEmpty, let r = shown.range(of: e.mark) { shown[r].foregroundColor = accent }
-        return (Text(shown) + Text("\u{2009}|").foregroundStyle(caret ? accent : .clear).fontWeight(.light)).font(.system(size: typeSize, weight: .semibold)).tracking(-typeSize * 0.012).foregroundStyle(deep)
+        return (Text(shown) + Text("\u{2009}|").foregroundStyle(caret ? accent : .clear).fontWeight(.light)).font(brand(typeSize * 1.04, .semibold)).tracking(-typeSize * 0.012).foregroundStyle(deep)
     }
 }
 
@@ -80,18 +64,18 @@ struct Keycap: View {
     var wide = false
     var isDown = false
     var body: some View {
-        Text(label).font(.system(size: 17, weight: .medium)).foregroundStyle(isDown ? .white : deep)
+        Text(label).font(.system(size: 17, weight: .medium)).foregroundStyle(isDown ? leaf : deep)
             .padding(.horizontal, 14).frame(minWidth: wide ? 170 : 62, minHeight: 56)
-            .background(isDown ? accent : .white, in: .rect(cornerRadius: 13))
-            .shadow(color: deep.opacity(isDown ? 0.12 : 0.24), radius: isDown ? 2 : 7, y: isDown ? 1 : 5)
+            .background(isDown ? deep : leaf, in: .rect(cornerRadius: 13))
+            .shadow(color: .black.opacity(isDown ? 0.06 : 0.13), radius: isDown ? 2 : 7, y: isDown ? 1 : 5)
             .offset(y: isDown ? 3 : 0).animation(.spring(duration: 0.25, bounce: 0.3), value: isDown)
     }
 }
 
-/// A sheet of paper, like a note or an email, on the sky.
+/// A tile of paper, like a note or an email, on the sky.
 struct Sheet<Content: View>: View {
     @ViewBuilder var content: Content
-    var body: some View { content.padding(20).frame(maxWidth: .infinity, alignment: .topLeading).background(.white, in: .rect(cornerRadius: 18)).shadow(color: deep.opacity(0.16), radius: 22, y: 12) }
+    var body: some View { content.padding(20).frame(maxWidth: .infinity, alignment: .topLeading).background(leaf, in: .rect(cornerRadius: 18)).shadow(color: Color.black.opacity(0.09), radius: 22, y: 12) }
 }
 
 /// Shows a message the way it would look in each kind of app.
@@ -104,7 +88,7 @@ struct StyleStage: View {
         Group {
             if style.name == "Texting" {
                 VStack(spacing: 10) {
-                    Text(asks).foregroundStyle(deep).padding(.horizontal, 15).padding(.vertical, 10).background(.white, in: .rect(cornerRadius: 19)).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(asks).foregroundStyle(deep).padding(.horizontal, 15).padding(.vertical, 10).background(leaf, in: .rect(cornerRadius: 19)).frame(maxWidth: .infinity, alignment: .leading)
                     Text(text).foregroundStyle(.white).padding(.horizontal, 15).padding(.vertical, 10).background(accent, in: .rect(cornerRadius: 19)).frame(maxWidth: 270, alignment: .trailing).frame(maxWidth: .infinity, alignment: .trailing)
                 }.font(.system(size: 16))
             } else {
@@ -134,14 +118,14 @@ struct DesktopStage: View {
                     Text("Notes for Friday").font(.system(size: 14, weight: .semibold)).padding(.top, 4)
                     Text("Bring the blue folder and ask about the trip. The bus leaves at eight, so be there early.").font(.system(size: 12.5)).lineSpacing(3)
                     Spacer(minLength: 0)
-                }.foregroundStyle(deep).padding(14).frame(width: w * 0.56, height: h * 0.52, alignment: .topLeading).background(.white.opacity(0.92), in: .rect(cornerRadius: 12)).shadow(color: deep.opacity(0.16), radius: 14, y: 8).position(x: w / 2, y: h * 0.66)
-                Rectangle().fill(.white.opacity(0.5)).frame(height: 15).frame(maxHeight: .infinity, alignment: .top)
+                }.foregroundStyle(deep).padding(14).frame(width: w * 0.56, height: h * 0.52, alignment: .topLeading).background(leaf, in: .rect(cornerRadius: 12)).shadow(color: Color.black.opacity(0.09), radius: 14, y: 8).position(x: w / 2, y: h * 0.66)
+                Rectangle().fill(leaf.opacity(0.7)).frame(height: 15).frame(maxHeight: .infinity, alignment: .top)
                 ForEach(Choices.Side.allCases, id: \.self) { s in
                     Button { side = s } label: { Circle().strokeBorder(deep.opacity(side == s ? 0 : 0.35), style: .init(lineWidth: 1.5, dash: [4, 4])).frame(width: 26).frame(width: 60, height: 60).contentShape(.rect) }
                         .buttonStyle(.plain).accessibilityLabel(s.rawValue).position(x: s == .left ? 28 : s == .right ? w - 28 : w / 2, y: s == .top ? 40 : h * 0.36)
                 }
                 EdgeCard(side: side, size: CGFloat(14 + size * 0.45), text: "See you Thursday.", top: side == .top ? 8 : h * 0.24, widest: 84, level: { let n = CACurrentMediaTime(); return 0.42 + 0.3 * sin(n * 5.1) * sin(n * 2.3) }).id(side).transition(.opacity).allowsHitTesting(false)
-            }.animation(.smooth(duration: 0.3), value: side).clipShape(.rect(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white, lineWidth: 5)).shadow(color: deep.opacity(0.2), radius: 20, y: 12)
+            }.animation(.smooth(duration: 0.3), value: side).clipShape(.rect(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(leaf, lineWidth: 5)).shadow(color: Color.black.opacity(0.09), radius: 20, y: 12)
         }
     }
 }
@@ -167,9 +151,9 @@ struct SoundStage: View {
                 Image(systemName: "speaker.fill").accessibilityHidden(true)
                 Slider(value: Binding { c.volume(c.sounds) } set: { c.volumes[c.sounds.rawValue] = $0 }, in: 0...1) { Text("Volume of \(c.sounds.rawValue)") } onEditingChanged: { if !$0 { Chime.play(.start, as: c.sounds); playedAt = Date() } }.labelsHidden()
                 Text(loud, format: .percent.precision(.fractionLength(0))).monospacedDigit().frame(width: 40, alignment: .trailing)
-            }.font(.system(size: 13, weight: .medium)).foregroundStyle(deep).padding(.horizontal, 17).frame(width: 300, height: 42).background(.white, in: .capsule).shadow(color: deep.opacity(0.14), radius: 9, y: 4)
+            }.font(.system(size: 13, weight: .medium)).foregroundStyle(deep).padding(.horizontal, 17).frame(width: 300, height: 42).background(leaf, in: .capsule).shadow(color: Color.black.opacity(0.09), radius: 9, y: 4)
                 .opacity(c.sounds == .off ? 0.4 : 1).disabled(c.sounds == .off)
-        }.frame(maxWidth: .infinity, maxHeight: .infinity).animation(.spring(duration: 0.45, bounce: 0.2), value: c.sounds).environment(\.colorScheme, .light)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity).animation(.spring(duration: 0.45, bounce: 0.2), value: c.sounds)
     }
 }
 
@@ -185,13 +169,13 @@ struct MusicStage: View {
     private func card(_ title: String, _ icon: String, pauses: Bool) -> some View {
         Sheet {
             HStack(spacing: 16) {
-                Image(systemName: icon).font(.system(size: 25, weight: .medium)).foregroundStyle(accent).frame(width: 40)
+                Image(systemName: icon).font(.system(size: 25, weight: .medium)).foregroundStyle(deep).frame(width: 40)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.system(size: 16, weight: .semibold))
                     Text(pauses ? "Pauses, then picks back up" : "Keeps playing").font(.system(size: 14)).opacity(0.8)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: pauses ? "pause.fill" : "play.fill").font(.system(size: 17)).foregroundStyle(.white).frame(width: 42, height: 42).background(pauses ? deep : accent, in: .circle).contentTransition(.symbolEffect(.replace))
+                Image(systemName: pauses ? "pause.fill" : "play.fill").font(.system(size: 17)).foregroundStyle(leaf).frame(width: 42, height: 42).background(pauses ? accent : deep, in: .circle).contentTransition(.symbolEffect(.replace))
             }.foregroundStyle(deep)
         }.animation(.easeOut(duration: 0.25), value: pauses)
     }

@@ -37,7 +37,7 @@ If you're updating from 1.2.1 or older, you might have to allow the microphone a
 | Fn + Shift + Space | Types exactly what you say, ums and all |
 | Esc | Takes it all back |
 
-Want to hold just Fn? Pick new keys in Settings.
+Want to hold just Fn? Pick new keys in Settings. (You can click the black shape to get there!)
 
 Try saying "scratch that", "change Tuesday to Thursday", "new line", or "bullet eggs, bullet milk". You can also select text and say "make this shorter".
 
@@ -46,18 +46,32 @@ It can do things too! If one of these is all you say, it happens. If it's part o
 - "New tab", "close this tab", "go to the tab about pizza"
 - "Go to Chrome", "open Spotify"
 - "Full screen", "minimize this", "scroll down"
+- "Search for whale facts", "open Chrome and search for shoes"
+- "What's 18% of 42?", then "what was that plus 5?"
+- "Set a pasta timer for 8 minutes", "remind me to call Mom at 5"
+- "Pause", "next song", "turn it up"
+- "Click Sign in"
 - "Send it" or "enter", at the end of a message
 - "No no, type it" to undo that and type your words instead
+
+You can make your own commands too. Say "homework time", and it opens the apps and websites you picked! They're in Settings → Assistant, and that's also where you turn all of this off if you only want typing.
+
+**Videos and recordings:** drag a file or a link to where the black shape comes out, and drop it on there. Watching a video? Push your mouse against that side of the screen, and click **Transcribe this video**. A minute takes less than a second on my M5. For sites like YouTube, it asks before it downloads [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 
 It understands how you would type in different scenarios, so things like texts don't look like professional emails. Long emails get paragraphs.
 
 ## Privacy
 
-Your voice and words never leave your Mac. Everything is stored locally; there's no funny tracking here! :)
+Your voice never leaves your Mac, and neither does what you type with it. Everything is stored locally; there's no funny tracking here! :)
 
 While you talk, it looks at the app you're in so it can spell the names on your screen. That stays on your Mac too, and it forgets them when you're done.
 
-The only times iMutter connects to the internet are during setup (to download the models and look for an update), and when you click **Check for updates**.
+iMutter only connects to the internet:
+
+- during setup, to download the models and look for an update
+- when you click **Check for updates**
+- when you ask it to search for something or open a website
+- when you give it a link to transcribe (it downloads the sound, and your Mac does the rest)
 
 ## How it works
 
@@ -117,6 +131,6 @@ They're off until you turn them on. Plugins can do whatever they want, so only u
 
 Made by [Jonah Feinberg](https://jonahfeinberg.com) with help from Claude Code.
 
-It uses [Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), [Gemma](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf), [FluidAudio](https://github.com/FluidInference/FluidAudio) and [llama.cpp](https://github.com/ggml-org/llama.cpp). The models have their own licenses.
+It uses [Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), [Gemma](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf), [FluidAudio](https://github.com/FluidInference/FluidAudio) and [llama.cpp](https://github.com/ggml-org/llama.cpp). Video links use [yt-dlp](https://github.com/yt-dlp/yt-dlp), if you let it. The big letters in the app are [Funnel Display](https://github.com/Dicotype/Funnel). The models have their own licenses.
 
 My code is under the [MIT license](LICENSE). Use it, change it, share it. Just keep my copyright and the license with it.

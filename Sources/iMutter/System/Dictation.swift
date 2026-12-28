@@ -14,7 +14,6 @@ final class Dictation {
     /// Words to show under the bubble while talking, and what they're for.
     private(set) var caption = ""
     private(set) var heading = ""
-    var pausedUntil: Date?
     var level: Float { microphone.level }
     /// Set while the setup guide or a settings page wants the words instead of the app in front.
     @ObservationIgnored var catcher: ((String, Bool) -> Void)?
@@ -34,6 +33,8 @@ final class Dictation {
     @ObservationIgnored private var printing: Task<Void, Never>?
     /// What was just done instead of typed, in case it wasn't meant.
     private struct Did { var words: String, field: TypingField, back: Actions.Back, date = Date() }
+    /// When the words last stopped changing.
+    @ObservationIgnored private var still: (words: String, date: Date)?
     @ObservationIgnored private var did: Did?
     private var recent: Did? { did.flatMap { Date().timeIntervalSince($0.date) < 30 ? $0 : nil } }
     @ObservationIgnored private var obeyedFrom = ""
@@ -62,10 +63,10 @@ final class Dictation {
         guard state != .listening else { return }
         // Still finishing the last one. Start as soon as it's done.
         if state == .thinking { startsAgain = literal; return }
-        if let pausedUntil, pausedUntil > Date() { return say("iMutter is paused.", button: "Resume") { self.pausedUntil = nil } }
         guard SpeechEngine.isDownloaded else { return fail("The speech model isn’t downloaded yet. Open Settings to get it.") }
         guard MicrophoneAccess.isAllowed || Microphone.feed != nil else { return fail("iMutter needs the microphone.") { SetupWindow.shared.show(onlyMissing: true) } }
         notice = nil
+        Timers.shared.silence()
         isLiteral = literal || choices.literal
         isHandsFree = false
         isObeying = false
@@ -79,6 +80,7 @@ final class Dictation {
         loop?.cancel()
         steady = Steady()
         obeyedFrom = ""
+        still = nil
         target = nil
         quiet = 0
         printedFrom = ""
@@ -139,8 +141,12 @@ final class Dictation {
         heading = !new.selection.isEmpty && new.selection.count < 4000 && !isLiteral ? "Change the selected text" : ""
         around = Order.Around()
         guard choices.doesOrders, !isLiteral else { return }
+        let sum = Actions.lastSum
         around = Order.Around(apps: Actions.apps(), before: new.element == nil ? nil : new.place.before, isBrowser: Actions.isBrowser(new.place.bundle), hasSelection: !new.selection.isEmpty,
-                              hasDraft: previous.map { $0.field.pid == new.pid && Date().timeIntervalSince($0.date) < 120 } ?? false)
+                              hasDraft: previous.map { $0.field.pid == new.pid && Date().timeIntervalSince($0.date) < 120 } ?? false,
+                              commands: choices.commands, justDid: recent != nil, isChat: Rules.styleFor(new.place, choices)?.name == "Texting",
+                              last: sum.flatMap { Date().timeIntervalSince($0.date) < 1800 ? $0.sum : nil }, isLastFresh: sum.map { Date().timeIntervalSince($0.date) < 120 } ?? false,
+                              hasTimer: !Timers.shared.items.isEmpty, hasRung: Timers.shared.hasRung, hasMusic: Music.isAround)
     }
 
     /// Reads what's on screen while the person talks, so it never makes them wait.
@@ -255,6 +261,8 @@ final class Dictation {
         let c = choices
         if recent != nil, let regret = Order.regrets(words) { return .regret(regret) }
         var found = c.doesOrders || c.sendIt || c.pressesEnter ? Order.read(words, around) : nil
+        // "Click the link" can be part of a message, so there has to be one to click.
+        if c.doesOrders, case .click(let name)? = found?.first, found?.count == 1, around.before != nil, TypingField.pretend == nil, await Clicker.find(name)?.isUnsure != false { return nil }
         if found == nil, c.doesOrders, let composer, Order.isUnclear(words, around) { found = await Order.ask(words, around, composer.rules) }
         guard let found else { return nil }
         if found == [.move(.enter)] {
@@ -272,6 +280,9 @@ final class Dictation {
         if case .orders(let orders) = found {
             // A sent message can't be taken back, so that waits until the keys are let go.
             if orders == [.move(.enter)] || (Order.read(words, around) == nil && Order.isCutOff(words)) { return nil }
+            // "Remind me to call Mom" may go on with "at 5".
+            if still?.words != words { still = (words, Date()) }
+            if let still, 0.8 + Date().timeIntervalSince(still.date) < Order.patience(orders) { obeyedFrom = ""; return nil }
         }
         // Still quiet, after thinking about it?
         await listener.add(microphone.take())
@@ -312,6 +323,7 @@ final class Dictation {
             did = Did(words: words, field: field, back: back)
             let instead = { [self] in typeInstead() }
             switch result {
+            case .answer(let what, let title): say(what, title: title, button: "Type it instead", lasts: 12, action: instead)
             case .done(let what): if orders != [.move(.enter)] { say(what, button: "Type it instead", action: instead) }
             case .failed(let why): say(why, button: "Type it instead", action: instead)
             }
@@ -455,7 +467,8 @@ final class Dictation {
             // An order isn't typed, and nor is a "send it" that may be one.
             let words = composer.plain
             if recent != nil, Order.soundsSorry(words) || Order.regrets(words) != nil { return }
-            if Order.read(words, around) != nil || (c.doesOrders && Order.isUnclear(words, around)) { return }
+            if let found = Order.read(words, around), c.doesOrders || found == [.move(.enter)] { return }
+            if c.doesOrders, Order.isUnclear(words, around) || Order.isBeginning(words, around) { return }
             let text = await composer.printable { Spoken.beforeEnter($0, sendIt: c.sendIt, pressEnter: c.pressesEnter) ?? Spoken.maybeEnter($0, sendIt: c.sendIt, pressEnter: c.pressesEnter)?.before ?? $0 }
             guard let text else { return }
             // Talking again, or done: this isn't the moment any more.
@@ -492,12 +505,17 @@ final class Dictation {
 
     // MARK: Messages
 
-    func say(_ text: String, title: String = "", button: String? = nil, action: (() -> Void)? = nil) {
+    /// `stays` until the button is pressed or someone talks.
+    func say(_ text: String, title: String = "", button: String? = nil, lasts: Double? = nil, stays: Bool = false, action: (() -> Void)? = nil) {
         let new = Notice(title: title, text: text, button: button)
         notice = new
         noticeAction = action
         hideNotice?.cancel()
-        hideNotice = Task { try? await Task.sleep(for: .seconds(button == nil ? 3.5 : 6)); if !Task.isCancelled, notice?.id == new.id { notice = nil; if state == .error { state = .idle } } }
+        guard !stays else { return }
+        hideNotice = Task { try? await Task.sleep(for: .seconds(lasts ?? (button == nil ? 3.5 : 6)))
+            // Not while someone's about to click it.
+            while !Task.isCancelled, Overlay.shared.isOver { try? await Task.sleep(for: .milliseconds(400)) }
+            if !Task.isCancelled, notice?.id == new.id { notice = nil; if state == .error { state = .idle } } }
     }
 
     func fail(_ text: String, action: (() -> Void)? = nil) {

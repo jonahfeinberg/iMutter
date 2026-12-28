@@ -20,6 +20,21 @@ enum Order: Equatable, Sendable {
     case tab(String)
     /// 1 is the first. 0 is the last.
     case tabNumber(Int)
+    /// In a place such as "youtube", or wherever makes sense. No words means they're still to come.
+    case search(String, on: String?)
+    case sum(Sum.Answer)
+    case typeAnswer
+    case timer(seconds: Double, label: String)
+    case stopTimer, timeLeft
+    case remind(String, at: Date?, hasTime: Bool)
+    case media(Media)
+    case volume(Double)
+    case click(String)
+    /// Words for the app that was just opened.
+    case type(String)
+    case custom(Command)
+    /// The video on the page that's open.
+    case transcribe
 
     /// What an empty tab is called.
     static let newTab = "new tab"
@@ -35,11 +50,28 @@ enum Order: Equatable, Sendable {
         var hasSelection = false
         /// Something was typed here a moment ago.
         var hasDraft = false
+        /// The person's own commands.
+        var commands: [Command] = []
+        /// Something was done a moment ago, so "and search for whales" goes on from there.
+        var justDid = false
+        var isChat = false
+        /// The last sum, and whether it was only just answered.
+        var last: Sum.Answer?
+        var isLastFresh = false
+        var hasTimer = false
+        /// A timer went off a moment ago.
+        var hasRung = false
+        /// Something is playing, or was a little while ago.
+        var hasMusic = false
+        var now = Date()
+
+        /// Nothing is being written here, so "search for whales" can only be for the assistant.
+        var wantsSearch: Bool { justDid || before == nil || (isBrowser && before?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true) }
     }
 
     // MARK: Reading
 
-    private static let polite = #"(?:(?:um+|uh+|okay|ok|now|so|hey|and|please|just|can you|could you|would you|will you|go ahead and|i want you to|i want to|i wanna|let['’]s|i(?:['’]d| would) like to),? )*"#
+    private static let polite = #"(?:(?:um+|uh+|okay|ok|now|so|hey|and|then|also|wait|oh|well|alright|all right|please|just|can you|could you|would you|will you|go ahead and|i want you to|i want to|i wanna|let['’]s|i(?:['’]d| would) like to),? )*"#
     private static let after = #"(?:,? (?:please|now|for me|real quick|again|thanks|thank you))*"#
     private static let the = #"(?:(?:this|that|the|my|current|a|an|this current|the current)(?: whole)? )?"#
     private static let goTo = #"(?:go(?: back| over)? to|switch(?: back| over)? to|take me(?: back)? to|bring up|pull up|show me|show|jump to|open(?: up)?|find)"#
@@ -77,9 +109,11 @@ enum Order: Equatable, Sendable {
 
     /// Every order in what was said, or nil if it's words to type.
     static func read(_ said: String, _ around: Around) -> [Order]? {
-        let words = clean(said)
-        guard !words.isEmpty, words.count < 110, !continues(around.before) else { return nil }
+        let words = clean(Phrase.replace(#"(?:^|,? )(?:u[hm]+|uhm|hmm+|er+)\b[,.…]*(?= |$)"#, in: said) { _ in "" })
+        guard !words.isEmpty, words.count < 300, !continues(around.before) else { return nil }
         if let one = single(words, around) { return [one] }
+        if let both = headed(words, around) { return both }
+        guard words.count < 110 else { return nil }
         // "Go to Chrome and open a new tab."
         let parts = Phrase.replace(#",? (?:and then|and|then) |[.,;] (?:and then |and |then )?"#, in: words) { _ in "\n" }.split(separator: "\n").map(String.init)
         guard (2...3).contains(parts.count) else { return nil }
@@ -88,7 +122,26 @@ enum Order: Equatable, Sendable {
         return all.count == parts.count && !all.contains(.move(.enter)) ? all : nil
     }
 
-    private static func clean(_ said: String) -> String {
+    /// "Open Chrome and search for salt and pepper." The last part takes everything after it, with its own "and"s.
+    private static func headed(_ words: String, _ around: Around) -> [Order]? {
+        guard let regex = try? NSRegularExpression(pattern: #"(?:[.,;]? (?:and then|and|then) |[.,;] )(?=(?:(?:please|also|then) )?(search|google|look up|look for|remind me|set a reminder|play|type)\b)"#, options: .caseInsensitive),
+              let hit = regex.firstMatch(in: words, range: NSRange(words.startIndex..., in: words)), let cut = Range(hit.range, in: words) else { return nil }
+        let head = String(words[..<cut.lowerBound]), tail = clean(String(words[cut.upperBound...]))
+        guard var first = single(head, around).map({ [$0] }) ?? read(head, around), !first.contains(.move(.enter)), first.count < 4 else { return nil }
+        var around = around
+        (around.justDid, around.before) = (true, nil)
+        if case .site? = first.last { around.isBrowser = true }
+        guard let last = single(tail, around) else { return nil }
+        // "Go to YouTube and search for cats" is one search on YouTube.
+        if case .search(let what, nil) = last {
+            var name: String?
+            if case .site(let address)? = first.last { name = Sites.name(of: address) } else if case .open(let app)? = first.last { name = Sites.searchable(app.name == "Music" ? "apple music" : app.name) }
+            if let name, name != "google" { first[first.count - 1] = .search(what, on: name); return first }
+        }
+        return first + [last]
+    }
+
+    static func clean(_ said: String) -> String {
         var s = said.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".,!?;:\"“”")))
         s = Phrase.replace(#"\s+"#, in: s) { _ in " " }
         return Phrase.replace("^" + polite, in: s) { _ in "" }.trimmingCharacters(in: .whitespaces)
@@ -97,14 +150,16 @@ enum Order: Equatable, Sendable {
     /// The cursor is in the middle of a sentence that these words finish: "Can you please … open Chrome".
     private static func continues(_ before: String?) -> Bool {
         guard let before else { return false }
-        return Phrase.matches(#"(?:,|\b(?:to|the|a|an|and|or|please|you|i|we|they|then|but|of|in|on|my|your|this|that|is|are|can|will|should))[ \t]*$"#, before)
+        return Phrase.matches(#"(?:,|\b(?:to|the|a|an|and|or|please|you|i|we|they|then|but|of|in|on|my|your|this|that|is|are|can|will|should)|['’](?:ll|d|re|ve))[ \t]*$"#, before)
     }
 
-    private static func single(_ words: String, _ around: Around) -> Order? {
+    static func single(_ words: String, _ around: Around) -> Order? {
         func whole(_ pattern: String) -> [String]? {
             guard let regex = try? NSRegularExpression(pattern: "^(?:" + pattern + ")" + after + "$", options: .caseInsensitive), let m = regex.firstMatch(in: words, range: NSRange(words.startIndex..., in: words)) else { return nil }
             return (0..<m.numberOfRanges).map { Range(m.range(at: $0), in: words).map { String(words[$0]) } ?? "" }
         }
+        // The person's own words come before everything else.
+        if let mine = command(words, around.commands) { return .custom(mine) }
         for (pattern, move) in moves where whole(pattern) != nil {
             if chatty.contains(move), !around.isBrowser { return nil }
             // "Send it" as the first thing in an empty box is an answer to somebody.
@@ -124,12 +179,17 @@ enum Order: Equatable, Sendable {
             // In a message, "go to example.com" tells somebody else where to go.
             return m[1].lowercased() == "go to" && around.before != nil && !around.isBrowser ? nil : .site(m[2].lowercased())
         }
+        if let order = assist(words, around, whole) { return order }
+        if around.justDid, let m = whole(#"type(?: in| out)? (.+)"#), regrets(words) == nil { return .type(m[1]) }
         if whole(#"quit(?: (?:this|the)(?: app)?| it)"#) != nil, !around.hasSelection { return .quit(nil) }
         if let m = whole(#"(?:quit|close|exit|kill|shut down)(?: out of)? (?:the )?(.{2,30}?)(?: app)?"#), let app = app(m[1], around.apps) { return .quit(app) }
         if let m = whole("(?:launch|start(?: up)?|" + goTo + #") (?:the |my )?(.{2,30}?)(?: app| application)?"#) {
             // "Show me the notes" and "find messages" are about the things, not the apps.
             if Phrase.matches(#"^(?:show|find|start) "#, words), !Phrase.matches(#" app"#, words) { return nil }
             if let app = app(m[1], around.apps) { return .open(app) }
+        }
+        if let m = whole(#"(open(?: up)?|go to|pull up|take me to|bring up) (.{2,30}?)(?: website| site| page)?"#), let address = Sites.address(m[2]) {
+            return m[1].lowercased() == "go to" && around.before?.isEmpty == false && !around.isBrowser ? nil : .site(address)
         }
         return nil
     }
@@ -164,7 +224,7 @@ enum Order: Equatable, Sendable {
     static func soundsSorry(_ said: String) -> Bool { Phrase.matches(#"^\W*(?:(?:no+|nope|wait|oops|stop|not that|type|i meant|i wanted)\W*)+$"#, said) }
 
     /// Stopped in the middle: "go to the…"
-    static func isCutOff(_ said: String) -> Bool { Phrase.matches(#"\b(?:to|the|a|an|my|and|about|with|of|for|in|on|that|this|open|close|switch|go|find|called|named|from)\W*$"#, said) }
+    static func isCutOff(_ said: String) -> Bool { Phrase.matches(#"\b(?:to|the|a|an|my|and|about|with|of|for|in|on|that|this|open|close|switch|go|find|called|named|from|search|click|google|type)\W*$"#, said) }
 
     // MARK: Asking the model
 
@@ -192,8 +252,11 @@ enum Order: Equatable, Sendable {
         var around = around
         around.before = nil
         guard let found = read(answer, around), found.count == 1, found != [.move(.enter)] else { return nil }
-        if case .quit = found[0] { return nil }
-        return found
+        // Only what it was shown. A search or a sum has to come from the person's own words.
+        switch found[0] {
+        case .move, .open, .site, .tab, .tabNumber: return found
+        default: return nil
+        }
     }
 
     private static let sendMark = "[Is the end an order to send it, or part of the message?]\n"

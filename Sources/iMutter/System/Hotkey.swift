@@ -71,7 +71,7 @@ final class Hotkey {
             return false
         case .leftMouseDown, .rightMouseDown:
             // Pressing a button on iMutter's own message isn't leaving.
-            if !Overlay.shared.isOverMessage { onDisturb() }
+            if !Overlay.shared.isOver { onDisturb() }
             return false
         case .flagsChanged:
             if let held, !held.isHeld(event.flags) { release(now) }

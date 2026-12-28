@@ -1,0 +1,83 @@
+	Can you search up how to tie a tie?	search here: how to tie a tie
+	Look up the weather in Boston.	search here: the weather in Boston
+	Google how many ounces are in a cup.	search google: how many ounces are in a cup
+	Hey, can you open Safari and look up cheap flights?	open Safari + search here: cheap flights
+	Go to YouTube and search for lo-fi beats.	search youtube: lo-fi beats
+	Find me a recipe for banana bread on Google.	search google: a recipe for banana bread
+	Look up Taylor Swift on Wikipedia.	search wikipedia: Taylor Swift
+	Search Amazon for a phone case.	search amazon: a phone case
+	Open up Chrome and then search for dog breeds.	open Google Chrome + search here: dog breeds
+	What is 12 times 12?	= 144
+	How much is 45 plus 17?	= 62
+	What's 15% of 60?	= 9
+	What is 100 divided by 8?	= 12.5
+	Calculate 17 times 23.	= 391
+	What's 250 minus 75?	= 175
+	How much is a 20% tip on 45 dollars?	= $9
+	What's half of 90?	= 45
+	What's 9 squared?	= 81
+	What's three and a half times two?	= 7
+	What's the square root of 144?	= 12
+	What's a third of 90?	= 30
+	What's twenty five times four?	= 100
+fresh 10	Okay, times 3.	= 30
+fresh 10	Now divide that by 4.	= 2.5
+fresh 10	And minus 2?	= 8
+answered 10	Wait, what was that plus 22?	= 32
+answered 10	What was the answer again?	= 10
+	Set a timer for 10 minutes please.	timer 600
+	Can you start a 5 minute timer?	timer 300
+	Start a timer for 45 seconds.	timer 45
+	Give me a 20 minute timer for the laundry.	timer 1200 Laundry
+	Timer, 3 minutes.	timer 180
+	Set an egg timer for 7 minutes.	timer 420 Egg
+	Set a one hour and 15 minute timer.	timer 4500
+timer|	How long is left on my timer?	time left
+timer|	Cancel my timer.	stop timer
+timer|	How much longer?	time left
+rung|	Okay, stop.	stop timer
+	Remind me to take out the trash tonight at 8.	remind [Fri 15 20:00] Take out the trash
+	Remind me in an hour to call Grandma.	remind [Fri 15 15:10] Call Grandma
+	Remind me tomorrow at noon to email Mr. Lee.	remind [Sat 16 12:00] Email Mr. Lee
+	Can you remind me to charge my laptop at 9 PM?	remind [Fri 15 21:00] Charge my laptop
+	Remind me on Monday to bring my cleats.	remind [Mon 18] Bring my cleats
+	Set a reminder to water the plants at 6.	remind [Fri 15 18:00] Water the plants
+music|	Skip this song.	next
+music|	Skip.	next
+music|	Play the last song again.	last
+	Turn the volume up.	louder
+	Turn down the volume.	quieter
+	Make it louder.	louder
+	Mute my computer.	mute
+	Unmute.	unmute
+	Set volume to 50.	volume 50
+	Volume to 20 percent.	volume 20
+music|	Pause the song.	pause
+	Resume the music.	play
+	Play some music.	play
+	Click on the submit button.	click submit button
+	Press the play button.	click play button
+	Click log in.	click log in
+	Tap on settings.	click settings
+	Homework time!	mine: Homework time
+	Okay, homework time.	mine: Homework time
+	It's homework time.	mine: Homework time
+messages|	Can you look up what time the movie starts?	type
+messages|	I'll search for it later.	type
+messages|	Remind me to give you your jacket back.	type
+messages|	Set a timer so we don't burn it.	type
+messages|	What's the answer to number 5?	type
+messages|	Can you turn it up when you get here?	type
+messages|	Skip the first one and do the rest.	type
+messages|	Click the link I sent you.	type
+messages|	I got 15% of 60 people to vote.	type
+notes|Things to do: 	Look up flights for March.	type
+notes|Dear Sam, 	What's 5 plus 5 got to do with it?	type
+	The timer is set for 5 minutes.	type
+	I set a timer for 10 minutes.	type
+	Next song is my favorite.	type
+	She said pause the music.	type
+	Mute people are often ignored.	type
+	What 7 minus 10	= −3
+	What 7 people said	type
+rung|	Stop.	stop timer

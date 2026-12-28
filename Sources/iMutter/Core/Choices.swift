@@ -48,12 +48,14 @@ struct Choices: Codable, Equatable {
             }
         }
     }
-    enum History: String, Codable, CaseIterable { case off = "Off", day = "For 1 day", week = "For 1 week", forever = "Forever" }
+    enum History: String, Codable, CaseIterable { case off = "Off", month = "For 1 month", year = "For 1 year", forever = "Forever" }
     enum Look: String, Codable, CaseIterable { case light = "White", dark = "Dark", system = "Match my Mac" }
 
     /// Goes up when a saved setting changes meaning.
     var version = 4
     var didSetup = false
+    /// The newest version whose new things this person has seen. Empty for everyone from before 1.5.
+    var seenVersion = ""
     var microphone = ""  // empty: the Mac's current input
     var talkKey = Shortcut.talk
     var literalKey = Shortcut.literal
@@ -74,6 +76,8 @@ struct Choices: Codable, Equatable {
     var sendIt = true
     /// "New tab", "go to Chrome": does it instead of typing it.
     var doesOrders = true
+    /// Phrases the person made up, and what they do.
+    var commands: [Command] = []
     /// "Press enter" at the end presses it.
     var pressesEnter = true
     var makesParagraphs = true
@@ -102,7 +106,7 @@ struct Choices: Codable, Equatable {
 
     var unloadMinutes = LanguageModel.isSmallMac ? 1 : 10  // 0: never
     var unloadsOnLowBattery = true
-    var history = History.day
+    var history = History.month
     var skipsPasswords = true
     var pluginsOn: [String] = []
     var allowsShortcuts = false
@@ -127,6 +131,8 @@ final class Settings {
             // Before version 4, "send it" was off unless someone found it.
             if from < 4 { saved["sendIt"] = nil }
             if from < 3 { saved["thinkOutLoud"] = nil }
+            // Before 1.5, these were a day and a week.
+            if let kept = saved["history"] as? String, let new = ["For 1 day": Choices.History.month, "For 1 week": .year][kept] { saved["history"] = new.rawValue; historyNote = new == .month ? "a month now, instead of a day" : "a year now, instead of a week" }
             saved["version"] = nil
             for (name, value) in saved where merged[name] != nil {
                 let before = merged[name]
@@ -137,5 +143,9 @@ final class Settings {
         choices = read(merged) ?? Choices()
     }
 
-    private func save() { if let data = try? JSONEncoder().encode(choices) { UserDefaults.standard.set(data, forKey: Self.key) } }
+    /// How long history is kept now, if this update made it longer. The tour says so.
+    @ObservationIgnored var historyNote: String?
+    /// Off in checks that try other settings, so the person's own stay as they are.
+    @ObservationIgnored var saves = true
+    private func save() { if saves, let data = try? JSONEncoder().encode(choices) { UserDefaults.standard.set(data, forKey: Self.key) } }
 }

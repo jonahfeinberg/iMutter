@@ -4,10 +4,10 @@ import SwiftUI
 final class SettingsWindow {
     static let shared = SettingsWindow()
     enum Page: String, CaseIterable {
-        case general = "General", talking = "Talking", cleanup = "Cleanup", style = "Writing style", words = "Names & words", snippets = "Snippets", bubble = "On screen", sounds = "Sounds", models = "Models", privacy = "Privacy", plugins = "Plugins", stats = "Stats", about = "About"
+        case general = "General", talking = "Talking", assistant = "Assistant", cleanup = "Cleanup", style = "Writing style", words = "Names & words", snippets = "Snippets", bubble = "On screen", sounds = "Sounds", models = "Models", privacy = "Privacy", plugins = "Plugins", stats = "Stats", about = "About"
         var icon: String {
             switch self {
-            case .general: "gearshape"; case .talking: "mic"; case .cleanup: "wand.and.stars"; case .style: "pencil"; case .words: "character.book.closed"; case .snippets: "text.append"
+            case .general: "gearshape"; case .talking: "mic"; case .assistant: "hand.wave"; case .cleanup: "wand.and.stars"; case .style: "pencil"; case .words: "character.book.closed"; case .snippets: "text.append"
             case .bubble: "rectangle.righthalf.inset.filled"; case .sounds: "speaker.wave.2"; case .models: "cube"; case .privacy: "lock.shield"; case .plugins: "puzzlepiece.extension"; case .stats: "chart.bar"; case .about: "info.circle"
             }
         }
@@ -16,13 +16,13 @@ final class SettingsWindow {
     let model = Model()
     private var window: NSWindow?
 
-    func show(_ page: Page? = nil) {
+    func show(_ page: Page? = nil, quietly: Bool = false) {
         if let page { model.page = page }
         if window == nil {
-            window = appWindow("iMutter settings", size: .init(width: 900, height: 660), SettingsView(model: model))
-            window?.contentMinSize = .init(width: 780, height: 520)
+            window = appWindow("iMutter settings", size: .init(width: 920, height: 680), SettingsView(model: model))
+            window?.contentMinSize = .init(width: 800, height: 640)
         }
-        if let window { Windows.shared.show(window) }
+        if let window { Windows.shared.show(window, quietly: quietly) }
     }
 
     func close() { window?.close() }
@@ -30,40 +30,50 @@ final class SettingsWindow {
 
 private struct SettingsView: View {
     @Bindable var model: SettingsWindow.Model
-    @Namespace private var space
-    private let groups: [[SettingsWindow.Page]] = [[.general, .talking, .cleanup, .style], [.words, .snippets, .bubble, .sounds], [.models, .privacy, .plugins, .stats, .about]]
+    @Environment(\.accessibilityReduceMotion) private var calm
+    private static let groups: [[SettingsWindow.Page]] = [[.general, .talking, .assistant, .cleanup, .style], [.words, .snippets, .bubble, .sounds], [.models, .privacy, .plugins, .stats, .about]]
+    private static let wide: CGFloat = 204, tall: CGFloat = 34, gap: CGFloat = 14, start: CGFloat = 54
+    /// How far down a page's name is.
+    private static func top(_ page: SettingsWindow.Page) -> CGFloat {
+        var y = start
+        for group in groups { if let i = group.firstIndex(of: page) { return y + CGFloat(i) * tall }; y += CGFloat(group.count) * tall + gap }
+        return start
+    }
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 13) {
-                ForEach(groups, id: \.self) { pages in VStack(spacing: 2) { ForEach(pages, id: \.self) { SideRow(page: $0, isOn: model.page == $0, space: space) { model.page = $0 } } } }
-                Spacer(minLength: 0)
-                HStack(spacing: 4) { Text("Made by").foregroundStyle(faint); Link("Jonah Feinberg", destination: URL(string: "https://jonahfeinberg.com")!).foregroundStyle(accentText).pointerStyle(.link) }.font(.system(size: 12.5)).padding(.leading, 10)
-            }
-            .padding(.horizontal, 12).padding(.top, 52).padding(.bottom, 18).frame(width: 206).frame(maxHeight: .infinity).background(side)
+            ZStack(alignment: .topLeading) {
+                Color.black
+                // The same shape as the one on the edge of the screen, but it's the page flowing into the black.
+                EdgeShape(side: .right, wide: Self.wide - 10, tall: Self.tall, top: 20).fill(paper).frame(width: Self.wide, height: Self.tall + 40).offset(y: Self.top(model.page) - 20)
+                    .animation(calm ? nil : .spring(duration: 0.42, bounce: 0.16), value: model.page)
+                VStack(alignment: .leading, spacing: Self.gap) {
+                    ForEach(Self.groups, id: \.self) { pages in VStack(spacing: 0) { ForEach(pages, id: \.self) { SideRow(page: $0, isOn: model.page == $0, tall: Self.tall) { model.page = $0 } } } }
+                }.padding(.leading, 10).padding(.top, Self.start)
+                HStack(spacing: 4) { Text("Made by").foregroundStyle(.white.opacity(0.62)); Link("Jonah Feinberg", destination: URL(string: "https://jonahfeinberg.com")!).foregroundStyle(.white).pointerStyle(.link) }.font(.system(size: 12.5)).padding(.leading, 22).padding(.bottom, 18).frame(maxHeight: .infinity, alignment: .bottomLeading)
+            }.frame(width: Self.wide).frame(maxHeight: .infinity).clipped()
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    Text(model.page.rawValue).font(.system(size: 28, weight: .bold)).tracking(-0.6).accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: 26) {
+                    Text(model.page.rawValue).font(brand(34)).tracking(-0.9).accessibilityAddTraits(.isHeader)
                     PageView(page: model.page).buttonStyle(QuietButton(small: true))
-                }.frame(maxWidth: 620, alignment: .leading).padding(.horizontal, 36).padding(.top, 40).padding(.bottom, 36).frame(maxWidth: .infinity)
-            }.id(model.page).transition(.opacity)
-        }.animation(.spring(duration: 0.32, bounce: 0.12), value: model.page)
+                }.frame(maxWidth: 620, alignment: .leading).padding(.horizontal, 38).padding(.top, 40).padding(.bottom, 38).frame(maxWidth: .infinity)
+            }.id(model.page).transition(.opacity.animation(.easeOut(duration: 0.16)))
+        }.animation(.easeOut(duration: 0.16), value: model.page)
     }
 }
 
 private struct SideRow: View {
-    let page: SettingsWindow.Page, isOn: Bool, space: Namespace.ID, pick: (SettingsWindow.Page) -> Void
+    let page: SettingsWindow.Page, isOn: Bool, tall: CGFloat, pick: (SettingsWindow.Page) -> Void
     @State private var hovers = false
     var body: some View {
         Button { pick(page) } label: {
-            HStack(spacing: 10) { Image(systemName: page.icon).font(.system(size: 13.5, weight: .medium)).frame(width: 20).foregroundStyle(isOn ? .white : mark); Text(page.rawValue).fontWeight(isOn ? .semibold : .regular) }
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 33)
-                .foregroundStyle(isOn ? .white : ink)
-                .background { if isOn { RoundedRectangle(cornerRadius: 9).fill(accent).matchedGeometryEffect(id: "page", in: space) } else if hovers { RoundedRectangle(cornerRadius: 9).fill(accent.opacity(0.09)) } }.contentShape(.rect)
-        }.buttonStyle(.plain).onHover { hovers = $0 }.accessibilityAddTraits(isOn ? .isSelected : [])
+            HStack(spacing: 10) { Image(systemName: page.icon).font(.system(size: 13.5, weight: .medium)).frame(width: 20); Text(page.rawValue).font(brand(15.5, isOn ? .semibold : .medium)) }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).frame(height: tall)
+                .foregroundStyle(isOn ? ink : .white.opacity(hovers ? 1 : 0.78)).contentShape(.rect)
+        }.buttonStyle(.plain).pointerStyle(.link).onHover { hovers = $0 }.animation(.easeOut(duration: 0.15), value: hovers).accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
-/// A strip of sky at the top of a page, showing what its settings do.
+/// A strip at the top of a page, showing what its settings do.
 struct Banner<Content: View>: View {
     var height: CGFloat = 150
     @ViewBuilder var content: Content
@@ -173,13 +183,13 @@ struct ShorthandPicker: View {
         return HStack(spacing: 6) {
             Button { withAnimation(.easeOut(duration: 0.15)) { var new = style.short ?? [:]; new[long] = isOn ? nil : usual; style.short = new } } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.system(size: 15)).foregroundStyle(isOn ? accent : edge)
+                    Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.system(size: 15)).foregroundStyle(isOn ? ink : edge)
                     Text(long).font(.system(size: 13)).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                 }.contentShape(.rect)
             }.buttonStyle(.plain).accessibilityLabel("\(long), short form \(mine ?? usual)").accessibilityAddTraits(isOn ? .isSelected : [])
             if isOn { TextField("Short", text: Binding { mine ?? "" } set: { style.short?[long] = $0 }).textFieldStyle(.plain).font(.system(size: 13.5, weight: .semibold)).multilineTextAlignment(.trailing).frame(width: 50) } else { Text(usual).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(faint) }
-        }.padding(.horizontal, 11).frame(height: 42).background(isOn ? accent.opacity(0.13) : card, in: .rect(cornerRadius: 11)).overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(isOn ? accent : .clear, lineWidth: 1.5))
+        }.padding(.horizontal, 11).frame(height: 42).background(isOn ? paper : card, in: .rect(cornerRadius: 11)).overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(isOn ? ink : .clear, lineWidth: 1.5))
     }
 }
 
@@ -196,7 +206,7 @@ struct SoundPicker: View {
     }
     private func group(_ title: String, _ sounds: [Choices.Sounds]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 14, weight: .semibold))
+            Text(title).font(brand(16, .semibold))
             LazyVGrid(columns: [.init(.adaptive(minimum: 184), spacing: 8)], spacing: 8) { ForEach(sounds, id: \.self) { tile($0) } }
         }
     }
@@ -207,7 +217,7 @@ struct SoundPicker: View {
                 VStack(alignment: .leading, spacing: 1) { Text(s.rawValue).font(.system(size: 14, weight: .medium)).foregroundStyle(ink); Text(s.about).font(.system(size: 11.5)).foregroundStyle(faint).lineLimit(1).minimumScaleFactor(0.85) }
                 Spacer(minLength: 0)
                 if s == .off { Image(systemName: "speaker.slash").foregroundStyle(faint) } else { HStack(spacing: 2) { ForEach(0..<7) { i in Capsule().fill(isOn ? accent : edge.opacity(0.7)).frame(width: 2.5, height: 3 + 17 * Chime.shape(s)[i * 4]) } }.accessibilityHidden(true) }
-            }.padding(.horizontal, 12).frame(height: 50).background(isOn ? accent.opacity(0.13) : card, in: .rect(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(isOn ? accent : .clear, lineWidth: 1.5)).contentShape(.rect)
+            }.padding(.horizontal, 12).frame(height: 50).background(isOn ? paper : card, in: .rect(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(isOn ? ink : .clear, lineWidth: 1.5)).contentShape(.rect)
         }.buttonStyle(.plain).accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
@@ -251,6 +261,7 @@ private struct PageView: View {
         switch page {
         case .general: General(c: $settings.choices)
         case .talking: Talking(c: $settings.choices)
+        case .assistant: AssistantPage(c: $settings.choices)
         case .cleanup: CleanupPage(c: $settings.choices)
         case .style: StylePage(c: $settings.choices)
         case .words: WordsPage(c: $settings.choices)
@@ -272,6 +283,9 @@ private struct General: View {
     var body: some View {
         Banner(height: 178) { KeyStage(keys: c.talkKey) }
         KeysCard(c: $c, title: "Keys")
+        Card(title: "Recordings and videos") {
+            Row(title: "Transcribe a file or link", about: "You can also drag one to where the black shape comes out.") { Button("Open") { FileWindow.shared.open() } }
+        }
         LookPicker(look: $c.look)
         Card(title: "App") {
             Switch("Open at login", on: $login).onChange(of: login) { LoginItem.set(login); login = LoginItem.isOn }
@@ -300,7 +314,6 @@ private struct Talking: View {
             Switch("Literal mode", "Always type exactly what I say.", on: $c.literal)
         }
         VoiceCard(c: $c)
-        Card(title: "Commands") { Switch("Do things when I ask", "“New tab”, “full screen”, “go to Chrome”, “go to the tab about pizza”. Only when that’s all you say. To take one back, say “no no, type it”.", on: $c.doesOrders) }
         SendItCard(c: $c)
     }
 }
@@ -367,6 +380,12 @@ struct SendItCard: View {
 @MainActor
 enum Apps {
     static func name(_ id: String) -> String { NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? (["com.hnc.Discord": "Discord", "net.whatsapp.WhatsApp": "WhatsApp"][id] ?? id.split(separator: ".").last.map(String.init) ?? id) }
+    static func path() -> String? {
+        let panel = NSOpenPanel()
+        panel.directoryURL = URL(filePath: "/Applications")
+        panel.allowedContentTypes = [.application]
+        return panel.runModal() == .OK ? panel.url?.path : nil
+    }
     static func choose() -> String? {
         let panel = NSOpenPanel()
         panel.directoryURL = URL(filePath: "/Applications")
@@ -395,13 +414,13 @@ private struct StylePage: View {
     var body: some View {
         if let style = c.styles.first(where: { $0.name == shown }) { Banner(height: 210) { StyleStage(style: style).frame(maxWidth: 440) } }
         VStack(alignment: .leading, spacing: 10) {
-            Text("Retype this the way you would").font(.system(size: 14, weight: .semibold))
+            Text("Retype this the way you would").font(brand(16, .semibold))
             StyleQuiz(c: $c, shown: $shown)
         }
         if let i = c.styles.firstIndex(where: { $0.name == shown }) {
             Card(title: "Tone") { Pick("How should it sound?", c.styles[i].feel.about, Binding { c.styles[i].feel } set: { c.styles[i].tone = $0 }) }
             VStack(alignment: .leading, spacing: 10) {
-                Text("Short forms").font(.system(size: 14, weight: .semibold))
+                Text("Short forms").font(brand(16, .semibold))
                 ShorthandPicker(style: $c.styles[i])
             }
         }
@@ -496,19 +515,18 @@ private struct BubblePage: View {
     @Binding var c: Choices
     @State private var shown = 1
     var body: some View {
-        Banner(height: 230) {
+        Banner(height: 264) {
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 Segments(title: "Preview", value: $shown, options: [(0, "Listening"), (1, "Your words"), (2, "Error")], fills: false).fixedSize().padding(.bottom, 16)
-            }.frame(maxWidth: .infinity).background { EdgeCard(side: c.side, isError: shown == 2, size: c.bubbleSize, text: shown == 1 ? "See you Thursday. Bring the blue folder!" : shown == 2 ? "The microphone didn’t start." : "", top: c.side == .top ? 0 : 30, level: { let n = CACurrentMediaTime(); return 0.42 + 0.3 * sin(n * 5.1) * sin(n * 2.3) }) }
+            }.frame(maxWidth: .infinity).background { EdgeCard(side: c.side, isError: shown == 2, size: c.bubbleSize, text: shown == 1 ? "See you Thursday. Bring the blue folder!" : shown == 2 ? "The microphone didn’t start." : "", top: c.side == .top ? 0 : 24, level: { let n = CACurrentMediaTime(); return 0.42 + 0.3 * sin(n * 5.1) * sin(n * 2.3) }) }
         }
         Card(title: "Look") {
             Switch("Show it while I talk", "Problems and questions always show.", on: $c.showsBubble)
             Pick("Where", "Which side of the screen it comes out of.", $c.side)
             SizeRow(c: $c)
             Switch("Changed words shimmer", "In apps that say where their text is.", on: $c.shimmer)
-        }
-        Text("The real one is on your screen now.").font(.system(size: 12.5)).foregroundStyle(faint).padding(.horizontal, 4).onAppear { Overlay.shared.isPreviewing = true }.onDisappear { Overlay.shared.isPreviewing = false }
+        }.onAppear { Overlay.shared.isPreviewing = true }.onDisappear { Overlay.shared.isPreviewing = false }
     }
 }
 
@@ -526,6 +544,7 @@ private struct ModelsPage: View {
         Card(title: "On this Mac") {
             Row(title: "Listening", about: "Parakeet by NVIDIA, about 465 MB.") { DownloadStatus(status: d.speech, get: d.getSpeech, cancel: d.cancelSpeech) }
             Row(title: "Understanding", about: "Gemma 4 by Google, 5.2 GB.") { DownloadStatus(status: d.language, get: d.getLanguage, cancel: d.cancelLanguage) }
+            if Links.shared.hasHelper { Row(title: "Video links", about: "yt-dlp, a free program that gets the sound from YouTube, Vimeo and other sites.") { Button("Remove") { Links.shared.removeHelper() } } }
         }
         Card(title: "Memory") {
             Pick("Unload when idle", "Frees about 3 GB. The next use takes a moment longer.", $c.unloadMinutes, unloadTimes)
@@ -539,7 +558,7 @@ private struct PrivacyPage: View {
     @State private var tick = 0
     var body: some View {
         Banner(height: 178) { QuoteShow(examples: Scenes.privacy, type: 38) }
-        Label("Nothing you say leaves this Mac. The internet is only used to download models, and to check for updates during setup or when you ask.", systemImage: "lock.fill").font(.system(size: 13)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+        Label("What you say stays on this Mac. The internet is only used to download models, check for updates during setup or when you ask, get a link you want transcribed, and open searches and websites you ask for.", systemImage: "lock.fill").font(.system(size: 13)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
         Card(title: "Your words") {
             Pick("Keep history", "", $c.history).onChange(of: c.history) { History.shared.tidy() }
             Row(title: "Clear history", about: "Removes recent dictations now.") { Button("Clear") { History.shared.clear() } }
@@ -553,6 +572,9 @@ private struct PrivacyPage: View {
         Card(title: "Permissions") {
             Row(title: "Microphone", about: "To hear you.") { if MicrophoneAccess.isAllowed { Text("Allowed").foregroundStyle(faint) } else { Button("Allow") { SetupWindow.shared.show(onlyMissing: true) } } }
             Row(title: "Accessibility", about: "To notice your talk keys and type for you.") { if AX.isAllowed { Text("Allowed").foregroundStyle(faint) } else { Button("Allow") { SetupWindow.shared.show(onlyMissing: true) } } }
+            Row(title: "Reminders", about: "To add what you ask it to remind you about. Without it, iMutter reminds you itself.") {
+                if Reminders.isAsked { Text(Reminders.isOn ? "Allowed" : "Off").foregroundStyle(faint) } else { Text("Asks the first time").foregroundStyle(faint) }
+            }
         }.id(tick).task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(1)); tick += 1 } }
     }
 }
@@ -587,7 +609,7 @@ private struct StatsPage: View {
         let words = t.wordCounts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.prefix(5)
         Banner(height: 178) {
             VStack(spacing: 3) {
-                Text(t.words, format: .number).font(.system(size: 64, weight: .bold)).tracking(-2).monospacedDigit().contentTransition(.numericText())
+                Text(t.words, format: .number).font(brand(70)).tracking(-2).monospacedDigit().contentTransition(.numericText())
                 Text(t.words == 0 ? "words so far. Hold \(Settings.shared.choices.talkKey.words) and say something." : t.words == 1 ? "word spoken instead of typed" : "words spoken instead of typed").font(.system(size: 15, weight: .medium))
             }.foregroundStyle(deep).accessibilityElement(children: .combine)
         }
@@ -601,7 +623,7 @@ private struct StatsPage: View {
         }
         if let most = words.first?.value {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Words you say most").font(.system(size: 14, weight: .semibold))
+                Text("Words you say most").font(brand(16, .semibold))
                 Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 9) {
                     ForEach(Array(words), id: \.key) { word, count in
                         GridRow {
@@ -617,9 +639,9 @@ private struct StatsPage: View {
     }
     private func tile(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(value).font(.system(size: 25, weight: .semibold)).tracking(-0.5).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(ink)
+            Text(value).font(brand(27, .semibold)).tracking(-0.5).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(ink)
             Text(title).font(.system(size: 12.5)).foregroundStyle(faint)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 15).padding(.vertical, 13).background(panel, in: .rect(cornerRadius: 15)).overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(line.opacity(0.75))).accessibilityElement(children: .combine)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 15).padding(.vertical, 13).background(panel, in: .rect(cornerRadius: 15)).accessibilityElement(children: .combine)
     }
 }
 
@@ -629,7 +651,7 @@ private struct AboutPage: View {
         Banner(height: 250) {
             VStack(spacing: 0) {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96).accessibilityHidden(true)
-                Text("iMutter").font(.system(size: 30, weight: .bold)).tracking(-0.8).padding(.top, 6)
+                Text("iMutter").font(brand(34)).tracking(-0.9).padding(.top, 6)
                 Text("You mutter, it gets typed!").font(.system(size: 15, weight: .medium)).padding(.top, 1)
                 Text("Version \(Updates.version)").font(.system(size: 12.5)).opacity(0.8).padding(.top, 8)
             }.foregroundStyle(deep)
@@ -677,20 +699,20 @@ private struct MemoryStage: View {
         VStack(alignment: .leading, spacing: 13) {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("\(now.formatted(.number.precision(.fractionLength(1)))) GB").font(.system(size: 44, weight: .bold)).tracking(-1.4).monospacedDigit().contentTransition(.numericText())
+                    Text("\(now.formatted(.number.precision(.fractionLength(1)))) GB").font(brand(48)).tracking(-1.4).monospacedDigit().contentTransition(.numericText())
                     Text(isLoaded ? "of memory in use. Ready to go." : "of memory in use. Gemma loads when you talk.").font(.system(size: 14, weight: .medium))
                 }
                 Spacer()
-                Button { isBusy = true; change() } label: { Text(isBusy ? "One moment…" : isLoaded ? "Free it now" : "Load now").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(deep).padding(.horizontal, 15).frame(height: 32).background(.white, in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).disabled(!canLoad || isBusy)
+                Button { isBusy = true; change() } label: { Text(isBusy ? "One moment…" : isLoaded ? "Free it now" : "Load now").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(leaf).padding(.horizontal, 15).frame(height: 32).background(deep, in: .capsule).contentShape(.capsule) }.buttonStyle(.plain).disabled(!canLoad || isBusy)
             }
             GeometryReader { g in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.75))
+                    Capsule().fill(deep.opacity(0.12))
                     Capsule().fill(accent).frame(width: max(10, g.size.width * min(now / all, 1)))
                 }
             }.frame(height: 10).accessibilityHidden(true)
             Text("This Mac has \(Int(all.rounded())) GB").font(.system(size: 12.5, weight: .medium)).frame(maxWidth: .infinity, alignment: .trailing)
-        }.foregroundStyle(deep).padding(.horizontal, 26).environment(\.colorScheme, .light)
+        }.foregroundStyle(deep).padding(.horizontal, 26)
             .animation(.spring(duration: 0.6, bounce: 0.1), value: used).onChange(of: isLoaded) { isBusy = false }
             .task(id: isBusy) { if isBusy { try? await Task.sleep(for: .seconds(20)); isBusy = false } }
     }
@@ -701,7 +723,7 @@ private struct LookPicker: View {
     @Binding var look: Choices.Look
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text("Appearance").font(.system(size: 14, weight: .semibold)).padding(.leading, 2)
+            Text("Appearance").font(brand(16, .semibold)).padding(.leading, 2)
             HStack(spacing: 12) { ForEach(Choices.Look.allCases, id: \.self) { tile($0) } }
         }
     }
@@ -713,16 +735,20 @@ private struct LookPicker: View {
                     if l != .dark { page(dark: false) }
                     if l == .dark { page(dark: true) }
                     if l == .system { page(dark: true).mask(alignment: .trailing) { GeometryReader { g in Rectangle().frame(width: g.size.width / 2).offset(x: g.size.width / 2) } } }
-                }.frame(height: 88).clipShape(.rect(cornerRadius: 11)).overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(isOn ? accent : line, lineWidth: isOn ? 2.5 : 1))
+                }.frame(height: 88).clipShape(.rect(cornerRadius: 11)).overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(isOn ? ink : line, lineWidth: isOn ? 2.5 : 1))
                 Text(l.rawValue).font(.system(size: 13, weight: isOn ? .semibold : .medium)).foregroundStyle(isOn ? mark : faint)
             }.contentShape(.rect)
         }.buttonStyle(.plain).accessibilityLabel("Appearance: \(l.rawValue)").accessibilityAddTraits(isOn ? .isSelected : [])
     }
     private func page(dark: Bool) -> some View {
-        let text = dark ? Color.white.opacity(0.3) : deep.opacity(0.16)
+        let text = dark ? Color.white.opacity(0.26) : Color.black.opacity(0.13), page = dark ? Color(white: 0.17) : .white
         return HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) { Capsule().fill(accent).frame(height: 8); ForEach(0..<3) { _ in Capsule().fill(text).frame(height: 5) }; Spacer(minLength: 0) }.padding(9).frame(width: 46).background(dark ? Color(white: 0.17) : Color(red: 0.95, green: 0.97, blue: 0.99))
-            VStack(alignment: .leading, spacing: 7) { Sky().frame(height: 26).clipShape(.rect(cornerRadius: 5)); Capsule().fill(text).frame(height: 5); Capsule().fill(text).frame(width: 52, height: 5); Spacer(minLength: 0) }.padding(9).background(dark ? Color(white: 0.09) : .white)
-        }
+            ZStack(alignment: .topTrailing) {
+                Color.black
+                EdgeShape(side: .right, wide: 40, tall: 12, top: 14).fill(page)
+                VStack(alignment: .leading, spacing: 8) { ForEach(0..<5) { i in Capsule().fill(i == 0 ? (dark ? Color.white : .black) : .white.opacity(0.45)).frame(width: 24, height: 4) } }.padding(.top, 18).padding(.trailing, 9)
+            }.frame(width: 46).clipped()
+            VStack(alignment: .leading, spacing: 7) { RoundedRectangle(cornerRadius: 5).fill(text.opacity(0.5)).frame(height: 28); Capsule().fill(text).frame(height: 5); Capsule().fill(text).frame(width: 52, height: 5); Spacer(minLength: 0) }.padding(9).background(page)
+        }.overlay(alignment: .leading) { Color.clear }
     }
 }

@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The menu bar icon and everything in its menu.
 @MainActor
@@ -22,18 +21,56 @@ final class MenuBar: NSObject, NSMenuDelegate {
     private func watch() {
         withObservationTracking { _ = Dictation.shared.state } onChange: { Task { @MainActor in self.watch() } }
         let on = Dictation.shared.isActive
-        let image = Bundle.main.url(forResource: on ? "menubar-listening" : "menubar", withExtension: "svg").flatMap { NSImage(contentsOf: $0) } ?? NSImage(systemSymbolName: "bubble", accessibilityDescription: nil)
-        image?.size = .init(width: 18, height: 18)
-        image?.isTemplate = true
-        item.button?.image = image
         item.button?.setAccessibilityLabel(on ? "iMutter, listening" : "iMutter")
+        moving?.cancel()
+        guard on else { item.button?.image = Self.icon(); return }
+        // The bars move with the voice, like the big ones.
+        moving = Task {
+            var level = 0.0
+            while !Task.isCancelled {
+                let loud = Dictation.shared.state == .listening ? Double(Dictation.shared.level) : 0.1, now = CACurrentMediaTime()
+                level += (loud - level) * (loud > level ? 0.6 : 0.3)
+                var bars: [Double] = []
+                for (i, most) in [0.62, 1, 0.84, 0.5].enumerated() {
+                    let n = Double(i), wave: Double = sin(now * (7.3 + n * 1.7) + n * 1.9)
+                    bars.append(min(level * 1.25, 1) * most * (0.62 + 0.38 * wave))
+                }
+                item.button?.image = Self.icon(bars)
+                try? await Task.sleep(for: .milliseconds(80))
+            }
+        }
+    }
+    private var moving: Task<Void, Never>?
+
+    /// The black shape coming out of the side, with its four bars cut out. Each bar is as tall as its number, from 0 to 1.
+    static func icon(_ bars: [Double] = [0.12, 0.52, 0.8, 0.5]) -> NSImage {
+        let image = NSImage(size: .init(width: 18, height: 18), flipped: true) { _ in
+            let shape = NSBezierPath()
+            shape.move(to: .init(x: 18, y: 0))
+            shape.curve(to: .init(x: 15, y: 2.5), controlPoint1: .init(x: 18, y: 2), controlPoint2: .init(x: 17, y: 2.5))
+            shape.line(to: .init(x: 6.5, y: 2.5))
+            shape.appendArc(withCenter: .init(x: 6.5, y: 9), radius: 6.5, startAngle: 270, endAngle: 90, clockwise: true)
+            shape.line(to: .init(x: 15, y: 15.5))
+            shape.curve(to: .init(x: 18, y: 18), controlPoint1: .init(x: 17, y: 15.5), controlPoint2: .init(x: 18, y: 16))
+            shape.close()
+            NSColor.black.setFill()
+            shape.fill()
+            NSGraphicsContext.current?.compositingOperation = .destinationOut
+            for (i, bar) in bars.prefix(4).enumerated() {
+                let tall = 1.5 + 7 * min(max(bar, 0), 1)
+                NSBezierPath(roundedRect: .init(x: 4 + CGFloat(i) * 3, y: 9 - tall / 2, width: 1.5, height: tall), xRadius: 0.75, yRadius: 0.75).fill()
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 
     func menuWillOpen(_ menu: NSMenu) { onOpen?() }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let d = Dictation.shared, recent = History.shared.recent
+        let recent = History.shared.recent
         if !AX.isAllowed || !MicrophoneAccess.isAllowed { add(menu, "Finish setting up…", "exclamationmark.triangle") { SetupWindow.shared.show(onlyMissing: Settings.shared.choices.didSetup) }; menu.addItem(.separator()) }
 
         let microphones = NSMenu()
@@ -44,7 +81,6 @@ final class MenuBar: NSObject, NSMenuDelegate {
         for s in choices.styles { add(styles, s.name, s.name == "Texting" ? "message" : s.name == "Email" ? "envelope" : "doc.text", on: choices.otherStyle == s.name) { self.choices.otherStyle = s.name } }
         sub(menu, "Writing style", "pencil", styles)
         add(menu, "Literal mode", "quote.opening", on: choices.literal) { self.choices.literal.toggle() }
-        add(menu, "Wait until it’s sure", "text.badge.checkmark", on: choices.thinkOutLoud) { self.choices.thinkOutLoud.toggle() }
         menu.addItem(.separator())
 
         let list = NSMenu()
@@ -52,13 +88,12 @@ final class MenuBar: NSObject, NSMenuDelegate {
         if recent.isEmpty { list.addItem(NSMenuItem(title: "Nothing yet", action: nil, keyEquivalent: "")) }
         sub(menu, "Recent (click to copy)", "clock", list)
         if let last = recent.first {
-            add(menu, "Copy raw version", "doc.on.doc") { History.copy(last.raw) }
             add(menu, "That was wrong…", "exclamationmark.bubble") { WrongWindow.shared.show(last) }
         }
-        add(menu, "Transcribe a file…", "waveform") { FileWindow.shared.choose() }
+        for t in Timers.shared.items.prefix(6) { add(menu, t.isReminder ? "\(t.title), \(When.write(t.date).lowercased())" : "\(t.title), \(Timers.left(t)) left (click to stop)", t.isReminder ? "bell" : "timer") { Timers.shared.remove(t.id) } }
+        add(menu, "Transcribe a file or link…", "waveform") { FileWindow.shared.open() }
         menu.addItem(.separator())
 
-        if let until = d.pausedUntil, until > Date() { add(menu, "Resume now", "play") { d.pausedUntil = nil } } else { add(menu, "Pause for an hour", "pause") { d.pausedUntil = Date().addingTimeInterval(3600) } }
         add(menu, "Settings…", "gearshape", key: ",") { SettingsWindow.shared.show() }
         add(menu, "Restart", "arrow.clockwise") { AppDelegate.restart() }
         add(menu, "Quit iMutter", "xmark.circle", key: "q") { NSApp.terminate(nil) }
@@ -77,6 +112,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     private func sub(_ menu: NSMenu, _ title: String, _ icon: String, _ inner: NSMenu) {
         let i = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         i.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
+        i.preferredImageVisibility = .visible
         i.submenu = inner
         menu.addItem(i)
     }
@@ -86,6 +122,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
         i.target = self
         i.state = on ? .on : .off
         i.representedObject = run
+        // macOS 27 hides pictures in menus unless they ask to stay.
+        i.preferredImageVisibility = .visible
         if !icon.isEmpty { i.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil) }
         menu.addItem(i)
     }
@@ -111,7 +149,7 @@ private struct WrongView: View {
     let close: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("What should it have been?").font(.system(size: 20, weight: .semibold))
+            Text("What should it have been?").font(brand(24))
             Text("iMutter heard: “\(item.raw)”").foregroundStyle(faint).lineLimit(4).textSelection(.enabled)
             TextEditor(text: $wanted).font(.system(size: 14)).scrollContentBackground(.hidden).padding(8).background(card, in: .rect(cornerRadius: 12))
             Text("This is saved to a text file on your Mac, including what you said. Nothing is sent. If you’d like to help fix iMutter, remove anything private and email the file to jonah@jonahfeinberg.com.").font(.system(size: 12)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true)
@@ -129,66 +167,5 @@ private struct WrongView: View {
             Settings.shared.choices.words.append(KnownWord(word: word, heardAs: [heard], learned: true))
         }
         close()
-    }
-}
-
-/// Turns a sound or video file into text.
-@MainActor
-final class FileWindow {
-    static let shared = FileWindow()
-    @Observable final class Model { 
-        var name = ""
-        var text = ""
-        var progress = 0.0
-        var isDone = false
-        var problem = ""
-    }
-    private var window: NSWindow?
-    private var work: Task<Void, Never>?
-
-    func choose() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.audio, .movie]
-        panel.message = "Choose a sound or video file. It stays on this Mac."
-        NSApp.activate()
-        if panel.runModal() == .OK, let url = panel.url { show(url) }
-    }
-
-    func show(_ url: URL) {
-        work?.cancel()
-        window?.close()
-        let model = Model()
-        model.name = url.lastPathComponent
-        window = appWindow("Transcribe a file", size: .init(width: 560, height: 460), FileView(model: model))
-        if let window { Windows.shared.show(window) }
-        work = Task {
-            do {
-                try await SoundFile.transcribe(url) { text, progress in model.text = text; model.progress = progress }
-                model.isDone = true
-                if model.text.isEmpty { model.problem = "No speech found in this file." }
-            } catch is CancellationError {} catch { model.problem = "Couldn’t read this file. \(error.localizedDescription)" }
-        }
-    }
-}
-
-private struct FileView: View {
-    @Bindable var model: FileWindow.Model
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(model.name).font(.system(size: 18, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-            if !model.problem.isEmpty { Text(model.problem).foregroundStyle(.red) } else if !model.isDone { ProgressView(value: model.progress) }
-            TextEditor(text: $model.text).font(.system(size: 14)).scrollContentBackground(.hidden).padding(8).background(card, in: .rect(cornerRadius: 12))
-            HStack {
-                Spacer()
-                Button("Save…") { save() }
-                Button("Copy") { History.copy(model.text) }.buttonStyle(MainButton())
-            }.disabled(model.text.isEmpty)
-        }.padding(22).padding(.top, 14)
-    }
-    private func save() {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.plainText]
-        panel.nameFieldStringValue = (model.name as NSString).deletingPathExtension + ".txt"
-        if panel.runModal() == .OK, let url = panel.url { try? model.text.write(to: url, atomically: true, encoding: .utf8) }
     }
 }

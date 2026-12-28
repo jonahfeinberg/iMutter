@@ -28,7 +28,7 @@ kind: read
   <li><div><h3>It fixed it</h3><p>Gemma, a model by Google, figures out what you meant. If it starts making stuff up, iMutter uses your own words instead.</p></div><p class="ex">We need paper and glue.</p></li>
   <li><div><h3>It typed it your way</h3><p>This is how it’d look if you text in all lowercase.</p></div><p class="ex">we need paper and glue</p></li>
 </ol>
-<p>If all you said was something like “new tab”, it does that instead of typing.</p>
+<p>If all you said was something like “new tab” or “what’s 1+1”, it does that instead of typing. No AI needed for most of those, so it’s instant.</p>
 <p>The fixing part usually takes ~0.4 seconds on my M5 with 24 GB of memory.</p>
 
 <h2>Making it smaller</h2>
@@ -41,10 +41,13 @@ kind: read
 
 <h2 id="private">What goes online</h2>
 <dl class="say">
-  <div><dt>Your voice and words</dt><dd><b>Never</b></dd></div>
+  <div><dt>Your voice</dt><dd><b>Never</b></dd></div>
+  <div><dt>What you type by talking</dt><dd><b>Never</b></dd></div>
   <div><dt>What’s on your screen</dt><dd><b>Never</b></dd></div>
   <div><dt>Downloading the models</dt><dd>Once, during setup</dd></div>
   <div><dt>Checking for updates</dt><dd>During setup, or when you click the button</dd></div>
+  <div><dt>Searching for something</dt><dd>Only when you ask. It opens in your browser, like if you typed it.</dd></div>
+  <div><dt>Transcribing a link</dt><dd>It downloads the sound. The transcribing happens on your Mac.</dd></div>
 </dl>
 <p>Everything is stored locally; there’s no funny tracking here! :)</p>
 <p>While you talk, iMutter looks at the app you’re in, so it can spell the names on your screen. It forgets them when you’re done, and you can turn it off in Settings, under Cleanup.</p>

@@ -1,0 +1,212 @@
+	Open Chrome and search for whale facts.	open Google Chrome + search here: whale facts
+messages|	Open Chrome and search for salt and pepper shakers.	open Google Chrome + search here: salt and pepper shakers
+	Open Chrome, and search for whale facts.	open Google Chrome + search here: whale facts
+	Open Chrome. Search for how tall is the Eiffel Tower?	open Google Chrome + search here: how tall is the Eiffel Tower
+	Open Chrome and search for	open Google Chrome + search here: 
+after browser	And search for whale facts.	search here: whale facts
+after browser	And search for	search here: 
+after browser|https://www.google.com	Search for pizza near me.	search here: pizza near me
+browser	Search for cheap flights to Denver.	search here: cheap flights to Denver
+browser|	Look up the weather in Boston.	search here: the weather in Boston
+browser|Dear team, I wanted to	Search for the keys in the kitchen.	type
+messages|	Search for the keys in the kitchen.	type
+|I lost my dog. 	Look up the number for the vet.	type
+messages|	Search YouTube for guitar lessons.	search youtube: guitar lessons
+	Go to YouTube and search for cats.	search youtube: cats
+	Search up funny cat videos on YouTube.	search youtube: funny cat videos
+	Look up blue whales on Wikipedia, please.	search wikipedia: blue whales
+	Open Spotify and search for Taylor Swift.	search spotify: Taylor Swift
+	Play Bohemian Rhapsody on Spotify.	search spotify: Bohemian Rhapsody
+	Google how to tie a tie.	search google: how to tie a tie
+messages|	Google Docs is down again.	type
+browser	Google Docs is down again.	type
+	Open Chrome and go to YouTube.	open Google Chrome + site youtube.com
+	Open YouTube.	site youtube.com
+messages|I'll 	open YouTube	type
+	Open Notes and type hello world.	open Notes + type: hello world
+	Open Chrome, go to YouTube, and search for lo-fi beats.	open Google Chrome + search youtube: lo-fi beats
+messages|	I'll open Chrome and search for it.	type
+messages|	Can you search for it and tell me?	type
+	What's one plus one?	= 2
+	What's 1+1?	= 2
+	Whats 1 + 1	= 2
+	What is 15% of 80?	= 12
+	What's fifteen percent of eighty?	= 12
+	How much is 12 times 12?	= 144
+	What's 100 divided by 8?	= 12.5
+	What's 7 x 8?	= 56
+	What's a 20% tip on 45 dollars?	= $9
+	What's $19.99 plus $5?	= $24.99
+	What's 200 plus 10%?	= 220
+	What's 20% off 50?	= 40
+	What's 5 squared?	= 25
+	What's the square root of 144?	= 12
+	What's 2 to the power of 10?	= 1,024
+	What's two to the tenth?	= 1,024
+	Calculate three hundred and forty two minus nineteen.	= 323
+	What's 1,250 times 3?	= 3,750
+	What's half of 90?	= 45
+	What's a third of 99?	= 33
+	What's 5 divided by zero?	= You can’t divide by zero.
+	What's 0.1 plus 0.2?	= 0.3
+	What's three point five times two?	= 7
+	What percent of 80 is 20?	= 25%
+	What's 20 out of 80 as a percent?	= 25%
+	What's 5 minus 8?	= −3
+	What's 2 plus 3 times 4?	= 14
+	Hey, what's two million divided by four?	= 500,000
+	What's 5 factorial?	= 120
+	Um, what's 6 times 7?	= 42
+	What's 1 plus 1 equal?	= 2
+	What does 12 plus 30 equal?	= 42
+	What's 3 cubed?	= 27
+	What's one and a half times four?	= 6
+	What's 1/2 + 1/4?	type
+	What's ten minus negative five?	= 15
+answered 2	Wait, what was that plus 22?	= 24
+answered 2	Wait, what was that + 22?	= 24
+answered 2	What was that plus twenty two?	= 24
+answered 2	What's that times 10?	= 20
+answered 2	What was that again?	= 2
+answered 2	What about that divided by 4?	= 0.5
+answered 2	What's 10% of that?	= 0.2
+fresh 2	Plus 22.	= 24
+fresh 2	And times 3?	= 6
+fresh 2	Now add 5 to that.	= 7
+fresh 2	Double that.	= 4
+fresh 2	Divide it by 4.	= 0.5
+fresh 2	Minus 10.	= −8
+fresh 2	Subtract one.	= 1
+fresh 2	Square it.	= 4
+fresh 2	Type the answer.	type answer
+answered 2	Plus 22.	type
+messages|	Plus 22 other people are coming.	type
+	What's up?	type
+	What's one thing you like?	type
+	What is 5 doing here?	type
+	What's the plan for 2 people?	type
+	What's 7?	type
+	Two plus two is four.	type
+	What's for dinner at 7?	type
+	I need 5 plus one for the party.	type
+	How much is the ticket?	type
+	What's 9/11 about?	type
+	What was that?	type
+	Add 2 eggs to the bowl.	type
+	What is this for?	type
+	What's half the class doing?	type
+	What time is it?	type
+answered 2	What was that noise?	type
+fresh 2	Add 2 eggs to the bowl.	type
+fresh 2	Times are tough.	type
+fresh 2	That is it.	type
+messages|	Set a timer for 10 minutes.	timer 600
+messages|	Set a timer for ten minutes, please.	timer 600
+messages|	Set a 5 minute timer.	timer 300
+messages|	Start a timer for an hour and a half.	timer 5400
+messages|	Timer for 90 seconds.	timer 90
+messages|	Set a pasta timer for 8 minutes.	timer 480 Pasta
+messages|	Set a timer for 12 minutes for the pizza.	timer 720 Pizza
+messages|	Set a timer for 1 hour and 20 minutes.	timer 4800
+messages|	Set a timer for half an hour.	timer 1800
+messages|	Set a twenty five minute timer.	timer 1500
+messages|	Set a timer for two and a half minutes.	timer 150
+messages|	Set an alarm for 5 p.m.	timer 10200 Alarm
+messages|	Wake me up at 7.	timer 60600 Alarm
+	The timer went off.	type
+	Set a timer.	type
+	Did you set a timer for the cookies?	type
+	I set a timer for 10 minutes.	type
+	How long is left?	type
+	Stop.	type
+timer	Cancel the timer.	stop timer
+	Stop the timer.	stop timer
+timer	How much time is left?	time left
+	How much time is left on the timer?	time left
+timer rung	Stop.	stop timer
+	Remind me to call Mom at 5.	remind [Fri 15 17:00] Call Mom
+	Remind me to call Mom at 5 p.m.	remind [Fri 15 17:00] Call Mom
+	Remind me tomorrow at 9 to take out the trash.	remind [Sat 16 09:00] Take out the trash
+	Remind me in 20 minutes to check the oven.	remind [Fri 15 14:30] Check the oven
+	Remind me to check the oven in twenty minutes.	remind [Fri 15 14:30] Check the oven
+	Set a reminder to email Mr. Lee on Monday.	remind [Mon 18] Email Mr. Lee
+	Remind me to buy eggs and milk.	remind [whenever] Buy eggs and milk
+	Remind me Friday at 3:30 to leave.	remind [Fri 22 15:30] Leave
+	Remind me to feed the cat tonight.	remind [Fri 15 20:00] Feed the cat
+	Remind me tomorrow morning to pack.	remind [Sat 16 09:00] Pack
+	Remind me about the concert on January 20th.	remind [Wed 20] The concert
+	Remind me to read chapter 5 at noon.	remind [Sat 16 12:00] Read chapter 5
+	Don't let me forget to bring 2 pencils tomorrow.	remind [Sat 16] Bring 2 pencils
+	Remind me at 7:45 to leave.	remind [Fri 15 19:45] Leave
+	Remind me in an hour.	remind [Fri 15 15:10] 
+	Remind me in 3 days to water the plants.	remind [Mon 18] Water the plants
+	Remind me to pick up Sam at 3 o'clock.	remind [Fri 15 15:00] Pick up Sam
+	Remind me to turn in the essay by Thursday.	remind [Thu 21] Turn in the essay
+messages|	Remind me to bring your jacket.	type
+messages|	Remind me to call Mom at 5.	remind [Fri 15 17:00] Call Mom
+	You remind me of my brother.	type
+	Remind me who that is.	type
+	Remind me why we did this.	type
+	Remind me of the good old days.	type
+	Pause the music.	pause
+music	Pause.	pause
+	Pause.	type
+	Next song.	next
+	Skip this song.	next
+music	Skip.	next
+music	Next.	next
+	Next.	type
+	Play the next song.	next
+	Previous song.	last
+	Turn it up.	louder
+	Turn the volume down.	quieter
+	Mute.	mute
+	Unmute.	unmute
+	Set the volume to 30%.	volume 30
+	Set the volume to fifty percent.	volume 50
+	Volume to max.	volume 100
+	Resume the music.	play
+	Play some music.	play
+music	Play.	play
+	I love this song.	type
+	Play it by ear.	type
+	Next song is my favorite.	type
+	Set the volume to 300.	type
+	Turn it up to eleven, guys.	type
+	The next one is mine.	type
+	Open Spotify and play the next song.	open Spotify + next
+	Click Submit.	click Submit
+	Click the sign in button.	click sign in button
+	Click on Settings.	click Settings
+	Press the save button.	click save button
+	Tap Continue.	click Continue
+	Click the link that says pricing.	click pricing
+	Press send.	enter
+	Press the issue.	type
+	Click here.	type
+	Click on it.	type
+	Choose wisely.	type
+	Click the link in my bio.	type
+	Press on.	type
+	Click the link below to join.	type
+	Clicking sounds are annoying.	type
+browser	Go to YouTube and click subscribe.	site youtube.com + click subscribe
+messages|	Homework time.	mine: Homework time
+messages|	Okay, homework time!	mine: Homework time
+messages|	Homework times.	mine: Homework time
+messages|	Lock in.	mine: Lock in
+messages|	Start homework time.	mine: Homework time
+messages|	Good night.	mine: Good night
+messages|	Homework time is the worst.	type
+messages|	Unfinished one.	type
+messages|	I need to lock in.	type
+messages|	Lock it.	type
+messages|	Homework time and pause the music.	mine: Homework time + pause
+	Transcribe this video.	transcribe
+browser	Transcribe this.	transcribe
+messages|	Can you transcribe this for class?	type
+messages|	I had to transcribe this video for class.	type
+	Uh, what's, um, 5 plus 5?	= 10
+	Um, set a timer for, uh, 5 minutes.	timer 300
+	What's 999999999999 times 999999999999?	= 1 × 10²⁴
+messages|I think 	Um, so what's 5 plus 5 people?	type

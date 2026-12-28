@@ -5,7 +5,12 @@ import Carbon.HIToolbox
 /// Does what an order says, in the app that's in front.
 @MainActor
 enum Actions {
-    enum Result { case done(String), failed(String) }
+    enum Result {
+        case done(String), failed(String)
+        /// Something to read, with what it's about above it.
+        case answer(String, String)
+        var isFailed: Bool { if case .failed = self { true } else { false } }
+    }
 
     // MARK: Apps
 
@@ -53,9 +58,29 @@ enum Actions {
         var last = Result.done(""), backs: [Back] = []
         for (i, order) in orders.enumerated() {
             if i > 0 { try? await Task.sleep(for: .milliseconds(250)) }
-            let back = undoing(order, field)
-            last = await one(order, field)
-            if case .failed = last { break }
+            var back = undoing(order, field)
+            switch order {
+            case .remind(let about, let date, let hasTime): (last, back) = await Reminders.add(about, at: date, hasTime: hasTime)
+            case .custom(let command): (last, back) = await custom(command, field)
+            case .timer(let seconds, let label):
+                let item = Timers.shared.add(label, at: Date().addingTimeInterval(seconds))
+                last = .answer(label == "Alarm" ? When.write(item.date) : When.write(seconds), item.title)
+                back = { Timers.shared.remove(item.id); return true }
+            case .stopTimer:
+                let wasRinging = Timers.shared.hasRung, gone = Timers.shared.stop()
+                last = wasRinging ? .done("Stopped") : gone.isEmpty ? .failed("No timer is running.") : .done(gone.count == 1 ? "Timer canceled" : "\(gone.count) timers canceled")
+                back = { Timers.shared.putBack(gone); return !gone.isEmpty }
+            case .type(let words):
+                // The app that was just opened needs a moment to put the cursor somewhere.
+                var box: TypingField?
+                for _ in 0..<20 { if let new = TypingField(), new.element != nil, new.place.before != nil { box = new; break }; try? await Task.sleep(for: .milliseconds(100)) }
+                if let box, !box.isPassword, await box.write(Rules.finish(words, choices: Settings.shared.choices, place: box.place).text) { last = .done("Typed it"); back = { await box.write("") } } else { last = .failed("There’s nowhere to type.") }
+            case .search(let what, nil) where i > 0 && !isBrowser(front?.bundleIdentifier ?? ""):
+                // "Open Notes and search for soup" looks inside Notes.
+                if case .open = orders[i - 1] { last = await findInApp(what) } else { last = await one(order, field) }
+            default: last = await one(order, field)
+            }
+            if last.isFailed { break }
             backs.append(back)
         }
         return (last, { [backs] in
@@ -99,12 +124,23 @@ enum Actions {
         switch order {
         case .open(let new):
             // Something that was already open stays open. The app from before comes back to the front either way.
-            if NSWorkspace.shared.runningApplications.contains(where: { $0.bundleURL?.path == new.path }) { return { true } }
-            return { NSWorkspace.shared.runningApplications.first { $0.bundleURL?.path == new.path }?.terminate() ?? true }
+            if running(new) != nil { return { true } }
+            return { running(new)?.terminate() ?? true }
         case .quit(let old):
             guard let url = old.map({ URL(filePath: $0.path) }) ?? app?.bundleURL else { return { false } }
             return { (try? await NSWorkspace.shared.openApplication(at: url, configuration: .init())) != nil }
-        case .site: return closingNew { NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!).flatMap { url in NSWorkspace.shared.runningApplications.first { $0.bundleURL?.path == url.path } } }
+        case .transcribe, .sum, .timeLeft, .timer, .stopTimer, .remind, .custom, .type: return { true }
+        case .typeAnswer: return { await field.write("") }
+        case .click: return { false }
+        case .volume:
+            let old = Music.volume, wasMuted = Music.isMuted
+            return { guard let old, Music.setVolume(old) else { return false }; if wasMuted { _ = Music.setMuted(true) }; return true }
+        case .media(let m):
+            let other: Order.Media = switch m { case .pause: .play; case .play: .pause; case .next: .last; case .last: .next; case .louder: .quieter; case .quieter: .louder; case .mute: .unmute; case .unmute: .mute }
+            return { !(await Music.order(other)).isFailed }
+        case .search(_, let on) where on.flatMap { Sites.url($0, "a") }?.scheme?.hasPrefix("http") == false: return { true }
+        case .search where isBrowser(app?.bundleIdentifier ?? ""): return closingNew { app }
+        case .site, .search: return closingNew { NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!).flatMap { url in NSWorkspace.shared.runningApplications.first { $0.bundleURL?.path == url.path } } }
         case .tab(let about):
             if about == Order.newTab, let browser = Tabs.browsers().first, !Tabs.browsers().contains(where: Tabs.hasNew) { return closingNew { browser } }
             return toTab()
@@ -156,6 +192,12 @@ enum Actions {
         }
     }
 
+    /// The app, if it's open. Safari's place in Applications is only a link to the real one, so its ID counts too.
+    static func running(_ app: Order.App) -> NSRunningApplication? {
+        let id = Bundle(path: app.path)?.bundleIdentifier, all = NSWorkspace.shared.runningApplications
+        return all.first { $0.bundleURL?.path == app.path } ?? id.flatMap { id in all.first { $0.bundleIdentifier == id } }
+    }
+
     /// Puts an app in front, and waits until it is.
     @discardableResult
     static func bring(_ app: NSRunningApplication?) async -> Bool {
@@ -173,10 +215,10 @@ enum Actions {
             settings.activates = true
             do { _ = try await NSWorkspace.shared.openApplication(at: URL(filePath: app.path), configuration: settings) } catch { return .failed("Couldn’t open \(app.name).") }
             // The next step is for this app, so it has to be in front first.
-            for _ in 0..<30 { if NSWorkspace.shared.frontmostApplication?.bundleURL?.path == app.path { break }; try? await Task.sleep(for: .milliseconds(50)) }
+            for _ in 0..<30 { if let front = NSWorkspace.shared.frontmostApplication, front == running(app) { break }; try? await Task.sleep(for: .milliseconds(50)) }
             return .done(app.name)
         case .quit(let app):
-            let running = app.map { app in NSWorkspace.shared.runningApplications.first { $0.bundleURL?.path == app.path } } ?? NSWorkspace.shared.frontmostApplication
+            let running = app.map(running) ?? NSWorkspace.shared.frontmostApplication
             guard let running, running.processIdentifier != getpid() else { return .failed("\(app?.name ?? "That app") isn’t open.") }
             // Asks nicely, so the app can still ask about unsaved work.
             return running.terminate() ? .done("Quit \(running.localizedName ?? "it")") : .failed("Couldn’t quit \(running.localizedName ?? "it").")
@@ -189,7 +231,104 @@ enum Actions {
             press([kVK_ANSI_9, kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8][n], .maskCommand)
             return .done(n == 0 ? "Last tab" : "Tab \(n)")
         case .move(let move): return perform(move)
+        case .search(let what, let on): return await search(what, on)
+        case .sum(let sum):
+            lastSum = (sum, Date())
+            return .answer(sum.text, sum.asked)
+        case .typeAnswer:
+            guard let lastSum else { return .failed("There’s no answer to type.") }
+            return await field.write(Rules.finish(lastSum.sum.text, choices: Choices(from: Settings.shared.choices, keepingStyle: false), place: field.place).text.trimmingCharacters(in: .init(charactersIn: "."))) ? .done("Typed it") : .failed("There’s nowhere to type.")
+        case .timeLeft:
+            guard !Timers.shared.items.isEmpty else { return .failed("No timer is running.") }
+            let next = Timers.shared.items.first { !$0.isReminder } ?? Timers.shared.items[0]
+            return .answer(Timers.left(next) + " left", next.title)
+        case .media(let m): return await Music.order(m)
+        case .volume(let v): return Music.setVolume(v) ? .done("Volume \(Int((v * 100).rounded()))%") : .failed("These speakers don’t let apps change the volume.")
+        case .click(let name):
+            // A page that was just opened may still be loading.
+            for i in 0..<4 {
+                if i > 0 { try? await Task.sleep(for: .milliseconds(500)) }
+                if let target = await Clicker.find(name) {
+                    if target.isUnsure { return .failed("To be safe, say all of “\(target.name.prefix(40))”.") }
+                    return Clicker.click(target) ? .done("Clicked “\(target.name.prefix(40))”") : .failed("“\(target.name.prefix(40))” didn’t react.")
+                }
+            }
+            return .failed("Can’t find “\(name)”.")
+        case .transcribe:
+            guard let front, isBrowser(front.bundleIdentifier ?? ""), let page = Tabs.address(front) else { return .failed("Open the video in a browser first.") }
+            FileWindow.shared.show(link: page.absoluteString)
+            return .done("Transcribing")
+        case .timer, .stopTimer, .remind, .custom, .type: return .done("")
         }
+    }
+
+    /// The last sum, for "what was that plus 22".
+    static var lastSum: (sum: Sum.Answer, date: Date)?
+
+    private static func search(_ what: String, _ on: String?) async -> Result {
+        let browser = front.flatMap { isBrowser($0.bundleIdentifier ?? "") ? $0.bundleURL : nil }
+        if what.isEmpty {
+            // Ready for the words, which get typed into the address bar.
+            if on == nil, browser != nil { return perform(.newTab) }
+            guard let url = URL(string: "https://" + (on.flatMap(Sites.address) ?? "www.google.com")), NSWorkspace.shared.open(url) else { return .failed("Couldn’t open a browser.") }
+            return .done(Sites.title(on ?? "google"))
+        }
+        guard let url = Sites.url(on ?? "google", what) else { return .failed("Couldn’t search for that.") }
+        if let browser, url.scheme == "https" {
+            guard (try? await NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: .init())) != nil else { return .failed("Couldn’t search for that.") }
+        } else if !NSWorkspace.shared.open(url) { return .failed("Couldn’t open \(Sites.title(on ?? "google")).") }
+        return .answer(what, "Searching " + Sites.title(on ?? "google"))
+    }
+
+    /// Uses the app's own search.
+    private static func findInApp(_ what: String) async -> Result {
+        guard let front else { return .failed("No app is open.") }
+        let name = front.localizedName ?? "This app"
+        if !choose(["Find…", "Find", "Search", "Search…", "Find in Mailbox…", "Mailbox Search", "Note List Search…"], in: AX.app(front.processIdentifier)) { press(kVK_ANSI_F, .maskCommand) }
+        guard !what.isEmpty else { return .done("Search \(name)") }
+        for _ in 0..<15 {
+            try? await Task.sleep(for: .milliseconds(100))
+            // Only ever types into something that says it's for searching.
+            guard let box = TypingField(), box.pid == front.processIdentifier, let element = box.element else { continue }
+            let about = [kAXSubroleAttribute, kAXPlaceholderValueAttribute, kAXDescriptionAttribute, kAXTitleAttribute, kAXIdentifierAttribute].compactMap { AX.text(element, $0) }.joined(separator: " ")
+            guard Phrase.matches("search|find", about) else { continue }
+            return await box.write(what) ? .answer(what, "Searching \(name)") : .failed("Couldn’t search in \(name).")
+        }
+        return .failed("Couldn’t search in \(name).")
+    }
+
+    /// Everything one of the person's own commands does.
+    private static func custom(_ command: Command, _ field: TypingField) async -> (Result, Back) {
+        var backs: [Back] = [], problems: [String] = []
+        for step in command.steps {
+            let what = step.what.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !what.isEmpty else { continue }
+            var orders: [Order] = []
+            switch step.kind {
+            case .app:
+                guard FileManager.default.fileExists(atPath: what) else { problems.append("\((what as NSString).lastPathComponent.replacingOccurrences(of: ".app", with: "")) isn’t there any more."); continue }
+                orders = [.open(.init(name: FileManager.default.displayName(atPath: what).replacingOccurrences(of: ".app", with: ""), path: what))]
+            case .site:
+                guard let url = Command.address(what) else { problems.append("“\(what)” isn’t a web address."); continue }
+                orders = [.site(url.absoluteString)]
+            case .order:
+                // Without the person's own commands, so one can't start itself.
+                guard let found = Order.read(what, .init(apps: apps(), isBrowser: isBrowser(front?.bundleIdentifier ?? ""), justDid: true, hasTimer: true, hasMusic: true)) else { problems.append("iMutter doesn’t know “\(what)”."); continue }
+                orders = found
+            case .shortcut:
+                if await !Shortcuts.run(what) { problems.append("The Shortcut “\(what)” didn’t work.") }
+                continue
+            }
+            let (result, back) = await run(orders, field)
+            if case .failed(let why) = result { problems.append(why) } else { backs.append(back) }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        let back: Back = { [backs] in
+            var worked = true
+            for back in backs.reversed() { if await !back() { worked = false } }
+            return worked
+        }
+        return (problems.isEmpty ? .done(command.say) : .failed(problems[0]), back)
     }
 
     static var front: NSRunningApplication? { NSWorkspace.shared.frontmostApplication }
@@ -246,13 +385,19 @@ enum Actions {
     }
 
     /// Picks something from the app's menus by name. True if it was there and could be chosen.
-    private static func choose(_ titles: [String], in root: AXUIElement) -> Bool {
+    /// For checks: what the first thing in its Playback menu says.
+    static func titles(_ id: String) -> [String] {
+        guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == id }), let bar = AX.element(AX.app(app.processIdentifier), kAXMenuBarAttribute) else { return [] }
+        return AX.children(bar).filter { AX.text($0, kAXTitleAttribute) == "Playback" }.flatMap(AX.children).flatMap(AX.children).prefix(4).map { "\(AX.text($0, kAXTitleAttribute) ?? "") \(AX.value($0, kAXEnabledAttribute) as? Bool == true)" }
+    }
+
+    static func choose(_ titles: [String], in root: AXUIElement, looks: Bool = false) -> Bool {
         guard let bar = AX.element(root, kAXMenuBarAttribute) else { return false }
         for top in AX.children(bar).dropFirst() {
             for menu in AX.children(top) {
                 for item in AX.children(menu) {
                     guard let title = AX.text(item, kAXTitleAttribute), titles.contains(title), AX.value(item, kAXEnabledAttribute) as? Bool != false else { continue }
-                    return AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
+                    return looks || AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
                 }
             }
         }
@@ -295,6 +440,20 @@ enum Tabs {
     static func browsers() -> [NSRunningApplication] {
         let front = Actions.front, all = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && Actions.isBrowser($0.bundleIdentifier ?? "") }
         return all.filter { $0 == front } + all.filter { $0 != front }
+    }
+
+    /// The address of the page that's showing.
+    static func address(_ app: NSRunningApplication) -> URL? {
+        let root = AX.app(app.processIdentifier), end = Date().addingTimeInterval(1)
+        guard let window = AX.element(root, kAXFocusedWindowAttribute) ?? AX.element(root, kAXMainWindowAttribute) else { return nil }
+        var next = [window], seen = 0
+        while !next.isEmpty, seen < 900, Date() < end {
+            let now = next.removeFirst()
+            seen += 1
+            if AX.text(now, kAXRoleAttribute) == "AXWebArea" { if let url = AX.value(now, kAXURLAttribute) as? URL, url.scheme?.hasPrefix("http") == true { return url }; continue }
+            next += AX.children(now)
+        }
+        return nil
     }
 
     /// The one that's showing.
@@ -381,5 +540,37 @@ enum Tabs {
             }
         }
         return out
+    }
+}
+
+/// The Shortcuts app, for everything iMutter can't do itself.
+enum Shortcuts {
+    private static func start(_ arguments: [String], longest: Double) async -> String? {
+        await Task.detached {
+            let p = Process(), out = Pipe()
+            p.executableURL = URL(filePath: "/usr/bin/shortcuts")
+            p.arguments = arguments
+            p.standardOutput = out
+            p.standardError = FileHandle.nullDevice
+            p.standardInput = FileHandle.nullDevice
+            guard (try? p.run()) != nil else { return nil }
+            let stop = Task.detached { try? await Task.sleep(for: .seconds(longest)); if !Task.isCancelled, p.isRunning { p.terminate() } }
+            let data = out.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            stop.cancel()
+            return p.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
+        }.value
+    }
+    static func all() async -> [String] { await start(["list"], longest: 8)?.split(separator: "\n").map(String.init).sorted() ?? [] }
+    /// True once it's done, or still going after a few seconds. Some take minutes, and nobody should wait for that.
+    static func run(_ name: String) async -> Bool {
+        guard !name.hasPrefix("-") else { return false }
+        let p = Process()
+        p.executableURL = URL(filePath: "/usr/bin/shortcuts")
+        p.arguments = ["run", name]
+        for keep in [\Process.standardOutput, \.standardError, \.standardInput] { p[keyPath: keep] = FileHandle.nullDevice }
+        guard (try? p.run()) != nil else { return false }
+        for _ in 0..<40 { if !p.isRunning { return p.terminationStatus == 0 }; try? await Task.sleep(for: .milliseconds(100)) }
+        return true
     }
 }

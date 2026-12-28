@@ -52,9 +52,9 @@ final class History {
 
     func tidy() {
         let keep = Settings.shared.choices.history
-        let limit: TimeInterval = switch keep { case .off: 0; case .day: 86400; case .week: 604_800; case .forever: .infinity }
+        let limit: TimeInterval = switch keep { case .off: 0; case .month: 31 * 86400; case .year: 366 * 86400; case .forever: .infinity }
         // With history off, the last one stays in memory so it can still be copied, but is never saved.
-        recent = keep == .off ? Array(recent.prefix(1)) : Array(recent.filter { Date().timeIntervalSince($0.date) < limit }.prefix(500))
+        recent = keep == .off ? Array(recent.prefix(1)) : Array(recent.filter { Date().timeIntervalSince($0.date) < limit }.prefix(5000))
         if keep == .off { try? FileManager.default.removeItem(at: Paths.history) } else if let data = try? JSONEncoder().encode(recent) {
             try? data.write(to: Paths.history, options: [.atomic])
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Paths.history.path)

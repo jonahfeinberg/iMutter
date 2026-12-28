@@ -21,13 +21,44 @@ actor SpeechEngine {
         _ = try? await transcribe([Float](repeating: 0, count: 16000))
     }
 
+    /// The text, and where its last finished sentence ends: how many letters in, and the seconds between which nothing is said.
+    func sentences(_ samples: [Float]) async throws -> (text: String, whole: (text: String, from: Double, to: Double)?) {
+        try await load()
+        guard let manager else { return ("", nil) }
+        var state = try TdtDecoderState()
+        let result = try await manager.transcribe(samples, decoderState: &state), all = result.text.trimmingCharacters(in: .whitespacesAndNewlines), tokens = result.tokenTimings ?? []
+        let ends: [Int] = tokens.indices.dropLast().filter { i in
+            guard let last = tokens[i].token.last, ".?!".contains(last) else { return false }
+            return tokens[i + 1].token.first.map { $0 == " " || $0 == "▁" } ?? false
+        }
+        guard let at = ends.last(where: { tokens[$0].endTime > 5 }) else { return (all, nil) }
+        let text = tokens[...at].map(\.token).joined().replacingOccurrences(of: "▁", with: " ").trimmingCharacters(in: .whitespaces)
+        guard all.hasPrefix(text) else { return (all, nil) }
+        // The dot can be put anywhere in the pause, so it's from the last word to the next one.
+        let word = at > 0 ? tokens[at - 1].endTime : tokens[at].startTime
+        return (all, (text, min(word, tokens[at + 1].startTime), tokens[at + 1].startTime))
+    }
+
+    /// A fan, a hum or hiss: just as loud the whole time, which talking never is. The model likes to hear "yeah" in those.
+    static func isSteady(_ samples: [Float]) -> Bool {
+        guard samples.count >= 3200, samples.count < 48000 else { return false }
+        let levels = stride(from: 0, to: samples.count - 319, by: 320).map { i in samples[i..<i + 320].reduce(Float(0)) { $0 + $1 * $1 }.squareRoot() }.sorted()
+        return levels[levels.count / 10] > levels[levels.count * 9 / 10] * 0.45
+    }
+
     func transcribe(_ samples: [Float]) async throws -> String {
         try await load()
         guard let manager else { return "" }
         // The model needs at least a second of audio.
         let padded = samples + [Float](repeating: 0, count: max(0, 16000 - samples.count))
         var state = try TdtDecoderState()
-        return try await manager.transcribe(padded, decoderState: &state).text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = try await manager.transcribe(padded, decoderState: &state).text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if Phrase.matches(LiveListener.hums, text), Self.isSteady(samples) { return "" }
+        guard text.isEmpty, samples.count < 24000, samples.contains(where: { abs($0) > 0.03 }) else { return text }
+        // One quick word can get missed. With some quiet around it, it's usually heard.
+        let quiet = [Float](repeating: 0, count: 16000)
+        var again = try TdtDecoderState()
+        return try await manager.transcribe(quiet + samples + quiet, decoderState: &again).text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
@@ -56,7 +87,7 @@ actor LiveListener {
 
     static let rate = 16000
     /// Nothing but little noises.
-    private static let hums = #"^\W*((mm+|m+-?h*m+|hm+|uh+|um+|yeah|oh)\W*)*$"#
+    static let hums = #"^\W*((mm+|m+-?h*m+|hm+|uh+|um+|yeah|oh)\W*)*$"#
     private static let frame = 320  // 20 ms
 
     /// The start sound, while it can still be in what the microphone hears.

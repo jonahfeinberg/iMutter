@@ -100,6 +100,12 @@ enum AudioDevices {
         return withUnsafeMutablePointer(to: &out) { AudioObjectGetPropertyData(object, &address, 0, nil, &size, $0) } == noErr ? out : nil
     }
 
+    static func set<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope, _ value: T) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain), value = value, can = DarwinBoolean(false)
+        guard AudioObjectIsPropertySettable(object, &address, &can) == noErr, can.boolValue else { return false }
+        return withUnsafePointer(to: &value) { AudioObjectSetPropertyData(object, &address, 0, nil, UInt32(MemoryLayout<T>.size), $0) } == noErr
+    }
+
     static func list(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> [AudioObjectID] {
         var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain), size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(object, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
@@ -134,33 +140,144 @@ enum Music {
     private static let players: Set<String> = ["com.apple.Music", "com.spotify.client", "com.apple.TV", "com.apple.podcasts", "org.videolan.vlc", "com.colliderli.iina", "com.apple.QuickTimePlayerX", "com.google.Chrome", "com.apple.Safari", "com.apple.WebKit.GPU", "org.mozilla.firefox", "company.thebrowser.Browser", "com.brave.Browser", "com.microsoft.edgemac"]
     private static var isPaused = false
 
-    private static func isPlaying() -> Bool {
+    /// `inCalls` counts sound during a call too, for when the person asks for it out loud.
+    private static func isPlaying(inCalls: Bool = false) -> Bool {
         let all = AudioDevices.list(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList).map { id in
             (bundle: AudioDevices.string(id, kAudioProcessPropertyBundleID),
              out: AudioDevices.get(id, kAudioProcessPropertyIsRunningOutput, kAudioObjectPropertyScopeGlobal, UInt32(0)) == 1,
              mic: AudioDevices.get(id, kAudioProcessPropertyIsRunningInput, kAudioObjectPropertyScopeGlobal, UInt32(0)) == 1)
         }
+        if let p = all.first(where: { p in p.out && players.contains { p.bundle == $0 || p.bundle.hasPrefix($0 + ".helper") } }) { lastPlayer = p.bundle }
         // Someone else using the microphone means a call. Leave that alone.
-        if all.contains(where: { $0.mic && !$0.bundle.contains("imutter") }) { return false }
+        if !inCalls, all.contains(where: { $0.mic && !$0.bundle.contains("imutter") }) { return false }
         return all.contains { p in p.out && players.contains { p.bundle == $0 || p.bundle.hasPrefix($0 + ".helper") } }
     }
 
-    static func pause() {
-        guard !isPaused, !AudioDevices.wearingHeadphones, isPlaying() else { return }
-        isPaused = true
+    /// The last app that made sound, so "play" goes back to it.
+    private static var lastPlayer: String?
+    private static var watched: AudioDeviceID?
+
+    /// Looks at who's playing whenever sound starts, and never in between.
+    static func begin() {
+        func listen(_ id: AudioObjectID, _ what: AudioObjectPropertySelector, _ run: @escaping @MainActor () -> Void) {
+            var address = AudioObjectPropertyAddress(mSelector: what, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+            AudioObjectAddPropertyListenerBlock(id, &address, .main) { _, _ in MainActor.assumeIsolated { run() } }
+        }
+        func watch() {
+            _ = isPlaying()
+            guard let output, output != watched else { return }
+            watched = output
+            listen(output, kAudioDevicePropertyDeviceIsRunningSomewhere) { _ = isPlaying() }
+        }
+        listen(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, watch)
+        watch()
+    }
+
+    /// Music apps with their own Play in the menus. The keyboard's play key opens Apple Music when nothing has played yet, even with Spotify open.
+    private static let apps = ["com.spotify.client", "com.apple.Music"]
+
+    /// Presses it in the music app that's open. False if the key is the better way.
+    private static func press(_ titles: [String], looks: Bool = false) -> Bool {
+        let open = NSWorkspace.shared.runningApplications.filter { apps.contains($0.bundleIdentifier ?? "") }
+        // A video that was playing before goes on with the key.
+        if let lastPlayer, !apps.contains(where: lastPlayer.hasPrefix) { return false }
+        let front = NSWorkspace.shared.frontmostApplication, order = [lastPlayer, front?.bundleIdentifier] + apps
+        guard let app = order.compactMap({ id in id.flatMap { id in open.first { id.hasPrefix($0.bundleIdentifier ?? "-") } } }).first else { return false }
+        return Actions.choose(titles, in: AX.app(app.processIdentifier), looks: looks)
+    }
+
+    /// Spotify looks like it's playing for a few seconds after it stops, but its menu always knows. False if it was already quiet.
+    private static func stop() -> Bool {
+        if press(["Pause"]) { return true }
+        if press(["Play"], looks: true) { return false }
         playPause()
+        return true
+    }
+
+    /// For checks: pauses with headphones or a call too.
+    static var always = false
+    private static var pausedAt = Date.distantPast, resuming: Task<Void, Never>?
+
+    static func pause() {
+        resuming?.cancel()
+        guard !isPaused, always || !AudioDevices.wearingHeadphones, isPlaying(inCalls: always), stop() else { return }
+        (isPaused, pausedAt) = (true, Date())
     }
 
     static func resume() {
         guard isPaused else { return }
-        isPaused = false
-        if !isPlaying() { playPause() }
+        resuming?.cancel()
+        resuming = Task {
+            // After a quick tap, the music app's menu doesn't know it's paused yet.
+            try? await Task.sleep(for: .seconds(max(0, 1 + pausedAt.timeIntervalSinceNow)))
+            guard !Task.isCancelled, isPaused else { return }
+            isPaused = false
+            if !press(["Play"]), !isPlaying() { playPause() }
+        }
     }
 
-    private static func playPause() {
+    /// For checks: every app with sound going out or in.
+    static var sounds: [String] {
+        AudioDevices.list(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList).compactMap { id in
+            let out = AudioDevices.get(id, kAudioProcessPropertyIsRunningOutput, kAudioObjectPropertyScopeGlobal, UInt32(0)) == 1, mic = AudioDevices.get(id, kAudioProcessPropertyIsRunningInput, kAudioObjectPropertyScopeGlobal, UInt32(0)) == 1
+            return out || mic ? AudioDevices.string(id, kAudioProcessPropertyBundleID) + (out ? " out" : "") + (mic ? " mic" : "") : nil
+        }
+    }
+    static var playsNow: Bool { isPlaying(inCalls: true) }
+    /// Something is playing, was paused for listening, or was changed by voice a little while ago.
+    static var isAround: Bool { isPaused || isPlaying(inCalls: true) || (touched.map { Date().timeIntervalSince($0) < 1800 } ?? false) }
+    private static var touched: Date?
+
+    /// What the person asked for.
+    static func order(_ m: Order.Media) async -> Actions.Result {
+        switch m {
+        case .pause:
+            // It's already quiet, because someone is talking. Now it stays that way.
+            if isPaused { isPaused = false } else if !isPlaying(inCalls: true) || !stop() { return .failed("Nothing is playing.") }
+        case .play:
+            // Starts again by itself when the keys are let go.
+            if !isPaused {
+                let isOn = isPlaying(inCalls: true)
+                if !press(["Play"]), !isOn { playPause() }
+            }
+        case .next, .last:
+            if isPaused || isPlaying(inCalls: true) || !press(m == .next ? ["Next"] : ["Previous"]) { key(m == .next ? 17 : 18) }
+            if isPaused {
+                // The new song may start on its own.
+                try? await Task.sleep(for: .milliseconds(900))
+                if isPlaying() { isPaused = false }
+            }
+        case .louder, .quieter:
+            guard let now = volume else { key(m == .louder ? 0 : 1); break }
+            let new = min(max(now + (m == .louder ? 0.12 : -0.12), 0), 1)
+            _ = setVolume(new)
+            return .done("Volume \(Int((new * 100).rounded()))%")
+        case .mute, .unmute:
+            guard setMuted(m == .mute) else { key(7); break }
+        }
+        touched = Date()
+        return .done(m.rawValue)
+    }
+
+    // MARK: Volume
+
+    private static var output: AudioDeviceID? { AudioDevices.get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, AudioDeviceID(0)) }
+    static var volume: Double? { output.flatMap { AudioDevices.get($0, kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioObjectPropertyScopeOutput, Float32(0)) }.map(Double.init) }
+    static func setVolume(_ v: Double) -> Bool {
+        guard let output else { return false }
+        if v > 0 { _ = setMuted(false) }
+        return AudioDevices.set(output, kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioObjectPropertyScopeOutput, Float32(v))
+    }
+    static var isMuted: Bool { output.flatMap { AudioDevices.get($0, kAudioDevicePropertyMute, kAudioObjectPropertyScopeOutput, UInt32(0)) } == 1 }
+    static func setMuted(_ on: Bool) -> Bool { output.map { AudioDevices.set($0, kAudioDevicePropertyMute, kAudioObjectPropertyScopeOutput, UInt32(on ? 1 : 0)) } ?? false }
+
+    private static func playPause() { key(16) }
+
+    /// The music keys on the keyboard.
+    private static func key(_ code: Int) {
         for down in [true, false] {
             let state = down ? 0xA : 0xB
-            NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: .init(rawValue: UInt(state << 8)), timestamp: 0, windowNumber: 0, context: nil, subtype: 8, data1: (16 << 16) | (state << 8), data2: -1)?.cgEvent?.post(tap: .cghidEventTap)
+            NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: .init(rawValue: UInt(state << 8)), timestamp: 0, windowNumber: 0, context: nil, subtype: 8, data1: (code << 16) | (state << 8), data2: -1)?.cgEvent?.post(tap: .cghidEventTap)
         }
     }
 }

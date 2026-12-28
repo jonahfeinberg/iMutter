@@ -5,36 +5,49 @@ private func pair(_ light: Int, _ dark: Int) -> Color {
     func color(_ v: Int) -> NSColor { NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
     return Color(nsColor: NSColor(name: nil) { color($0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light) })
 }
-let accent = pair(0x0A6CFF, 0x2474F2)
+/// The one color. For things that are on, or that just changed.
+let accent = pair(0x2459F5, 0x4A78FF)
 /// The accent, readable as text.
-let accentText = pair(0x0059DB, 0x9CCBFF)
-/// Icons and small buttons: blue on white, but near-white on dark, where blue is hard to read.
-let mark = pair(0x0059DB, 0xEDF3FA)
-let markFill = pair(0xE3EEFF, 0x353F4F)
-let markFillHover = pair(0xD2E4FF, 0x434F62)
+let accentText = pair(0x2459F5, 0x9DB7FF)
+let ink = pair(0x000000, 0xF5F5F7)
+let faint = pair(0x5A5A62, 0xB4B4BD)
+/// Icons and small buttons.
+let mark = ink
+let markFill = pair(0xEBEBEE, 0x35353B)
+let markFillHover = pair(0xDFDFE3, 0x43434A)
 /// The groove and the pill of a row of choices.
-let track = pair(0xE6ECF4, 0x12161C)
-let raised = pair(0xFFFFFF, 0x465266)
+let track = pair(0xE9E9EC, 0x111113)
+let raised = pair(0xFFFFFF, 0x4A4A52)
 /// Outlines of things that can be clicked.
-let edge = pair(0x8C9BAE, 0x8290A3)
-let paper = pair(0xFFFFFF, 0x15181E)
-let side = pair(0xF3F7FC, 0x1B1F27)
-let card = pair(0xF4F7FB, 0x222833)
-/// Groups of settings: nearly the page's own color, with a thin outline.
-let panel = pair(0xFCFDFF, 0x1C212A)
-let field = pair(0xFFFFFF, 0x15181E)
-let line = pair(0xDCE4EE, 0x3B4452)
-let ink = pair(0x0C1B2E, 0xF1F5FA)
-let faint = pair(0x4A5A70, 0xC3CEDC)
+let edge = pair(0x8A8A93, 0x85858F)
+let paper = pair(0xFFFFFF, 0x1A1A1D)
+let card = pair(0xF4F4F6, 0x26262A)
+/// Groups of settings.
+let panel = card
+let field = pair(0xFFFFFF, 0x1A1A1D)
+let line = pair(0xE3E3E6, 0x3A3A40)
+/// Something went wrong.
+let warn = pair(0xC4251B, 0xFF9A90)
+/// Pictures of the app in use: what's behind them, what's on them, and the paper in them.
+let scene = pair(0xF1F1F3, 0x29292D)
+let deep = pair(0x000000, 0xF5F5F7)
+let leaf = pair(0xFFFFFF, 0x3D3D44)
+
+/// The same letters as the website.
+func brand(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font {
+    guard hasBrand else { return .system(size: size, weight: weight) }
+    return .custom("FunnelDisplay-Light_" + (weight == .bold ? "Bold" : weight == .semibold ? "SemiBold" : weight == .medium ? "Medium" : "Regular"), size: size)
+}
+private let hasBrand: Bool = Bundle.main.url(forResource: "funnel-display", withExtension: "woff2").map { CTFontManagerRegisterFontsForURL($0 as CFURL, .process, nil) } ?? false
 
 struct MainButton: ButtonStyle {
     var wide = false
     @Environment(\.isEnabled) private var isOn
     @State private var hovers = false
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.font(.system(size: 14.5, weight: .semibold)).foregroundStyle(.white)
+        c.label.font(brand(15.5, .semibold)).foregroundStyle(paper)
             .padding(.horizontal, 24).frame(height: 40).frame(maxWidth: wide ? .infinity : nil)
-            .background(accent.mix(with: .white, by: hovers ? 0.12 : 0), in: .capsule)
+            .background(ink.opacity(hovers ? 0.82 : 1), in: .capsule)
             .opacity(isOn ? 1 : 0.4).scaleEffect(c.isPressed ? 0.97 : 1).contentShape(.capsule)
             .animation(.easeOut(duration: 0.15), value: c.isPressed).animation(.easeOut(duration: 0.15), value: hovers).onHover { hovers = $0 }
     }
@@ -65,7 +78,7 @@ struct Card<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            if !title.isEmpty { Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(ink).padding(.leading, 2) }
+            if !title.isEmpty { Text(title).font(brand(16, .semibold)).foregroundStyle(ink).padding(.leading, 2) }
             VStack(spacing: 0) {
                 Group(subviews: content) { rows in
                     ForEach(rows) { row in
@@ -73,7 +86,7 @@ struct Card<Content: View>: View {
                         row
                     }
                 }
-            }.background(panel, in: .rect(cornerRadius: 15)).overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(line.opacity(0.75)))
+            }.background(panel, in: .rect(cornerRadius: 15))
         }
     }
 }
@@ -93,11 +106,11 @@ struct Option: View {
                     if !about.isEmpty { Text(about).font(.system(size: 12.5)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true) }
                 }
                 Spacer(minLength: 0)
-                Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.system(size: 18)).foregroundStyle(isOn ? accent : edge)
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.system(size: 18)).foregroundStyle(isOn ? ink : edge)
             }
             .padding(.horizontal, 15).padding(.vertical, 12)
-            .background(isOn ? accent.opacity(0.13) : card, in: .rect(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(isOn ? accent : hovers ? line : .clear, lineWidth: isOn ? 1.5 : 1)).contentShape(.rect)
+            .background(isOn ? paper : card, in: .rect(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(isOn ? ink : hovers ? line : .clear, lineWidth: isOn ? 1.5 : 1)).contentShape(.rect)
         }.buttonStyle(.plain).onHover { hovers = $0 }.animation(.easeOut(duration: 0.18), value: isOn).accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
@@ -129,7 +142,7 @@ struct Switch: View {
     @State private var hovers = false
     var body: some View {
         Row(title: title, about: about) { Toggle(title, isOn: $on).labelsHidden().toggleStyle(.switch).tint(accent) }
-            .background(hovers && isEnabled ? accent.opacity(0.05) : .clear, in: .rect(cornerRadius: 14)).contentShape(.rect)
+            .background(hovers && isEnabled ? ink.opacity(0.035) : .clear, in: .rect(cornerRadius: 14)).contentShape(.rect)
             // The whole row works, not just the little switch.
             .onTapGesture { if isEnabled { withAnimation(.easeOut(duration: 0.18)) { on.toggle() } } }.onHover { hovers = $0 }.animation(.easeOut(duration: 0.12), value: hovers)
     }
@@ -221,7 +234,7 @@ struct KeyPicker: View {
                     if listens { Text("Press new keys…").foregroundStyle(mark).fontWeight(.medium).padding(.vertical, 4).opacity(glows ? 1 : 0.55) } else { Keys(keys: keys.labels); Image(systemName: "pencil").font(.system(size: 12, weight: .semibold)).foregroundStyle(faint).padding(.leading, 3) }
                 }.padding(.horizontal, 9).padding(.vertical, 4).background(listens ? markFill : .clear, in: .rect(cornerRadius: 11)).overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(listens ? accent : .clear, lineWidth: 1.5)).contentShape(.rect)
             }.buttonStyle(.plain).padding(.trailing, -9).fixedSize().accessibilityLabel("\(title) keys: \(keys.words). Change")
-            if !problem.isEmpty { Text(problem).font(.system(size: 12)).foregroundStyle(.red).multilineTextAlignment(.trailing).frame(maxWidth: 210, alignment: .trailing).fixedSize(horizontal: false, vertical: true) }
+            if !problem.isEmpty { Text(problem).font(.system(size: 12)).foregroundStyle(warn).multilineTextAlignment(.trailing).frame(maxWidth: 210, alignment: .trailing).fixedSize(horizontal: false, vertical: true) }
         }.onDisappear(perform: stop)
     }
     private func listen() {
@@ -276,7 +289,7 @@ struct DownloadStatus: View {
         case .downloading(let f): HStack { ProgressView(value: min(max(f, 0), 1)).frame(width: 72); Text(f, format: .percent.precision(.fractionLength(0))).monospacedDigit().foregroundStyle(.secondary).frame(width: 38, alignment: .trailing); Button("Cancel", action: cancel).fixedSize().accessibilityLabel("Cancel download") }
         case .checking: Text("Checking…").foregroundStyle(.secondary)
         case .ready: Label { Text("Ready") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
-        case .failed(let why): HStack { Text(why).foregroundStyle(.red).font(.system(size: 12)).lineLimit(2).frame(maxWidth: 170); Button("Retry", action: get) }
+        case .failed(let why): HStack { Text(why).foregroundStyle(warn).font(.system(size: 12)).lineLimit(2).frame(maxWidth: 170); Button("Retry", action: get) }
         }
     }
 }
@@ -313,6 +326,8 @@ enum Look {
 @MainActor
 final class Windows {
     static let shared = Windows()
+    /// For checks: puts windows behind everything, so they aren't in anyone's way.
+    var isHidden = false
     private(set) var all: [NSWindow] = []
 
     func track(_ window: NSWindow) {
@@ -326,11 +341,13 @@ final class Windows {
         }
     }
 
-    func show(_ window: NSWindow) {
+    /// Quietly means the app in front keeps the keyboard.
+    func show(_ window: NSWindow, quietly: Bool = false) {
         if !all.contains(where: { $0 === window }) { track(window) }
         window.appearance = Look.appearance
+        if isHidden { window.orderBack(nil); return }
         NSApp.setActivationPolicy(.regular)
-        front(window)
+        if quietly { window.orderFrontRegardless() } else { front(window) }
     }
 
     /// macOS moves on to another app after a permission popup. This comes back.

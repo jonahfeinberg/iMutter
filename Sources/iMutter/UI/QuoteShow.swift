@@ -16,7 +16,7 @@ struct QuoteShow: View {
                 TimelineView(.periodic(from: .now, by: 0.53)) { c in
                     let blink = Int(c.date.timeIntervalSinceReferenceDate / 0.53) % 2 == 0
                     (Text(got) + Text("\u{2009}|").foregroundStyle(blink || !got.isEmpty && isOn ? accent : .clear).fontWeight(.regular))
-                        .font(.system(size: type, weight: .bold)).tracking(-type * 0.03).foregroundStyle(deep).lineSpacing(-type * 0.05)
+                        .font(brand(type)).tracking(-type * 0.03).foregroundStyle(deep).lineSpacing(-type * 0.05)
                 }
                 .frame(width: isWide ? w * 0.5 : w - 64, alignment: .leading)
                 .position(x: isWide ? w * 0.09 + w * 0.25 : w / 2, y: isWide ? h * 0.52 : h * 0.6)
@@ -77,7 +77,7 @@ struct OrderShow: View {
                         HStack(spacing: 5) { ForEach(0..<3) { _ in Circle().fill(deep.opacity(0.18)).frame(width: 8) } }.padding(.trailing, 5)
                         ForEach(tabs.indices, id: \.self) { i in
                             Text(tabs[i]).font(.system(size: 11.5, weight: i == at ? .semibold : .regular)).lineLimit(1).padding(.horizontal, 10).frame(maxWidth: 108, alignment: .leading).frame(height: 27)
-                                .background(i == at ? .white : .clear, in: .rect(cornerRadius: 8)).transition(.scale(scale: 0.6, anchor: .leading).combined(with: .opacity))
+                                .background(i == at ? leaf : .clear, in: .rect(cornerRadius: 8)).transition(.scale(scale: 0.6, anchor: .leading).combined(with: .opacity))
                         }
                         Spacer(minLength: 0)
                     }.padding(.horizontal, 12).frame(height: 40).background(deep.opacity(0.09))
@@ -89,7 +89,7 @@ struct OrderShow: View {
                         Spacer(minLength: 0)
                     }.padding(18).frame(maxWidth: .infinity, alignment: .topLeading)
                 }
-                .foregroundStyle(deep).background(.white).clipShape(.rect(cornerRadius: isFull ? 0 : 14)).shadow(color: deep.opacity(0.17), radius: 22, y: 12)
+                .foregroundStyle(deep).background(leaf).clipShape(.rect(cornerRadius: isFull ? 0 : 14)).shadow(color: .black.opacity(0.09), radius: 22, y: 12)
                 .padding(.horizontal, isFull ? 0 : 34).frame(height: isFull ? g.size.height : 236)
                 EdgeCard(isOn: talks, text: said, showsEnd: true, top: 44, widest: 190, level: {
                     let n = CACurrentMediaTime()

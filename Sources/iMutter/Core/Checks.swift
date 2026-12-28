@@ -12,6 +12,8 @@ enum Checks {
             case "text": try await text(rest[1])
             case "screen": for file in rest.dropFirst() { try await screen(file) }
             case "look": await look()
+            case "file": try await file(rest[1], rest.count > 2 ? rest[2] : nil)
+            case "link": try await link(rest[1])
             case "edge": await edge(rest[1])
             case "edit": try await edit(rest[1])
             case "spoken": await spoken()
@@ -28,6 +30,22 @@ enum Checks {
             case "setup": await setup(rest[1])
             case "download": await download(rest[1], upTo: rest.count > 2 ? Double(rest[2]) ?? 0.15 : 0.15)
             case "keys": await keys()
+            case "hover": await hover(rest[1])
+            case "menus": for app in NSWorkspace.shared.runningApplications where rest.contains(app.bundleIdentifier ?? "") {
+                guard let bar = AX.element(AX.app(app.processIdentifier), kAXMenuBarAttribute) else { print("no menus"); continue }
+                for top in AX.children(bar) { for m in AX.children(top) { print(AX.text(top, kAXTitleAttribute) ?? "", AX.children(m).map { AX.text($0, kAXTitleAttribute) ?? "" }) } }
+            }
+            case "play": await play()
+            case "news": await news()
+            case "tabs": await tabs()
+            case "card": await card()
+            case "sizes": await sizes(rest[1])
+            // Presses Return in another copy, like someone going through the tour.
+            case "returns": for _ in 0..<(LoginItem.isOn ? 4 : 5) { for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: down)?.postToPid(Int32(rest[1]) ?? 0) }; try? await Task.sleep(for: .seconds(1.2)) }
+            case "menu": await menu()
+            case "linked": await linked(rest[1], rest[2])
+            case "sides": await sides(rest[1])
+            case "act": await act(Array(rest.dropFirst()))
             case "learn": await learn()
             case "memory": try await memory()
             case "move": await move(rest[1])
@@ -108,6 +126,34 @@ enum Checks {
         let heard = try await listener.finish()
         let text = Rules.finish(await composer.finish({ Spoken.beforeEnter($0, sendIt: true, pressEnter: true) ?? $0 }(Rules.heard(heard.text, choices, Place()))), choices: choices, place: Place()).text
         print("FINAL", text, String(format: "(%.2f s after letting go, %d live rewrites)", Date().timeIntervalSince(began), rewrites))
+    }
+
+    /// How quickly a file is read, and how many words are wrong if there's a text to compare with.
+    private static func file(_ path: String, _ text: String?) async throws {
+        try await SpeechEngine.shared.load()
+        let start = Date(), out = Box()
+        try await SoundFile.transcribe(URL(filePath: path)) { t, _ in out.text = t }
+        let spent = Date().timeIntervalSince(start), length = (try? await AVURLAsset(url: URL(filePath: path)).load(.duration).seconds) ?? 0
+        let got = await out.text
+        print(String(format: "%.1f s of sound in %.2f s", length, spent), "\n" + got)
+        guard let text else { return }
+        let want = Phrase.words(try String(contentsOfFile: text, encoding: .utf8)).map(Phrase.bare), have = Phrase.words(got).map(Phrase.bare), all = Array(repeating: want, count: max(1, Int((Double(have.count) / Double(want.count)).rounded()))).flatMap { $0 }
+        print("words wrong:", Dictionary(grouping: all, by: { $0 }).reduce(0) { n, w in n + abs(w.value.count - have.filter { $0 == w.key }.count) }, "of", all.count)
+    }
+    @MainActor private final class Box { var text = ""; nonisolated init() {} }
+
+    @MainActor private static func link(_ s: String) async throws {
+        guard let url = Links.read(s) else { return print("not a link") }
+        var start = Date()
+        do {
+            let got = try await Links.shared.get(url) { _, _ in }
+            print(String(format: "“%@” in %.1f s", got.title, Date().timeIntervalSince(start)))
+            start = Date()
+            var text = ""
+            try await SoundFile.transcribe(got.file) { t, _ in text = t }
+            try? FileManager.default.removeItem(at: got.folder)
+            print(String(format: "%d words in %.2f s:", Phrase.words(text).count, Date().timeIntervalSince(start)), text.prefix(600))
+        } catch is Links.NeedsHelper { print("needs yt-dlp") }
     }
 
     /// Files, plugins, voice matching, snippets and styles. Give it a recording of one voice, then of another.
@@ -248,6 +294,18 @@ enum Checks {
             try? process.run()
             process.waitUntilExit()
         }
+        if only == "quiet" {
+            // Behind everything, for while someone's using the Mac.
+            Windows.shared.isHidden = true
+            print("history:", Settings.shared.choices.history.rawValue, "opens at login:", LoginItem.isOn)
+            if SetupWindow.shared.showNews() { await shoot("news"); SetupWindow.shared.close() }
+            print("note:", Settings.shared.historyNote ?? "none")
+            SetupWindow.shared.show(step: .login)
+            await shoot("login")
+            SetupWindow.shared.close()
+            for page in [SettingsWindow.Page.privacy, .bubble] { SettingsWindow.shared.show(page); await shoot(page.rawValue) }
+            return
+        }
         Overlay.shared.begin()
         if Paths.pretend("IMUTTER_HOME") != nil { Downloads.shared.getLanguage() }
         for (name, alert) in [("ask-move", Mover.question(replaces: false)), ("ask-replace", Mover.question(replaces: true)), ("ask-uninstall", Uninstall.question())] {
@@ -265,7 +323,9 @@ enum Checks {
             try? await Task.sleep(for: .seconds(1))
             return await shoot("find-found")
         }
-        for page in SettingsWindow.Page.allCases where only != "setup" { SettingsWindow.shared.show(page); let name = "settings-" + page.rawValue.replacingOccurrences(of: " ", with: "-")
+        if Paths.pretend("IMUTTER_HOME") != nil, ProcessInfo.processInfo.environment["MINE"] != nil { Settings.shared.choices.commands = [.init(say: "Homework time", steps: [.init(kind: .site, what: "docs.google.com"), .init(kind: .order, what: "pause the music")]), .init(say: "Movie night", steps: [.init(kind: .app, what: "/System/Applications/TV.app"), .init(kind: .order, what: "make me a sandwich")])] }
+        if only != "setup" { FileWindow.shared.open(); await shoot("file"); NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) }?.close() }
+        for page in SettingsWindow.Page.allCases where only != "setup" && (only != "click" || page == .general) && only != "news" { SettingsWindow.shared.show(page); let name = "settings-" + page.rawValue.replacingOccurrences(of: " ", with: "-")
             await shoot(name)
             // The bottom of the page too.
             func scroller(_ v: NSView?) -> NSScrollView? { (v as? NSScrollView) ?? v?.subviews.lazy.compactMap { scroller($0) }.first }
@@ -278,7 +338,7 @@ enum Checks {
         SettingsWindow.shared.close()
         try? await Task.sleep(for: .milliseconds(600))
         print("in the Dock after closing:", NSApp.activationPolicy() == .regular)
-        for step in SetupWindow.Step.allCases where only != "settings" { SetupWindow.shared.show(step: step); try? await Task.sleep(for: .seconds(1.4)); await shoot("setup-" + String(format: "%02d", step.rawValue)); SetupWindow.shared.close(); try? await Task.sleep(for: .milliseconds(60)) }
+        for step in SetupWindow.Step.allCases where only != "settings" && (only != "click" || step == .click) && (only != "news" || [.news, .login, .bubble].contains(step)) { SetupWindow.shared.show(step: step); try? await Task.sleep(for: .seconds(1.4)); await shoot("setup-" + String(format: "%02d", step.rawValue)); SetupWindow.shared.close(); try? await Task.sleep(for: .milliseconds(60)) }
     }
 
     /// Types into the test window (tests/TypeBox.swift), which must be in front.
@@ -541,14 +601,16 @@ enum Checks {
     @MainActor
     private static func edge(_ folder: String) async {
         for side in Choices.Side.allCases {
-            let model = EdgeModel(), size = NSSize(width: 320, height: 330)
+            let model = EdgeModel(), points = ProcessInfo.processInfo.environment["SIZE"].flatMap(Double.init) ?? 40, size = Overlay.room(points)
+            model.size = points
             model.side = side
             model.top = side == .top ? 32 : 40
             model.level = { 0.5 }
             let window = NSWindow(contentRect: .init(origin: .init(x: 120, y: 200), size: size), styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: EdgeWindowView(model: model).background(Color(red: 0.72, green: 0.86, blue: 1)))
-            window.orderFrontRegardless()
+            // Behind everything, so it isn't in anyone's way. Pictures of it still work.
+            window.orderBack(nil)
             func shoot(_ name: String, count: Int = 1) async {
                 for i in 0..<count {
                     let p = Process()
@@ -655,6 +717,7 @@ enum Checks {
         guard Paths.pretend("IMUTTER_HOME") != nil else { return print("Only for test copies.") }
         Settings.shared.choices.sounds = .off
         Settings.shared.choices.pausesMusic = false
+        Settings.shared.choices.doesOrders = ProcessInfo.processInfo.environment["JUST_TYPE"] == nil
         Settings.shared.choices.usesNearbyText = false
         try await SpeechEngine.shared.load()
         try await LanguageModel.shared.load()
@@ -670,6 +733,7 @@ enum Checks {
         TypingField.pretend = { log("typed: \($0.isEmpty ? "(erased)" : $0)") }
         Actions.pretend = { orders in
             log("DID \(orders.map(name).joined(separator: " + "))")
+            if case .sum(let sum)? = orders.last { Actions.lastSum = (sum, Date()) }
             return (.done("Did it"), { log("TOOK BACK \(orders.map(name).joined(separator: " + "))"); return true })
         }
         d.start()
@@ -701,6 +765,16 @@ enum Checks {
             around.hasSelection = place[0].contains("selected")
             around.hasDraft = place[0].contains("draft")
             around.before = place.count > 1 ? place[1] : nil
+            around.isChat = place[0].contains("messages")
+            around.justDid = place[0].contains("after")
+            around.hasMusic = place[0].contains("music")
+            around.hasTimer = place[0].contains("timer")
+            around.hasRung = place[0].contains("rung")
+            // "answered 2" was a while ago, and "fresh 2" just now.
+            if let m = place[0].range(of: #"(?:answered|fresh) -?[\d.]+"#, options: .regularExpression) { around.last = .init(asked: "", value: Double(place[0][m].split(separator: " ")[1])!); around.isLastFresh = place[0].contains("fresh") }
+            around.commands = [Command(say: "Homework time", steps: [.init(kind: .site, what: "khanacademy.org")]), Command(say: "Lock in", steps: [.init(kind: .order, what: "full screen")]), Command(say: "Good night", steps: [.init(kind: .order, what: "pause the music")]), Command(say: "Unfinished one")]
+            // A Friday, at ten past two.
+            around.now = Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 15, hour: 14, minute: 10))!
             let start = Date()
             var got = "type"
             if place[0].contains("did"), let regret = Order.regrets(part[1]) { got = regret == .type ? "take back, type" : "take back" }
@@ -732,6 +806,19 @@ enum Checks {
         case .site(let s): "site " + s
         case .tab(let s): "tab " + s
         case .tabNumber(let n): "tab #\(n)"
+        case .search(let s, let on): "search \(on ?? "here"): \(s)"
+        case .sum(let a): "= " + a.text
+        case .typeAnswer: "type answer"
+        case .timer(let s, let label): "timer \(Int(s))" + (label.isEmpty ? "" : " " + label)
+        case .stopTimer: "stop timer"
+        case .timeLeft: "time left"
+        case .remind(let s, let at, let hasTime): "remind [" + (at.map { d in let f = DateFormatter(); f.locale = .init(identifier: "en_US_POSIX"); f.dateFormat = hasTime ? "EEE d HH:mm" : "EEE d"; return f.string(from: d) } ?? "whenever") + "] " + s
+        case .media(let m): "\(m)"
+        case .volume(let v): "volume \(Int(v * 100))"
+        case .click(let s): "click " + s
+        case .type(let s): "type: " + s
+        case .custom(let c): "mine: " + c.say
+        case .transcribe: "transcribe"
         }
     }
 
@@ -747,6 +834,312 @@ enum Checks {
     }
 
     /// What iMutter sees in the app that's in front three seconds from now. Needs Accessibility.
+    /// Moves the real mouse onto the black shape, takes pictures, and clicks it. The mouse goes back after.
+    @MainActor
+    private static func hover(_ folder: String) async {
+        Overlay.shared.begin()
+        let old = CGEvent(source: nil)?.location ?? .zero, front = NSWorkspace.shared.frontmostApplication
+        func shoot(_ name: String) { let p = Process(); p.executableURL = URL(filePath: "/usr/sbin/screencapture"); p.arguments = ["-x", "-C", "-R", { let r = Overlay.shared.place; return "\(Int(r.minX)),\(Int(r.minY)),\(Int(r.width)),\(Int(r.height))" }(), folder + "/" + name + ".png"]; try? p.run(); p.waitUntilExit() }
+        func mouse(_ kind: CGEventType, _ at: CGPoint) { let e = CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: at, mouseButton: .left); e?.setIntegerValueField(.eventSourceUserData, value: TypingField.mark); e?.post(tap: .cghidEventTap) }
+        func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+        var pressed = false
+        Dictation.shared.say("7.56", title: "18% of 42", button: "Type it instead", stays: true) { pressed = true }
+        await wait(1)
+        shoot("away")
+        let spot = Overlay.shared.spot
+        mouse(.mouseMoved, .init(x: spot.x - 200, y: spot.y)); await wait(0.1); mouse(.mouseMoved, spot); await wait(0.7)
+        print("over:", Overlay.shared.isOver, "hand:", NSCursor.currentSystem?.image.tiffRepresentation == NSCursor.pointingHand.image.tiffRepresentation, "app in front is the same:", NSWorkspace.shared.frontmostApplication == front)
+        shoot("over")
+        mouse(.leftMouseDown, spot); await wait(0.15); shoot("down"); mouse(.leftMouseUp, spot); await wait(0.8)
+        print("Settings open:", NSApp.windows.contains { $0.title == "iMutter settings" && $0.isVisible }, "button pressed by accident:", pressed)
+        SettingsWindow.shared.close()
+        front?.activate()
+        await wait(0.4)
+        let button = Overlay.shared.buttonSpot
+        mouse(.mouseMoved, button); await wait(0.4)
+        if let at = CGEvent(source: nil)?.location, abs(at.x - button.x) + abs(at.y - button.y) > 3 { print("Someone moved the mouse. Try again.") }
+        mouse(.leftMouseDown, button); mouse(.leftMouseUp, button); await wait(0.5)
+        print("button works:", pressed, "Settings stayed closed:", !NSApp.windows.contains { $0.title == "iMutter settings" && $0.isVisible })
+        // While someone's talking, the app they're in keeps the keyboard.
+        SettingsWindow.shared.show(quietly: true); await wait(0.5)
+        print("quiet: open", NSApp.windows.contains { $0.title == "iMutter settings" && $0.isVisible }, "front kept:", NSWorkspace.shared.frontmostApplication == front)
+        SettingsWindow.shared.close()
+        mouse(.mouseMoved, old); await wait(0.3)
+        print("over after leaving:", Overlay.shared.isOver)
+        Dictation.shared.pressNotice()
+        await wait(1)
+        // DragBox (tests/DragBox.swift) has a file in the middle of its window.
+        guard let box = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == "DragBox" }) else { return }
+        box.activate()
+        await wait(0.6)
+        let from = CGPoint(x: 460, y: NSScreen.screens[0].frame.maxY - 460)
+        for (name, end) in [("drop", CGPoint(x: spot.x - 30, y: spot.y + 60)), ("miss", CGPoint(x: from.x + 90, y: from.y + 40))] {
+            mouse(.mouseMoved, from); await wait(0.2); mouse(.leftMouseDown, from); await wait(0.2)
+            for i in 1...40 { let f = Double(i) / 40; mouse(.leftMouseDragged, .init(x: from.x + (end.x - from.x) * f, y: from.y + (end.y - from.y) * f)); await wait(0.02) }
+            await wait(0.7)
+            shoot(name)
+            // Never let go of a file over someone's own windows.
+            let safe = name == "miss" || holds(end)
+            if !safe { print("The shape doesn't have it. Putting it back."); for i in 1...20 { let f = Double(i) / 20; mouse(.leftMouseDragged, .init(x: end.x + (from.x - end.x) * f, y: end.y + (from.y - end.y) * f)); await wait(0.02) }; await wait(0.2) }
+            mouse(.leftMouseUp, safe ? end : from)
+            await wait(1.5)
+            print(name + ": window open", NSApp.windows.contains { $0.title == "Transcribe" && $0.isVisible })
+            NSApp.windows.first { $0.title == "Transcribe" && $0.isVisible }?.close()
+            box.activate()
+            await wait(0.6)
+        }
+        mouse(.mouseMoved, old)
+    }
+
+    /// Whether the shape is out, under the mouse, and would get what's dropped.
+    @MainActor
+    private static func holds(_ at: CGPoint) -> Bool {
+        guard let mouse = CGEvent(source: nil)?.location else { return false }
+        return Overlay.shared.isOut && Overlay.shared.place.contains(mouse) && abs(mouse.x - at.x) + abs(mouse.y - at.y) < 4
+    }
+
+    /// Says play and pause to whatever music app is open.
+    @MainActor
+    private static func play() async {
+        // Muted, and back how it was after.
+        let id = "com.apple.Music", wasMuted = Music.isMuted
+        func open(_ id: String) -> Bool { NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == id } }
+        func safari() -> Bool? { Actions.apps().first { $0.name == "Safari" }.map { Actions.running($0) != nil } }
+        print("Spotify open:", open("com.spotify.client"), "Music open:", open(id), "playing:", Music.isAround, "Safari open:", safari() as Any)
+        guard !Music.isAround else { return }
+        _ = Music.setMuted(true)
+        print(await Music.order(.play))
+        func says() -> String { Actions.titles("com.spotify.client").first ?? "" }
+        func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+        await wait(2); print("on:", says(), Music.playsNow, "Music open:", open(id))
+        print(await Music.order(.play)); await wait(1.6); print("play again, still on:", says())
+        print(await Music.order(.pause)); await wait(1.6); print("off:", says())
+        print(await Music.order(.pause)); await wait(1.6); print("still off:", says())
+        print(await Music.order(.play)); await wait(1.6); print("on:", says())
+        Music.always = true
+        var start = Date(); Music.pause(); print("talking, took", Date().timeIntervalSince(start)); await wait(1.6); print("off, if no call or headphones:", says())
+        start = Date(); Music.resume(); print("done, took", Date().timeIntervalSince(start)); await wait(1.6); print("on:", says())
+        print(await Music.order(.pause)); await wait(1.6); print("off:", says(), "Music open:", open(id))
+        // A quick tap of the keys.
+        _ = await Music.order(.play); await wait(1.6); Music.pause(); await wait(0.3); Music.resume(); await wait(2.5); print("on after a quick tap:", says())
+        _ = await Music.order(.pause); await wait(1.6); print("off:", says())
+        if !wasMuted { _ = Music.setMuted(false) }
+    }
+
+    /// Opens the menu bar's menu for three seconds, to take a picture of.
+    @MainActor
+    private static func menu() async {
+        let menu = NSMenu()
+        MenuBar.shared.menuNeedsUpdate(menu)
+        let timer = Timer(timeInterval: 3, repeats: false) { _ in MainActor.assumeIsolated { menu.cancelTracking() } }
+        RunLoop.main.add(timer, forMode: .common)
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        try? await Task.sleep(for: .milliseconds(500))
+        print("shown:", menu.popUp(positioning: nil, at: .init(x: 300, y: NSScreen.screens[0].frame.maxY - 200), in: nil))
+    }
+
+    /// Drags a real link out of the browser that's in front, or offers its video. The page has the link all over its middle.
+    @MainActor
+    private static func linked(_ how: String, _ side: String) async {
+        Settings.shared.saves = false
+        Settings.shared.choices.showsBubble = true
+        Settings.shared.choices.side = .init(rawValue: side) ?? .right
+        Overlay.shared.begin()
+        guard let browser = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "com.apple.Safari" }) else { return print("Safari isn't open") }
+        func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+        func mouse(_ kind: CGEventType, _ at: CGPoint) { let e = CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: at, mouseButton: .left); e?.setIntegerValueField(.eventSourceUserData, value: TypingField.mark); e?.post(tap: .cghidEventTap) }
+        func glide(_ kind: CGEventType, _ a: CGPoint, _ b: CGPoint) async { for i in 1...30 { let f = Double(i) / 30; mouse(kind, .init(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)); await wait(0.02) } }
+        func result() async {
+            for _ in 0..<60 { await wait(0.5); if [.working, .empty].contains(FileWindow.shared.model.stage) { continue }; break }
+            print("  ", FileWindow.shared.model.stage, FileWindow.shared.model.name, "|", FileWindow.shared.model.text.prefix(90), "|", FileWindow.shared.model.note)
+        }
+        let old = CGEvent(source: nil)?.location ?? .zero, screen = NSScreen.screens[0].frame, away = CGPoint(x: screen.midX - 200, y: screen.midY)
+        browser.activate()
+        await wait(1)
+        // Where the shape's top is, from the top of the screen.
+        let down = screen.maxY - (screen.midY + 10) + 40, end = switch Settings.shared.choices.side { case .right: CGPoint(x: screen.maxX - 1, y: down); case .left: CGPoint(x: 0, y: down); case .top: CGPoint(x: screen.midX, y: 0) }
+        if how == "drag" {
+            let inside = switch Settings.shared.choices.side { case .right: CGPoint(x: end.x - 40, y: down); case .left: CGPoint(x: 40, y: down); case .top: CGPoint(x: end.x, y: 80) }
+            mouse(.mouseMoved, away); await wait(0.2); mouse(.leftMouseDown, away); await wait(0.3)
+            await glide(.leftMouseDragged, away, .init(x: away.x + (inside.x - away.x) * 0.4, y: away.y + (inside.y - away.y) * 0.4))
+            print("out when far:", Overlay.shared.isOut)
+            await glide(.leftMouseDragged, .init(x: away.x + (inside.x - away.x) * 0.4, y: away.y + (inside.y - away.y) * 0.4), inside); await wait(0.7)
+            print("out when close:", Overlay.shared.isOut)
+            await wait(0.6)
+            guard holds(inside) else { print("The shape doesn't have it. Putting it back."); await glide(.leftMouseDragged, inside, away); mouse(.leftMouseUp, away); mouse(.mouseMoved, old); return }
+            mouse(.leftMouseUp, inside)
+            await result()
+        } else {
+            let start = Date(); print("page:", Tabs.address(browser)?.absoluteString ?? "none", "found in", Date().timeIntervalSince(start))
+            // Only passing by.
+            mouse(.mouseMoved, end); await wait(0.08); await glide(.mouseMoved, end, away); await wait(0.5)
+            print("passing by:", Overlay.shared.isOffering)
+            await glide(.mouseMoved, away, end); await wait(1)
+            print("pushing:", Overlay.shared.isOffering)
+            guard Overlay.shared.isOffering else { mouse(.mouseMoved, old); return }
+            await wait(0.6)
+            mouse(.mouseMoved, away); await wait(1.2); print("after leaving:", Overlay.shared.isOffering)
+            await glide(.mouseMoved, away, end); await wait(1)
+            let button = Overlay.shared.buttonSpot
+            await glide(.mouseMoved, end, button); await wait(0.3); mouse(.leftMouseDown, button); await wait(0.05); mouse(.leftMouseUp, button)
+            await result()
+        }
+        mouse(.mouseMoved, old)
+    }
+
+    /// Drags the size up and down like someone on the slider, for pictures of the shape while it changes.
+    @MainActor
+    private static func sizes(_ side: String) async {
+        Settings.shared.saves = false
+        Settings.shared.choices.side = .init(rawValue: side) ?? .right
+        Settings.shared.choices.showsBubble = true
+        Settings.shared.choices.bubbleSize = 24
+        Overlay.shared.begin()
+        Overlay.shared.isPreviewing = true
+        try? await Task.sleep(for: .seconds(1.5))
+        for i in 0..<240 { Settings.shared.choices.bubbleSize = 57 - 33 * cos(Double(i) / 240 * .pi * 6); try? await Task.sleep(for: .milliseconds(16)) }
+        try? await Task.sleep(for: .milliseconds(500))
+    }
+
+    /// The permission card: follows System Settings around, and gets picked up and put back. Nothing is dropped in the list.
+    @MainActor
+    private static func card() async {
+        func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+        func mouse(_ kind: CGEventType, _ at: CGPoint) { CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap) }
+        let card = DragCard.shared, old = CGEvent(source: nil)?.location ?? .zero
+        MicrophoneAccess.openSettings("Privacy_Accessibility")
+        card.begin(evenIfAllowed: true)
+        await wait(2.5)
+        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first, let window = AX.element(AX.app(app.processIdentifier), kAXMainWindowAttribute) ?? AX.element(AX.app(app.processIdentifier), kAXFocusedWindowAttribute), let start = AX.frame(window) else { return print("no Settings window") }
+        func put(_ p: CGPoint) { var p = p; if let v = AXValueCreate(.cgPoint, &p) { AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, v) } }
+        let screen = NSScreen.screens[0].visibleFrame
+        for (name, x) in [("left", screen.minX + 10), ("right", screen.maxX - start.width - 10), ("back", start.minX)] {
+            let from = AX.frame(window)?.origin ?? start.origin
+            var jumps: [CGFloat] = [], last = card.place?.minX ?? 0
+            for i in 1...30 { put(.init(x: from.x + (x - from.x) * CGFloat(i) / 30, y: start.minY)); await wait(0.016); let now = card.place?.minX ?? 0; jumps.append(abs(now - last)); last = now }
+            await wait(0.7)
+            print(name + ": Settings", AX.frame(window) ?? .zero, "card", card.place ?? .zero, card.model.arrow, "biggest step", Int(jumps.max() ?? 0))
+        }
+        guard let place = card.place else { return }
+        let icon = CGPoint(x: place.minX + 24 + 16 + 36, y: place.midY)
+        mouse(.mouseMoved, .init(x: icon.x - 3, y: icon.y)); await wait(0.2); mouse(.mouseMoved, icon); await wait(0.4)
+        print("pointer", NSCursor.currentSystem?.hotSpot ?? .zero, NSCursor.currentSystem?.image.size ?? .zero, "open hand is", NSCursor.openHand.hotSpot, NSCursor.openHand.image.size, "arrow is", NSCursor.arrow.hotSpot, NSCursor.arrow.image.size)
+        print("open hand:", NSCursor.currentSystem?.image.tiffRepresentation == NSCursor.openHand.image.tiffRepresentation)
+        mouse(.leftMouseDown, icon); await wait(0.1)
+        let begin = Date()
+        for i in 1...12 { mouse(.leftMouseDragged, .init(x: icon.x + CGFloat(i) * 8, y: icon.y)); if card.model.isDragging { print("picked up after", Date().timeIntervalSince(begin)); break }; await wait(0.016) }
+        for i in 1...10 { mouse(.leftMouseDragged, .init(x: icon.x + 20 + CGFloat(i) * 8, y: icon.y - 20)); await wait(0.03) }
+        await wait(1.2)
+        print("in hand:", card.model.isDragging)
+        mouse(.leftMouseUp, .init(x: icon.x + 100, y: icon.y - 20)); await wait(1)
+        print("put back:", !card.model.isDragging)
+        mouse(.mouseMoved, old)
+        card.hide()
+        await wait(0.5)
+    }
+
+    /// The mouse over a page's name in Settings, and over the page itself.
+    @MainActor
+    private static func tabs() async {
+        SettingsWindow.shared.show()
+        try? await Task.sleep(for: .seconds(1))
+        guard let window = NSApp.windows.first(where: { $0.title == "iMutter settings" }) else { return print("no window") }
+        let old = CGEvent(source: nil)?.location ?? .zero, top = NSScreen.screens[0].frame.maxY - window.frame.maxY
+        for (name, x, y) in [("tab 1", 90.0, 71.0), ("tab 2", 90.0, 105.0), ("tab 3", 90.0, 139.0), ("tab 4", 90.0, 173.0), ("tab 5", 90.0, 207.0), ("tab 6", 90.0, 255.0), ("tab 7", 90.0, 289.0), ("tab 8", 90.0, 323.0), ("tab 9", 90.0, 357.0), ("tab 10", 90.0, 405.0), ("tab 11", 90.0, 439.0), ("tab 12", 90.0, 473.0), ("tab 13", 90.0, 507.0), ("tab 14", 90.0, 541.0), ("page", 560.0, 60.0), ("tab again", 90.0, 255.0), ("gap", 90.0, 231.0)] {
+            for i in 0..<5 { CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: .init(x: window.frame.minX + x + Double(i), y: top + y), mouseButton: .left)?.post(tap: .cghidEventTap); try? await Task.sleep(for: .milliseconds(60)) }
+            try? await Task.sleep(for: .milliseconds(300))
+            print(name + ": hand", NSCursor.currentSystem?.image.tiffRepresentation == NSCursor.pointingHand.image.tiffRepresentation)
+        }
+        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: old, mouseButton: .left)?.post(tap: .cghidEventTap)
+    }
+
+    /// Who gets the tour of what's new, and that they only get it once.
+    @MainActor
+    private static func news() async {
+        Settings.shared.saves = false
+        for (name, didSetup, seen, want) in [("updated from 1.4", true, "", true), ("updated from 1.5", true, "1.5", false), ("from a later one", true, "1.10", false), ("brand new", false, "", false)] {
+            (Settings.shared.choices.didSetup, Settings.shared.choices.seenVersion) = (didSetup, seen)
+            let shown = SetupWindow.shared.showNews()
+            try? await Task.sleep(for: .milliseconds(400))
+            print(name + ":", shown, shown == want ? "right" : "WRONG")
+            guard shown else { continue }
+            // Goes through it with the Return key.
+            for _ in 0..<(LoginItem.isOn ? 4 : 5) {
+                try? await Task.sleep(for: .seconds(3.2))
+                print("  page:", SetupWindow.shared.step)
+                for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: down)?.postToPid(getpid()) }
+            }
+            try? await Task.sleep(for: .milliseconds(600))
+            print("  closed itself:", !SetupWindow.shared.isOpen)
+            SetupWindow.shared.close()
+            print("  seen now:", Settings.shared.choices.seenVersion, "again:", SetupWindow.shared.showNews())
+        }
+    }
+
+    /// The setup page's click, and dropping a file on every side.
+    @MainActor
+    private static func sides(_ folder: String) async {
+        Settings.shared.saves = false
+        Settings.shared.choices.showsBubble = true
+        Overlay.shared.begin()
+        let old = CGEvent(source: nil)?.location ?? .zero
+        func shoot(_ name: String) { let r = Overlay.shared.place, p = Process(); p.executableURL = URL(filePath: "/usr/sbin/screencapture"); p.arguments = ["-x", "-C", "-R", "\(Int(r.minX)),\(Int(r.minY)),\(Int(r.width)),\(Int(r.height))", folder + "/" + name + ".png"]; try? p.run(); p.waitUntilExit() }
+        func mouse(_ kind: CGEventType, _ at: CGPoint) { let e = CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: at, mouseButton: .left); e?.setIntegerValueField(.eventSourceUserData, value: TypingField.mark); e?.post(tap: .cghidEventTap) }
+        func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+        func transcribe() -> NSWindow? { NSApp.windows.first { $0.title == "Transcribe" && $0.isVisible } }
+        SetupWindow.shared.show(step: .click)
+        await wait(1.5)
+        let spot = Overlay.shared.spot
+        mouse(.mouseMoved, spot); await wait(0.5); mouse(.leftMouseDown, spot); await wait(0.1); mouse(.leftMouseUp, spot); await wait(0.6)
+        print("lesson done:", SetupWindow.shared.lesson.isDone, "Settings stayed closed:", !NSApp.windows.contains { $0.title == "iMutter settings" && $0.isVisible })
+        SetupWindow.shared.close()
+        await wait(0.8)
+        guard let box = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == "DragBox" }) else { return }
+        let from = CGPoint(x: 460, y: NSScreen.screens[0].frame.maxY - 460)
+        for side in Choices.Side.allCases {
+            Settings.shared.choices.side = side
+            box.activate()
+            await wait(0.6)
+            let screen = NSScreen.screens[0].frame, end = switch side { case .right: CGPoint(x: screen.maxX - 40, y: spot.y + 40); case .left: CGPoint(x: 40, y: spot.y + 40); case .top: CGPoint(x: screen.midX, y: 60) }
+            mouse(.mouseMoved, from); await wait(0.2); mouse(.leftMouseDown, from); await wait(0.2)
+            for i in 1...30 { let f = Double(i) / 30; mouse(.leftMouseDragged, .init(x: from.x + (end.x - from.x) * f, y: from.y + (end.y - from.y) * f)); await wait(0.02) }
+            await wait(0.7)
+            shoot("side-" + side.rawValue)
+            // Never let go of a file over someone's own windows.
+            let safe = holds(end)
+            if !safe { print("The shape doesn't have it. Putting it back."); for i in 1...20 { let f = Double(i) / 20; mouse(.leftMouseDragged, .init(x: end.x + (from.x - end.x) * f, y: end.y + (from.y - end.y) * f)); await wait(0.02) }; await wait(0.2) }
+            mouse(.leftMouseUp, safe ? end : from)
+            await wait(1.5)
+            print("drop on \(side.rawValue):", transcribe() != nil)
+            transcribe()?.close()
+            await wait(0.3)
+        }
+        mouse(.mouseMoved, old)
+    }
+
+    /// Says things to the assistant and really does them, but only in the test window (tests/ClickBox.swift) and only things that stay in it.
+    @MainActor
+    private static func act(_ said: [String]) async {
+        guard Paths.pretend("IMUTTER_HOME") != nil, AX.isAllowed else { return print("Only for test copies with Accessibility.") }
+        Overlay.shared.begin()
+        Timers.shared.begin()
+        let mine = [Command(say: "Busy bee", steps: [.init(kind: .order, what: "set a timer for 1 minute"), .init(kind: .order, what: "click save"), .init(kind: .order, what: "cancel the timer")]),
+                    Command(say: "Broken bee", steps: [.init(kind: .app, what: "/Applications/Not Real.app"), .init(kind: .site, what: "not a site"), .init(kind: .order, what: "make me a sandwich"), .init(kind: .order, what: "click delete"), .init(kind: .order, what: "broken bee")])]
+        if let volume = Music.volume { print("volume:", volume, "set to the same:", Music.setVolume(volume), "after:", Music.volume ?? -1) }
+        print("Shortcuts found:", await Shortcuts.all().count)
+        for words in said {
+            if words.hasPrefix("wait ") { try? await Task.sleep(for: .seconds(Double(words.dropFirst(5)) ?? 1)); print("rung:", Timers.shared.hasRung, "running:", Timers.shared.items.map(\.title)); continue }
+            for _ in 0..<20 where Actions.front?.localizedName != "ClickBox" { NSWorkspace.shared.runningApplications.first { $0.localizedName == "ClickBox" }?.activate(); try? await Task.sleep(for: .milliseconds(100)) }
+            guard Actions.front?.localizedName == "ClickBox", let field = TypingField() else { print("ClickBox isn’t in front."); continue }
+            let orders = Order.read(words, .init(apps: Actions.apps(), before: nil, commands: mine, justDid: true, last: Actions.lastSum?.sum, isLastFresh: true, hasTimer: !Timers.shared.items.isEmpty, hasRung: Timers.shared.hasRung)) ?? []
+            let isSafe = !orders.isEmpty && orders.allSatisfy { switch $0 { case .click, .sum, .typeAnswer, .timer, .stopTimer, .timeLeft, .custom: true; default: false } }
+            guard isSafe else { print("“\(words)” → not done:", orders.map(name)); continue }
+            let start = Date(), (result, _) = await Actions.run(orders, field)
+            print("“\(words)” →", result, String(format: "%.0f ms", Date().timeIntervalSince(start) * 1000))
+        }
+    }
+
     @MainActor
     private static func look() async {
         guard AX.isAllowed else { return print("Needs Accessibility.") }

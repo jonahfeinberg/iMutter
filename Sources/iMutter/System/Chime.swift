@@ -16,6 +16,17 @@ enum Chime {
         player.play()
     }
 
+    /// For a timer that's done. It's heard even when the other sounds are off.
+    static func ring() {
+        let sound = Settings.shared.choices.sounds == .off ? Choices.Sounds.marble : Settings.shared.choices.sounds
+        for (i, kind) in [Kind.start, .stop].enumerated() {
+            guard let player = player(kind, sound) else { continue }
+            player.volume = 0.8
+            player.currentTime = 0
+            if i == 0 { player.play() } else { player.play(atTime: player.deviceCurrentTime + 0.45) }
+        }
+    }
+
     /// Start, a breath, then stop: what a dictation sounds like.
     static func preview(_ sound: Choices.Sounds) {
         next?.cancel()

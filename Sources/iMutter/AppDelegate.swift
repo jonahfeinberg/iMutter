@@ -8,10 +8,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ note: Notification) {
         NSApp.mainMenu = Self.editMenu()
         if Mover.offer() { return }
+        // For trying what an update looks like, as often as you want. Nothing that changes is kept.
+        if CommandLine.arguments.contains("--try-update") { let real = Settings.shared.choices; SetupWindow.shared.onTourEnd = { Settings.shared.saves = true; Settings.shared.choices = real; Settings.shared.choices.seenVersion = Updates.version; NSApp.terminate(nil) }; Settings.shared.saves = false; Settings.shared.choices.didSetup = true; Settings.shared.choices.seenVersion = ""; Settings.shared.historyNote = "a month now, instead of a day" }
+        Music.begin()
         Overlay.shared.begin()
         MenuBar.shared.begin()
         HotkeyCenter.shared.begin()
-        if !Settings.shared.choices.didSetup { SetupWindow.shared.show() } else if !AX.isAllowed || !MicrophoneAccess.isAllowed { SetupWindow.shared.show(onlyMissing: true) }
+        Timers.shared.begin()
+        if !Settings.shared.choices.didSetup { SetupWindow.shared.show() } else if SetupWindow.shared.showNews() {} else if !AX.isAllowed || !MicrophoneAccess.isAllowed { SetupWindow.shared.show(onlyMissing: true) }
         if SpeechEngine.isDownloaded { Task { try? await SpeechEngine.shared.load() } }
         timer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { _ in MainActor.assumeIsolated { Self.saveMemory() } }
     }

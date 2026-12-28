@@ -12,7 +12,10 @@ BIN="$(swift build -c release --show-bin-path)/iMutter"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/llama"
 cp "$BIN" "$APP/Contents/MacOS/iMutter"
-cp logo/menubar.svg logo/menubar-listening.svg "$APP/Contents/Resources/"
+cp site/public/fonts/funnel-display.woff2 "$APP/Contents/Resources/"
+cp site/public/fonts/OFL.txt "$APP/Contents/Resources/funnel-display-license.txt"
+cp runner/qjs.sh "$APP/Contents/Resources/qjs.sh"
+chmod 755 "$APP/Contents/Resources/qjs.sh"
 mkdir -p "$APP/Contents/Resources/sounds"
 swiftc -O sounds/make-sounds.swift -o .build/make-sounds
 .build/make-sounds "$APP/Contents/Resources/sounds" --app > /dev/null
@@ -27,12 +30,13 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleIconFile</key><string>iMutter</string>
   <key>CFBundleIconName</key><string>iMutter</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.4</string>
-  <key>CFBundleVersion</key><string>6</string>
+  <key>CFBundleShortVersionString</key><string>1.5</string>
+  <key>CFBundleVersion</key><string>7</string>
   <key>LSMinimumSystemVersion</key><string>27.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>iMutter listens while you hold the keys and turns your speech into text on this Mac.</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>iMutter adds a reminder when you say “remind me”.</string>
   <key>CFBundleURLTypes</key><array><dict>
     <key>CFBundleURLName</key><string>iMutter</string>
     <key>CFBundleURLSchemes</key><array><string>imutter</string></array>
