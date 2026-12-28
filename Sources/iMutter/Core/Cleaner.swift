@@ -233,7 +233,7 @@ enum Cleaner {
     static func clean(_ heard: String, _ r: CleanRules, maybes: [Maybe] = []) async throws -> String {
         // A pause can put a period in there: "Scratch that. Get three onions."
         let heard = Phrase.replace(#"\b((?:scratch|strike) that)[.!] (get|make|use|bring|buy|take|order|put|send|have)(?= [^.!?]{1,40}[.!?](?:\s|$))"#, in: heard) { $0[1] + ", " + $0[2].lowercased() }
-        let named = r.fixesCorrections ? swapped(notNames(heard)) : heard, raw = r.voiceEdits ? scratched(named) : named
+        let named = r.fixesCorrections ? swapped(notNames(heard)) : heard, raw = Quotes.write(r.voiceEdits ? scratched(named) : named)
         if raw != heard, maybes.isEmpty, !needsModel(raw, r) { return raw }
         guard Phrase.words(raw).count > 0 else { return "" }
         // "Banana banana banana" is on purpose. The model only sees it once, so it can't tidy the rest away.
@@ -247,6 +247,8 @@ enum Cleaner {
             // A word from the screen may have confused it, so it gets one more try without them.
             return !maybes.isEmpty && needsModel(raw, r) ? try await clean(heard, r) : raw
         }
+        // Only taking something back can take a quote with it.
+        if !reachesBack(raw), !Quotes.survive(answer, from: raw) { return raw }
         // "I had to scratch that" is about an itch, not an edit, so losing it means the model misread it.
         let talking = #"\b(to|can|you|didn['’]t|don['’]t|never|should|could|would|will) (scratch|delete|undo|forget) that\b"#
         if Phrase.matches(talking, raw), !Phrase.matches(talking, answer), !Phrase.matches(#"(^|[.!?,]\s+)(scratch|strike|delete|undo|forget) that\b"#, raw) { return raw }

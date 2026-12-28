@@ -2,7 +2,7 @@ import AppKit
 import CryptoKit
 import Security
 
-/// Looks on GitHub for a newer version, only when asked, and puts it in this one's place.
+/// Looks on GitHub for a newer version, once a day or when asked, and puts it in this one's place.
 @MainActor @Observable
 final class Updates {
     struct Release {
@@ -24,19 +24,59 @@ final class Updates {
 
     /// `quietly` is for setup: when there's nothing new, or no internet, nobody has to know.
     func check(quietly: Bool = false) {
-        var feed = URL(string: "https://api.github.com/repos/jonahfeinberg/iMutter/releases/latest")!, host = "github.com"
-        // Copies made for testing can look at a pretend release instead.
-        if let fake = Paths.pretend("IMUTTER_FEED").flatMap(URL.init) { feed = fake; host = "127.0.0.1" }
-        Task { await look(at: feed, host: host); if quietly, found == nil { message = "" } }
+        Task { await look(at: feed.0, host: feed.1); if quietly, found == nil { message = "" } }
     }
+
+    private var feed: (URL, String) {
+        // Copies made for testing can look at a pretend release instead.
+        if let fake = Paths.pretend("IMUTTER_FEED").flatMap(URL.init) { return (fake, "127.0.0.1") }
+        return (URL(string: "https://api.github.com/repos/jonahfeinberg/iMutter/releases/latest")!, "github.com")
+    }
+
+    // MARK: Every day at noon
+
+    private static let checked = "lastUpdateCheck", told = "toldAboutVersion"
+    @ObservationIgnored private var retry = Date.distantPast
+
+    /// The latest noon that has passed.
+    nonisolated static func noon(before now: Date, _ calendar: Calendar = .current) -> Date {
+        let today = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: now) ?? now
+        return today <= now ? today : calendar.date(byAdding: .day, value: -1, to: today) ?? now
+    }
+
+    /// Called every few seconds. If the Mac was asleep at noon, this happens when it wakes up.
+    func checkDaily(now: Date = Date()) {
+        let c = Settings.shared.choices, saved = UserDefaults.standard
+        guard c.checksDaily, c.didSetup, !isBusy, now >= retry, !Dictation.shared.isActive, Dictation.shared.notice == nil else { return }
+        // Starts with the next noon.
+        guard let last = saved.object(forKey: Self.checked) as? Date else { saved.set(now, forKey: Self.checked); return }
+        guard last < Self.noon(before: now) || last > now.addingTimeInterval(86400) else { return }
+        retry = now.addingTimeInterval(1800)
+        Task {
+            // Without internet, it tries again in half an hour.
+            guard await look(at: feed.0, host: feed.1) else { message = ""; return }
+            saved.set(now, forKey: Self.checked)
+            guard let found else { message = ""; return }
+            // Once for each version. After that, it's in the menu.
+            guard saved.string(forKey: Self.told) != found.version else { return }
+            while Dictation.shared.isActive || Dictation.shared.notice != nil { try? await Task.sleep(for: .seconds(1)) }
+            saved.set(found.version, forKey: Self.told)
+            Dictation.shared.say("iMutter \(found.version) is out!", button: "Update", lasts: 15) { self.open() }
+        }
+    }
+
+    /// Updates, with the page that shows how it's going.
+    func open() { SettingsWindow.shared.show(.about); install() }
 
     /// Gives a check that's still running a moment to finish.
     func settle() async { for _ in 0..<20 where isBusy { try? await Task.sleep(for: .milliseconds(100)) } }
 
     func openPage() { if let found { NSWorkspace.shared.open(found.page) } }
 
-    func look(at feed: URL, host: String) async {
-        guard !isBusy else { return }
+    /// False if GitHub didn't answer.
+    @discardableResult
+    func look(at feed: URL, host: String) async -> Bool {
+        guard !isBusy else { return false }
         isBusy = true
         defer { isBusy = false }
         message = "Checking…"
@@ -49,14 +89,15 @@ final class Updates {
         var request = URLRequest(url: feed, cachePolicy: .reloadIgnoringLocalCacheData)
         request.timeoutInterval = 10
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        guard let (data, response) = try? await URLSession.shared.data(for: request) else { message = "Couldn’t reach GitHub. Check your internet."; return }
-        guard (response as? HTTPURLResponse)?.statusCode == 200, let answer = try? JSONDecoder().decode(Answer.self, from: data) else { message = "No updates have been published yet."; return }
+        guard let (data, response) = try? await URLSession.shared.data(for: request) else { message = "Couldn’t reach GitHub. Check your internet."; return false }
+        guard (response as? HTTPURLResponse)?.statusCode == 200, let answer = try? JSONDecoder().decode(Answer.self, from: data) else { message = "No updates have been published yet."; return false }
         let new = answer.tag_name.trimmingCharacters(in: .init(charactersIn: "v"))
-        guard Self.isNewer(new), answer.html_url.host() == host else { message = "You have the newest version."; return }
+        guard Self.isNewer(new), answer.html_url.host() == host else { message = "You have the newest version."; return true }
         var release = Release(version: new, page: answer.html_url)
         if let asset = answer.assets?.first(where: { $0.name == "iMutter.zip" }), asset.browser_download_url.host() == host, let sum = asset.digest, sum.hasPrefix("sha256:") { release.file = asset.browser_download_url; release.sum = String(sum.dropFirst(7)) }
         found = release
         message = "Version \(new) is ready."
+        return true
     }
 
     func install() {

@@ -73,6 +73,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
         let recent = History.shared.recent
         if !AX.isAllowed || !MicrophoneAccess.isAllowed { add(menu, "Finish setting up…", "exclamationmark.triangle") { SetupWindow.shared.show(onlyMissing: Settings.shared.choices.didSetup) }; menu.addItem(.separator()) }
 
+        if let new = Updates.shared.found { add(menu, "Update to \(new.version)…", "arrow.down.circle") { Updates.shared.open() }; menu.addItem(.separator()) }
+
         let microphones = NSMenu()
         add(microphones, "Same as my Mac", "laptopcomputer", on: choices.microphone.isEmpty) { self.choices.microphone = "" }
         for m in AudioDevices.inputs() { add(microphones, m.name, Self.icon(m.name), on: choices.microphone == m.uid) { self.choices.microphone = m.uid } }

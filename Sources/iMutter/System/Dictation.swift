@@ -530,6 +530,8 @@ final class Dictation {
         say(text, button: action == nil ? nil : "Fix", action: action)
     }
 
+    /// Puts a message away without doing what its button does.
+    func hush() { hideNotice?.cancel(); noticeAction = nil; notice = nil }
     func pressNotice() { let action = noticeAction; notice = nil; if state == .error { state = .idle }; action?() }
 
     // MARK: Learning

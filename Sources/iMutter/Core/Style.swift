@@ -174,7 +174,7 @@ struct WritingStyle: Codable, Identifiable, Hashable, Sendable {
         }
         for (from, to) in swaps where short?[from] == nil { s = Phrase.replace(#"\b"# + from + #"\b(?!['’])"#, in: s) { p in p[0].first!.isUppercase && capitals ? to.prefix(1).uppercased() + to.dropFirst() : to } }
         if !capitals {
-            s = Phrase.replace(#"(^|[.!?]\s+|\n(?:- |\d+\. )?)(\p{L})([\p{L}'’]*)"#, in: s) { p in
+            s = Phrase.replace(#"(^"?|[.!?]"?\s+"?|, "|\n(?:- |\d+\. )?"?)(\p{L})([\p{L}'’]*)"#, in: s) { p in
                 let word = p[2] + p[3]
                 if known.contains(word) || word == "I" || word.hasPrefix("I'") || word.hasPrefix("I’") || (word.count > 1 && word == word.uppercased()) { return p[0] }
                 return (capitalNames && Rules.isName(word)) ? p[0] : p[1] + p[2].lowercased() + p[3]
@@ -185,9 +185,10 @@ struct WritingStyle: Codable, Identifiable, Hashable, Sendable {
         if !apostrophes { s = Phrase.replace(#"\b(\w+)['’](m|t|s|re|ll|ve|d)\b"#, in: s) { p in p[1] + p[2] } }
         if !commas { s = s.replacingOccurrences(of: ", ", with: " ") }
         if !exclamations { s = s.replacingOccurrences(of: "!", with: ".") }
-        if !questionMarks { s = Phrase.replace(#"\?(\s|$)"#, in: s) { p in p[1] } }
-        if !periods { s = Phrase.replace(#"(\p{L}{2,})\.(\s+)(?=\S)"#, in: s) { p in p[1] + p[2] } }
+        if !questionMarks { s = Phrase.replace(#"\?("?(?:\s|$))"#, in: s) { p in p[1] } }
+        if !periods { s = Phrase.replace(#"(\p{L}{2,})\.("?\s+)(?=\S)"#, in: s) { p in p[1] + p[2] } }
         if isFinal, !lastPeriod, s.hasSuffix("."), !s.hasSuffix(".."), !s.hasSuffix(".m.") { s.removeLast() }
+        if isFinal, !lastPeriod, s.hasSuffix(".\""), !s.hasSuffix("..\"") { s = s.dropLast(2) + "\"" }
         return s
     }
 }

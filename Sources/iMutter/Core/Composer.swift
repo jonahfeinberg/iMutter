@@ -46,6 +46,8 @@ final class Composer {
         guard earlier.isEmpty, !tail.isEmpty, !isBusy, tail != asked else { return }
         // "Wait, I meant…" isn't finished yet.
         if Phrase.matches(#"\b(wait|no|actually|sorry|(i )?mean|meant|scratch|change|delete|replace|instead|to|with|the|a)\W*$"#, tail) { return }
+        // Neither is a quote without its end.
+        if Quotes.isOpen(tail) { return }
         let ready = quiet > 0.3 || Phrase.words(tail).count >= 14
         guard ready else { return }
         let reaches = Cleaner.reachesBack(tail)
@@ -219,7 +221,7 @@ final class Composer {
     /// Nil if they aren't finished with a thought like "wait, I meant…", or went on talking meanwhile.
     func printable(_ trimmed: (String) -> String) async -> String? {
         let heard = raw, words = trimmed(heard)
-        guard !isFormal, earlier.isEmpty, !words.isEmpty, !Phrase.matches(#"\b(wait|no|actually|sorry|(i )?mean|meant|scratch|change|delete|replace|instead)\W*$"#, words) else { return nil }
+        guard !isFormal, earlier.isEmpty, !words.isEmpty, !Quotes.isOpen(words), !Phrase.matches(#"\b(wait|no|actually|sorry|(i )?mean|meant|scratch|change|delete|replace|instead)\W*$"#, words) else { return nil }
         // The cleaning on its way is usually the one that's needed.
         if isBusy { await job?.value }
         guard raw == heard else { return nil }

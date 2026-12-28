@@ -56,6 +56,8 @@ struct Choices: Codable, Equatable {
     var didSetup = false
     /// The newest version whose new things this person has seen. Empty for everyone from before 1.5.
     var seenVersion = ""
+    /// Looks for a new version every day at noon.
+    var checksDaily = true
     var microphone = ""  // empty: the Mac's current input
     var talkKey = Shortcut.talk
     var literalKey = Shortcut.literal

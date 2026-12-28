@@ -21,11 +21,17 @@ final class SettingsWindow {
         if window == nil {
             window = appWindow("iMutter settings", size: .init(width: 920, height: 680), SettingsView(model: model))
             window?.contentMinSize = .init(width: 800, height: 640)
+            // Closing or shrinking the window keeps its page around, so the page doesn't know to put the shape away.
+            for (name, isGone) in [(NSWindow.willCloseNotification, true), (NSWindow.didMiniaturizeNotification, true), (NSWindow.didDeminiaturizeNotification, false)] {
+                NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { _ in MainActor.assumeIsolated { Overlay.shared.isPreviewing = !isGone && self.model.page == .bubble } }
+            }
         }
         if let window { Windows.shared.show(window, quietly: quietly) }
+        if model.page == .bubble { Overlay.shared.isPreviewing = true }
     }
 
     func close() { window?.close() }
+    var isOpen: Bool { window?.isVisible == true }
 }
 
 private struct SettingsView: View {
@@ -526,7 +532,7 @@ private struct BubblePage: View {
             Pick("Where", "Which side of the screen it comes out of.", $c.side)
             SizeRow(c: $c)
             Switch("Changed words shimmer", "In apps that say where their text is.", on: $c.shimmer)
-        }.onAppear { Overlay.shared.isPreviewing = true }.onDisappear { Overlay.shared.isPreviewing = false }
+        }.onAppear { if SettingsWindow.shared.isOpen { Overlay.shared.isPreviewing = true } }.onDisappear { Overlay.shared.isPreviewing = false }
     }
 }
 
@@ -558,7 +564,7 @@ private struct PrivacyPage: View {
     @State private var tick = 0
     var body: some View {
         Banner(height: 178) { QuoteShow(examples: Scenes.privacy, type: 38) }
-        Label("What you say stays on this Mac. The internet is only used to download models, check for updates during setup or when you ask, get a link you want transcribed, and open searches and websites you ask for.", systemImage: "lock.fill").font(.system(size: 13)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+        Label("What you say stays on this Mac. The internet is only used to download models, check for updates, get a link you want transcribed, and open searches and websites you ask for.", systemImage: "lock.fill").font(.system(size: 13)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
         Card(title: "Your words") {
             Pick("Keep history", "", $c.history).onChange(of: c.history) { History.shared.tidy() }
             Row(title: "Clear history", about: "Removes recent dictations now.") { Button("Clear") { History.shared.clear() } }
@@ -647,6 +653,7 @@ private struct StatsPage: View {
 
 private struct AboutPage: View {
     @State private var u = Updates.shared
+    @Bindable private var settings = Settings.shared
     var body: some View {
         Banner(height: 250) {
             VStack(spacing: 0) {
@@ -657,10 +664,11 @@ private struct AboutPage: View {
             }.foregroundStyle(deep)
         }
         Card {
-            Row(title: "Updates", about: u.message.isEmpty ? "From GitHub, during setup or when you ask." : u.message) { HStack {
+            Row(title: "Updates", about: u.message.isEmpty ? "From GitHub." : u.message) { HStack {
                 if u.found != nil { Button(u.failed ? "Open GitHub" : "Update") { u.failed ? u.openPage() : u.install() }.disabled(u.isBusy) }
                 if u.found == nil || u.failed { Button(u.failed ? "Try again" : "Check for updates") { u.failed ? u.install() : u.check() }.disabled(u.isBusy) }
             } }
+            Switch("Check every day at 12", "iMutter tells you if there’s a new version.", on: $settings.choices.checksDaily)
             Row(title: "Made by") { Link("Jonah Feinberg", destination: URL(string: "https://jonahfeinberg.com")!).foregroundStyle(accentText).pointerStyle(.link) }
             Row(title: "Contact") { Text(verbatim: "jonah@jonahfeinberg.com").foregroundStyle(ink).textSelection(.enabled) }
             Row(title: "License", about: "Free and open source.") { Text("MIT") }

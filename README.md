@@ -39,7 +39,7 @@ If you're updating from 1.2.1 or older, you might have to allow the microphone a
 
 Want to hold just Fn? Pick new keys in Settings. (You can click the black shape to get there!)
 
-Try saying "scratch that", "change Tuesday to Thursday", "new line", or "bullet eggs, bullet milk". You can also select text and say "make this shorter".
+Try saying "scratch that", "quote hello end quote", "change Tuesday to Thursday", "new line", or "bullet eggs, bullet milk". You can also select text and say "make this shorter".
 
 It can do things too! If one of these is all you say, it happens. If it's part of a sentence, it gets typed.
 
@@ -69,7 +69,7 @@ While you talk, it looks at the app you're in so it can spell the names on your 
 iMutter only connects to the internet:
 
 - during setup, to download the models and look for an update
-- when you click **Check for updates**
+- every day at 12, to look for an update (you can turn that off in Settings), and when you click **Check for updates**
 - when you ask it to search for something or open a website
 - when you give it a link to transcribe (it downloads the sound, and your Mac does the rest)
 

@@ -17,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Timers.shared.begin()
         if !Settings.shared.choices.didSetup { SetupWindow.shared.show() } else if SetupWindow.shared.showNews() {} else if !AX.isAllowed || !MicrophoneAccess.isAllowed { SetupWindow.shared.show(onlyMissing: true) }
         if SpeechEngine.isDownloaded { Task { try? await SpeechEngine.shared.load() } }
-        timer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { _ in MainActor.assumeIsolated { Self.saveMemory() } }
+        timer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { _ in MainActor.assumeIsolated { Self.saveMemory(); Updates.shared.checkDaily() } }
     }
 
     func applicationWillTerminate(_ note: Notification) { Downloads.shared.forgetRest() }

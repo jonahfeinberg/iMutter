@@ -46,6 +46,7 @@ enum Rules {
     static func finish(_ text: String, choices c: Choices, place: Place, clipboard: String? = nil, isFinal: Bool = true, literal: Bool = false) -> Result {
         var s = fixNames(text, c, place)
         if !literal {
+            s = Quotes.settle(Quotes.write(s))
             // The screen may show an address with capitals, but nobody types it that way.
             s = small(s, keeping: Set(c.words.map(\.word)))
             s = snippets(s, c)
@@ -89,6 +90,7 @@ enum Rules {
         guard place.box != .text else { return text }
         var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
         while s.last == ".", !s.hasSuffix("..") { s.removeLast() }
+        if s.hasSuffix(".\"") { s = s.dropLast(2) + "\"" }
         // One address on its own is all lowercase.
         if place.box != .search || Phrase.matches(#"^\S+\.\w{2,}$"#, s), !s.contains(" ") { s = s.lowercased() }
         return s

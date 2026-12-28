@@ -38,6 +38,9 @@ enum Checks {
             case "play": await play()
             case "news": await news()
             case "tabs": await tabs()
+            case "preview": await preview()
+            case "noon": await noon()
+            case "quotes": try await quotes(rest[1])
             case "card": await card()
             case "sizes": await sizes(rest[1])
             // Presses Return in another copy, like someone going through the tour.
@@ -71,13 +74,29 @@ enum Checks {
             let said = Rules.heard(parts[0], Choices(), Place()), used = Cleaner.needsModel(said, rules)
             let got = used ? try await Cleaner.clean(said, rules) : said
             if used { times.append(Date().timeIntervalSince(start)) }
-            let same = parts[1].components(separatedBy: "|").contains { squash($0) == squash(got) && $0.split(separator: "\n").count == got.split(separator: "\n").count }
+            let same = parts[1].components(separatedBy: "|").contains { squash($0) == squash(got) && (!$0.contains("\"") || Quotes.survive(got, from: $0)) && $0.split(separator: "\n").count == got.split(separator: "\n").count }
             total += 1
             right += same ? 1 : 0
             if !same { print("DIFF\n  said \(parts[0])\n  want \(parts[1])\n  got  \(got)") }
         }
         times.sort()
         print("\(right)/\(total) right;", times.isEmpty ? "" : String(format: "model used %d times, typical %.2f s, slowest %.2f s", times.count, times[times.count / 2], times.last!))
+    }
+
+    /// Quotes, exactly as they'd be typed, commas and periods too. A third column is how it looks when texting.
+    private static func quotes(_ path: String) async throws {
+        try await LanguageModel.shared.load()
+        let rules = CleanRules(), c = Choices(), text = Place(bundle: "com.apple.MobileSMS")
+        var right = 0, all = 0
+        for line in try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let parts = line.components(separatedBy: "\t")
+            guard parts.count >= 2 else { continue }
+            let said = Rules.heard(parts[0], c, Place()), clean = Cleaner.needsModel(said, rules) ? try await Cleaner.clean(said, rules) : said
+            var pairs = [(Rules.finish(clean, choices: c, place: Place()).text, parts[1])]
+            if parts.count > 2 { pairs.append((Rules.finish(clean, choices: c, place: text).text, parts[2])) }
+            for (got, want) in pairs { all += 1; if want.components(separatedBy: "|").contains(got) { right += 1 } else { print("DIFF\n  said \(parts[0])\n  want \(want)\n  got  \(got)") } }
+        }
+        print("quotes \(right)/\(all) right")
     }
 
     /// Everything between the microphone and the keyboard: what would be typed, moment by moment.
@@ -303,7 +322,7 @@ enum Checks {
             SetupWindow.shared.show(step: .login)
             await shoot("login")
             SetupWindow.shared.close()
-            for page in [SettingsWindow.Page.privacy, .bubble] { SettingsWindow.shared.show(page); await shoot(page.rawValue) }
+            for page in [SettingsWindow.Page.privacy, .bubble, .about] { SettingsWindow.shared.show(page); await shoot(page.rawValue) }
             return
         }
         Overlay.shared.begin()
@@ -1037,6 +1056,51 @@ enum Checks {
         mouse(.mouseMoved, old)
         card.hide()
         await wait(0.5)
+    }
+
+    /// The example shape comes with the On screen page, and goes away with it.
+    @MainActor
+    private static func preview() async {
+        Settings.shared.saves = false
+        Settings.shared.choices.showsBubble = true
+        Windows.shared.isHidden = true
+        Overlay.shared.begin()
+        let s = SettingsWindow.shared
+        func see(_ name: String, _ want: Bool) async { try? await Task.sleep(for: .seconds(0.9)); print(Overlay.shared.isOut == want ? "right" : "WRONG", name) }
+        s.show(.bubble); await see("open on the page", true)
+        s.close(); await see("closed", false)
+        s.show(); await see("open again, same page", true)
+        s.model.page = .sounds; await see("another page", false)
+        s.model.page = .bubble; await see("back to it", true)
+        s.close(); await see("closed again", false)
+        s.show(.general); await see("open on another page", false)
+        s.close()
+    }
+
+    /// The daily check, with a pretend clock and a pretend release (IMUTTER_FEED). Only for test copies.
+    @MainActor
+    private static func noon() async {
+        guard Paths.pretend("IMUTTER_FEED") != nil else { return print("Only for test copies.") }
+        let u = Updates.shared, saved = UserDefaults.standard, day = Calendar.current.date(from: .init(year: 2027, month: 3, day: 10, hour: 9))!
+        for key in ["lastUpdateCheck", "toldAboutVersion"] { saved.removeObject(forKey: key) }
+        (Settings.shared.choices.didSetup, Settings.shared.choices.checksDaily) = (true, true)
+        Overlay.shared.begin()
+        func at(_ hours: Double, _ name: String) async {
+            u.checkDaily(now: day.addingTimeInterval(hours * 3600))
+            try? await Task.sleep(for: .seconds(1.2))
+            print(name + ": checked", (saved.object(forKey: "lastUpdateCheck") as? Date).map { $0.timeIntervalSince(day) / 3600 } ?? -1, "found", u.found?.version ?? "none", "says", Dictation.shared.notice?.text ?? "nothing")
+            if Dictation.shared.notice != nil, let folder = ProcessInfo.processInfo.environment["IMUTTER_HOME"] { let r = Overlay.shared.place, p = Process(); p.executableURL = URL(filePath: "/usr/sbin/screencapture"); p.arguments = ["-x", "-R", "\(Int(r.minX)),\(Int(r.minY)),\(Int(r.width)),\(Int(r.height))", folder + "/notice.png"]; try? p.run(); p.waitUntilExit() }
+            Dictation.shared.hush()
+        }
+        await at(0, "first start, 9:00")
+        await at(2.9, "11:54")
+        await at(3.01, "12:00")
+        await at(5, "14:00")
+        await at(26, "next day, 11:00")
+        await at(31, "woke up at 16:00")
+        Settings.shared.choices.checksDaily = false
+        await at(60, "turned off")
+        for key in ["lastUpdateCheck", "toldAboutVersion"] { saved.removeObject(forKey: key) }
     }
 
     /// The mouse over a page's name in Settings, and over the page itself.
