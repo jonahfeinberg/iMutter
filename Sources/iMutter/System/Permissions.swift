@@ -37,6 +37,8 @@ final class HotkeyCenter {
         let d = Dictation.shared
         hotkey.onStart = { d.start(literal: $0) }
         hotkey.onStop = { d.stop() }
+        hotkey.onMaybe = { d.getReady() }
+        hotkey.onNever = { d.neverMind() }
         hotkey.onTap = { d.tapped() }
         hotkey.onAbort = { d.abort() }
         hotkey.onHandsFree = { d.goHandsFree() }

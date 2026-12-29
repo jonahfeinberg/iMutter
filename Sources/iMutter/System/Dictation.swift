@@ -64,13 +64,20 @@ final class Dictation {
 
     // MARK: Start and stop
 
+    /// Listens from the moment the key goes down, before it's sure that it's for talking.
+    func getReady() {
+        guard !microphoneIsOn, MicrophoneAccess.isAllowed, SpeechEngine.isDownloaded else { return }
+        microphone.warm(device: choices.microphone)
+    }
+    func neverMind() { microphone.cool() }
+
     func start(literal: Bool = false) {
         // Holding the keys after a tap takes over from it.
         guard state != .listening else { endsOnQuiet = false; return }
         // Still finishing the last one. The microphone is on already, so nothing said in the meantime gets lost.
         if state == .thinking {
             if next == nil { next = Next(isLiteral: literal) } else { next?.isOver = false; next?.isClosed = false; next?.endsOnQuiet = false }
-            if !microphoneIsOn { microphoneIsOn = true; Task { [microphone] in try? await microphone.start(device: choices.microphone) } }
+            if !microphoneIsOn { microphoneIsOn = true; Task.detached(priority: .userInitiated) { [microphone, choices] in try? await microphone.start(device: choices.microphone) } }
             Hush.begin()
             return
         }
@@ -102,7 +109,7 @@ final class Dictation {
         round += 1
         let mine = round, c = choices
         // Before anything else, since people start talking right away. It can still be on from before.
-        let opening: Task<Void, Error>? = isClosed || microphoneIsOn ? nil : Task { [microphone] in try await microphone.start(device: c.microphone) }
+        let opening: Task<Void, Error>? = isClosed || microphoneIsOn ? nil : Task.detached(priority: .userInitiated) { [microphone] in try await microphone.start(device: c.microphone) }
         if opening != nil { microphoneIsOn = true }
         loop?.cancel()
         steady = Steady()

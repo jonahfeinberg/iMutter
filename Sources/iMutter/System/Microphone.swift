@@ -2,17 +2,67 @@ import AppKit
 import AVFoundation
 import CoreAudio
 
-// State is confined to `queue` or guarded by `lock`.
+/// One microphone, opened straight from the hardware. AVAudioEngine needs 0.3 seconds before the first sound comes in, and this needs less than 0.1.
+private final class Source {
+    let device: AudioDeviceID, rate: Double
+    private var proc: AudioDeviceIOProcID?
+
+    /// `heard` gets 16 kHz mono sound, and when it was said, on `queue`. Nil if this microphone needs the slower way.
+    init?(_ device: AudioDeviceID, on queue: DispatchQueue, heard: @escaping ([Float], Double) -> Void) {
+        guard let format = AudioDevices.get(device, kAudioDevicePropertyStreamFormat, kAudioObjectPropertyScopeInput, AudioStreamBasicDescription()),
+              format.mFormatID == kAudioFormatLinearPCM, format.mFormatFlags & kAudioFormatFlagIsFloat != 0, format.mBitsPerChannel == 32, format.mSampleRate > 0, 1...2 ~= format.mChannelsPerFrame,
+              let input = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: format.mSampleRate, channels: 1, interleaved: false),
+              let output = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false),
+              let converter = AVAudioConverter(from: input, to: output) else { return nil }
+        self.device = device
+        rate = format.mSampleRate
+        let made = AudioDeviceCreateIOProcIDWithBlock(&proc, device, queue) { _, data, time, _, _ in
+            guard let part = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: data)).first, let samples = part.mData?.assumingMemoryBound(to: Float.self), part.mNumberChannels > 0 else { return }
+            let channels = Int(part.mNumberChannels), count = Int(part.mDataByteSize) / 4 / channels
+            guard count > 0, let chunk = AVAudioPCMBuffer(pcmFormat: input, frameCapacity: AVAudioFrameCount(count)), let mono = chunk.floatChannelData?[0],
+                  let converted = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: AVAudioFrameCount(Double(count) * 16000 / input.sampleRate) + 32) else { return }
+            chunk.frameLength = AVAudioFrameCount(count)
+            for i in 0..<count { var sum: Float = 0; for c in 0..<channels { sum += samples[i * channels + c] }; mono[i] = sum / Float(channels) }
+            var used = false
+            converter.convert(to: converted, error: nil) { _, status in
+                status.pointee = used ? .noDataNow : .haveData
+                used = true
+                return chunk
+            }
+            guard let out = converted.floatChannelData?[0], converted.frameLength > 0 else { return }
+            let at = time.pointee.mFlags.contains(.hostTimeValid) ? AVAudioTime.seconds(forHostTime: time.pointee.mHostTime) : AVAudioTime.seconds(forHostTime: mach_absolute_time())
+            heard(Array(UnsafeBufferPointer(start: out, count: Int(converted.frameLength))), at)
+        }
+        guard made == noErr, proc != nil else { return nil }
+        guard AudioDeviceStart(device, proc) == noErr else { close(); return nil }
+    }
+
+    func close() {
+        guard let proc else { return }
+        AudioDeviceStop(device, proc)
+        AudioDeviceDestroyIOProcID(device, proc)
+        self.proc = nil
+    }
+}
+
+// State is confined to `queue` or guarded by `lock`. Sound arrives on `sounds`, which never waits for `queue`.
 /// Collects 16 kHz mono sound from the chosen microphone.
 final class Microphone: @unchecked Sendable {
     private struct NoInput: LocalizedError { var errorDescription: String? { "No microphone found." } }
-    private let queue = DispatchQueue(label: "microphone")  // Starting audio hardware can block, so never on main.
+    private let queue = DispatchQueue(label: "microphone", qos: .userInteractive)  // Starting audio hardware can block, so never on main.
+    private let sounds = DispatchQueue(label: "microphone sound", qos: .userInteractive)
     private let lock = NSLock()
+    private var source: Source?, helper: Source?
     private var engine: AVAudioEngine?
     private var observer: Any?
+    private var device = "", isOn = false, isWarm = false, round = 0
+    // Guarded by `lock`.
     private var fresh: [Float] = []
     private var smoothed: Float = 0
-    private var device = ""
+    private var turn = Turn(), gotSound = false
+
+    /// Who's being listened to while Bluetooth earbuds wake up.
+    private struct Turn { var isHelped = false, realSince: Double?, quiet = 0.0, until = 0.0 }
 
     /// Current loudness, 0 to 1.
     var level: Float { lock.withLock { smoothed } }
@@ -29,17 +79,45 @@ final class Microphone: @unchecked Sendable {
         if let feed = Self.feed { _ = feed(); feedIsOn = true; return }
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
             queue.async {
-                self.tearDown()
+                // It started listening when the key went down, and that sound counts.
+                let keeps = self.isWarm && self.isOn && self.device == device
+                self.isWarm = false
+                if keeps, self.source != nil || self.engine != nil { return done.resume() }
+                if !keeps { self.tearDown(); self.clear() }
                 self.device = device
-                self.lock.withLock { self.fresh = []; self.smoothed = 0 }
                 done.resume(with: Result { try self.run() })
             }
         }
     }
 
-    func stop() { feedIsOn = false; queue.async { self.tearDown(); self.lock.withLock { self.smoothed = 0 } } }
+    /// The talk key just went down, but it could still be the start of another shortcut. Listens already, so the first word isn't lost.
+    func warm(device: String) {
+        guard Self.feed == nil else { return }
+        queue.async {
+            guard !self.isOn else { return }
+            self.clear()
+            self.device = device
+            self.isWarm = true
+            // Turning on earbuds changes how music sounds in them, so they wait until it's sure.
+            do { try self.run(onlyHelper: true) } catch { self.tearDown(); self.isWarm = false }
+        }
+    }
+
+    /// It was another shortcut. Whatever was heard is thrown away.
+    func cool() { queue.async { if self.isWarm { self.isWarm = false; self.tearDown(); self.clear() } } }
+
+    func stop() { feedIsOn = false; queue.async { self.isWarm = false; self.tearDown(); self.lock.withLock { self.smoothed = 0 } } }
+
+    private func clear() { lock.withLock { fresh = []; smoothed = 0 } }
 
     private func tearDown() {
+        round += 1
+        isOn = false
+        source?.close()
+        helper?.close()
+        (source, helper) = (nil, nil)
+        // Sound that was already on its way is dropped here, not mixed into the next time.
+        sounds.sync {}
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
         engine?.inputNode.removeTap(onBus: 0)
@@ -47,7 +125,52 @@ final class Microphone: @unchecked Sendable {
         engine = nil
     }
 
-    private func run() throws {
+    private func chosen() -> AudioDeviceID? {
+        let id = (device.isEmpty ? nil : AudioDevices.inputs().first { $0.uid == device }?.id) ?? AudioDevices.current
+        return id == 0 ? nil : id
+    }
+
+    private func run(onlyHelper: Bool = false) throws {
+        guard let id = chosen() else { throw NoInput() }
+        let isEarbuds = AudioDevices.isBluetooth(id), mine = round
+        if helper == nil {
+            // Bluetooth sends nothing but silence at first, sometimes for more than a second. The Mac's own microphone hears the first words.
+            let mac = isEarbuds && device.isEmpty ? AudioDevices.builtIn : nil
+            lock.withLock { turn = Turn(isHelped: mac != nil); gotSound = false }
+            if let mac { helper = Source(mac, on: sounds) { [weak self] in self?.helped($0, $1) } }
+            if helper == nil { lock.withLock { turn.isHelped = false } }
+        }
+        isOn = true
+        if onlyHelper, isEarbuds { return }
+        source = Source(id, on: sounds) { [weak self] in self?.heard($0, $1) }
+        guard let source else { return try runEngine() }
+        let rate = source.rate
+        // Earbuds were taken out, or a new microphone was plugged in.
+        func look() {
+            guard round == mine, self.source === source, isOn else { return }
+            let now = chosen(), isSame = now == source.device && AudioDevices.get(source.device, kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, Float64(0)) ?? rate == rate
+            if !isSame { again() } else if !lock.withLock({ gotSound }), Date().timeIntervalSince(began) > 1.2, helper == nil {
+                // Nothing at all came in, so this one gets the slower way.
+                source.close()
+                self.source = nil
+                try? runEngine()
+                return
+            }
+            queue.asyncAfter(deadline: .now() + 0.5) { look() }
+        }
+        let began = Date()
+        queue.asyncAfter(deadline: .now() + 0.5) { look() }
+    }
+
+    private func again() {
+        let warm = isWarm
+        tearDown()
+        isWarm = warm
+        try? run(onlyHelper: warm)
+    }
+
+    /// The slower way, which knows every kind of microphone.
+    private func runEngine() throws {
         let engine = AVAudioEngine()
         if !device.isEmpty, var id = AudioDevices.inputs().first(where: { $0.uid == device })?.id, let unit = engine.inputNode.audioUnit {
             AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, UInt32(MemoryLayout<AudioDeviceID>.size))
@@ -55,8 +178,8 @@ final class Microphone: @unchecked Sendable {
         let input = engine.inputNode.outputFormat(forBus: 0)
         guard input.sampleRate > 0, input.channelCount > 0,
               let output = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false),
-              let converter = AVAudioConverter(from: input, to: output) else { throw NoInput() }
-        engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: input) { [weak self] chunk, _ in
+              let converter = AVAudioConverter(from: input, to: output) else { tearDown(); throw NoInput() }
+        engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: input) { [weak self] chunk, time in
             let capacity = AVAudioFrameCount(Double(chunk.frameLength) * 16000 / input.sampleRate) + 32
             guard let converted = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: capacity) else { return }
             var used = false
@@ -66,29 +189,79 @@ final class Microphone: @unchecked Sendable {
                 return chunk
             }
             guard let data = converted.floatChannelData?[0], converted.frameLength > 0 else { return }
-            self?.append(UnsafeBufferPointer(start: data, count: Int(converted.frameLength)))
+            self?.heard(Array(UnsafeBufferPointer(start: data, count: Int(converted.frameLength))), AVAudioTime.seconds(forHostTime: time.isHostTimeValid ? time.hostTime : mach_absolute_time()))
         }
         self.engine = engine
         // Plugging in headphones stops the engine. Carry on with the new device.
         observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
             self?.queue.async {
                 guard let self, self.engine === engine else { return }
-                self.tearDown()
-                try? self.run()
+                self.again()
             }
         }
         engine.prepare()
         do { try engine.start() } catch { tearDown(); throw error }
     }
 
-    private func append(_ chunk: UnsafeBufferPointer<Float>) {
-        let rms = (chunk.reduce(0) { $0 + $1 * $1 } / Float(chunk.count)).squareRoot()
-        // Map roughly -50...-15 dB to 0...1, rising fast and falling slowly.
-        let target = max(0, min(1, (20 * log10(max(rms, 1e-6)) + 50) / 35))
+    // MARK: Sound coming in
+
+    /// From the chosen microphone.
+    private func heard(_ chunk: [Float], _ at: Double) {
+        var isDone = false
         lock.withLock {
-            fresh.append(contentsOf: chunk)
-            smoothed += (target - smoothed) * (target > smoothed ? 0.6 : 0.15)
+            gotSound = true
+            guard turn.isHelped else {
+                // What the Mac's microphone already heard isn't needed twice.
+                let extra = turn.until > at ? min(chunk.count, Int((turn.until - at) * 16000)) : 0
+                return append(chunk.dropFirst(extra))
+            }
+            let end = at + Double(chunk.count) / 16000
+            if turn.realSince == nil, chunk.contains(where: { abs($0) > 1e-6 }) { turn.realSince = end }
+            // They're awake. It changes over in a quiet moment, so no word is cut in two.
+            guard let since = turn.realSince, turn.until > 0, turn.quiet > 0.12 || end - since > 2.5 else { return }
+            turn.isHelped = false
+            isDone = true
+            let extra = turn.until > at ? min(chunk.count, Int((turn.until - at) * 16000)) : 0
+            append(chunk.dropFirst(extra))
         }
+        if isDone { let mine = helper; queue.async { [weak self] in if let self, self.helper === mine { self.helper?.close(); self.helper = nil } } }
+    }
+
+    /// From the Mac's own microphone, while earbuds wake up.
+    private func helped(_ chunk: [Float], _ at: Double) {
+        lock.withLock {
+            guard turn.isHelped else { return }
+            turn.until = at + Double(chunk.count) / 16000
+            turn.quiet = loudness(chunk[...]) < 0.006 ? turn.quiet + Double(chunk.count) / 16000 : 0
+            append(chunk[...])
+        }
+    }
+
+    /// For checks: the same talking from the Mac's microphone, and from earbuds that are silent until they wake up and always a little `late`.
+    static func pretendEarbuds(_ voice: [Float], wakes: Double, late: Double) -> [Float] {
+        let m = Microphone()
+        m.turn = Turn(isHelped: true)
+        var bud = 0
+        for at in stride(from: 0, to: voice.count, by: 170) {
+            m.helped(Array(voice[at..<min(voice.count, at + 170)]), Double(at) / 16000)
+            while bud + 320 <= at + 170 - Int(late * 16000) {
+                m.heard(Double(bud) / 16000 < wakes ? [Float](repeating: 0, count: 320) : Array(voice[bud..<bud + 320]), Double(bud) / 16000)
+                bud += 320
+            }
+        }
+        while bud < voice.count { m.heard(Double(bud) / 16000 < wakes ? [Float](repeating: 0, count: min(320, voice.count - bud)) : Array(voice[bud..<min(voice.count, bud + 320)]), Double(bud) / 16000); bud += 320 }
+        return m.take()
+    }
+
+    private func loudness(_ s: ArraySlice<Float>) -> Float { s.isEmpty ? 0 : (s.reduce(0) { $0 + $1 * $1 } / Float(s.count)).squareRoot() }
+
+    /// Only with the lock.
+    private func append(_ chunk: ArraySlice<Float>) {
+        guard !chunk.isEmpty else { return }
+        // Map roughly -50...-15 dB to 0...1, rising fast and falling slowly, however long the chunk is.
+        let target = max(0, min(1, (20 * log10(max(loudness(chunk), 1e-6)) + 50) / 35)), chunks = Float(chunk.count) / 1600
+        fresh.append(contentsOf: chunk)
+        smoothed += (target - smoothed) * (1 - pow(target > smoothed ? 0.4 : 0.85, chunks))
     }
 }
 
@@ -130,6 +303,12 @@ enum AudioDevices {
             return name.isEmpty || name.hasPrefix("CADefaultDevice") ? nil : Input(id: id, uid: string(id, kAudioDevicePropertyDeviceUID), name: name)
         }
     }
+
+    /// The Mac's current microphone.
+    static var current: AudioDeviceID { AudioDevices.get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice, kAudioObjectPropertyScopeGlobal, AudioDeviceID(0)) ?? 0 }
+    static func isBluetooth(_ id: AudioDeviceID) -> Bool { [kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE].contains(get(id, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal, UInt32(0)) ?? 0) }
+    /// The microphone inside the Mac, if it has one.
+    static var builtIn: AudioDeviceID? { inputs().first { get($0.id, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal, UInt32(0)) == kAudioDeviceTransportTypeBuiltIn }?.id }
 
     /// Headphones or earbuds, wired or not.
     static var wearingHeadphones: Bool {

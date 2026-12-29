@@ -31,6 +31,8 @@ enum Checks {
             case "audio": for file in rest.dropFirst() { try await audio(file) }
             case "brands": for file in rest.dropFirst() { try await brands(file) }
             case "firsts": try await firsts(rest[1], rest.count > 2 ? rest[2] : "1/1")
+            case "begin": await begin()
+            case "earbuds": try await earbuds(rest[1])
             case "flow": for file in rest.dropFirst() { try await flow(file) }
             case "letgo": for file in rest.dropFirst() { try await letgo(file) }
             case "extras": try await extras(Array(rest.dropFirst()))
@@ -112,6 +114,54 @@ enum Checks {
         }
         times.sort()
         print("brands \(right)/\(all) right;", times.isEmpty ? "" : String(format: "asked %d times, typical %.2f s, slowest %.2f s", times.count, times[times.count / 2], times.last!))
+    }
+
+    /// Earbuds that wake up late: the Mac's microphone hears the first part, and nothing may be lost or doubled when it changes over.
+    private static func earbuds(_ folder: String) async throws {
+        try await SpeechEngine.shared.load()
+        var right = 0, all = 0
+        for file in try FileManager.default.contentsOfDirectory(atPath: folder).filter({ $0.hasSuffix(".wav") }).sorted().prefix(8) {
+            let voice = [Float](repeating: 0.0001, count: 1600) + (try samples(folder + "/" + file)) + [Float](repeating: 0.0001, count: 8000), want = Phrase.words(try await SpeechEngine.shared.transcribe(voice)).map(Phrase.bare)
+            for (wakes, late) in [(0.3, 0.15), (0.8, 0.2), (1.3, 0.1), (99, 0.15)] {
+                let got = Microphone.pretendEarbuds(voice, wakes: wakes, late: late), words = Phrase.words(try await SpeechEngine.shared.transcribe(got)).map(Phrase.bare), off = abs(got.count - voice.count)
+                all += 1
+                if words == want, off < 1600 { right += 1 } else { print("DIFF awake after \(wakes): \(words.joined(separator: " ")), wanted \(want.joined(separator: " ")), \(off) samples off") }
+            }
+        }
+        print("earbuds \(right)/\(all) right")
+    }
+
+    /// How long it takes from a key press until the microphone hears something, and what else happens in between. No sound is kept.
+    @MainActor private static func begin() async {
+        func ms(_ from: Date) -> String { String(format: "%.0f ms", Date().timeIntervalSince(from) * 1000) }
+        for device in ["", AudioDevices.inputs().first { $0.id == AudioDevices.builtIn }?.uid ?? ""] {
+            for isWarm in [false, true] {
+                for _ in 0..<3 {
+                    let m = Microphone(), from = Date()
+                    var first = "", count = 0
+                    if isWarm { m.warm(device: device); try? await Task.sleep(for: .milliseconds(120)) }
+                    let opening = Task.detached { try await m.start(device: device) }
+                    while Date().timeIntervalSince(from) < 1.2 {
+                        let new = m.take()
+                        count += new.count
+                        if first.isEmpty, new.contains(where: { abs($0) > 1e-6 }) { first = ms(from) }
+                        try? await Task.sleep(for: .milliseconds(2))
+                    }
+                    let worked = (try? await opening.value) != nil, total = Date().timeIntervalSince(from)
+                    m.stop()
+                    print(device.isEmpty ? "current mic" : "Mac's mic  ", isWarm ? "Fn  " : "keys", worked ? "" : "FAILED", "hears after", first.isEmpty ? "NEVER" : first, String(format: "and missed %.0f ms of %.1f s", total * 1000 - Double(count) / 16, total))
+                    try? await Task.sleep(for: .milliseconds(500))
+                }
+            }
+        }
+        // Fn + Delete: nothing may stay on.
+        let m = Microphone()
+        m.warm(device: "")
+        try? await Task.sleep(for: .milliseconds(100))
+        m.cool()
+        try? await Task.sleep(for: .milliseconds(400))
+        print("another shortcut:", m.take().isEmpty && m.level == 0 ? "nothing kept" : "KEPT SOME")
+        for _ in 0..<3 { var from = Date(); _ = Actions.apps(); let a = ms(from); from = Date(); _ = TypingField(); let b = ms(from); from = Date(); _ = Music.isInCall; print("apps", a, "| text box", b, "| calls", ms(from)) }
     }
 
     /// Quotes, exactly as they'd be typed, commas and periods too. A third column is how it looks when texting.
@@ -493,11 +543,12 @@ enum Checks {
                     var room = [Float](repeating: 0, count: 640), seed = UInt64(n * 100 + k * 10 + j + 1)
                     room[40] = loud
                     for i in 41..<640 { seed = seed &* 6364136223846793005 &+ 1442695040888963407; room[i] = (Float(seed >> 40) / Float(1 << 24) - 0.5) * loud * 0.35 * exp(-Float(i) / 160) }
-                    let late = 2400, at = Int(start * 16000)
+                    let late = 1120, at = Int(start * 16000)
                     var all = (0..<(at + voice.count + 12000)).map { i in Float(sin(Double(i) * 12.9898) * 43758.5453).truncatingRemainder(dividingBy: 1) * 0.0012 }
                     for i in chime.indices { for t in room.indices where room[t] != 0 && i + t + 320 < all.count { all[i + t + 320] += chime[i] * room[t] } }
                     for i in voice.indices { all[at + i] += voice[i] * 0.5 }
-                    let heard = Array(all[late...])
+                    // With Fn alone, it already listens before the start sound.
+                    let isWarm = ProcessInfo.processInfo.environment["WARM"] != nil, heard = isWarm ? (0..<800).map { all[all.count - 800 + $0] } + all : Array(all[late...])
                     let listener = LiveListener(chime: chime)
                     var from = 0
                     while from < heard.count { let next = min(heard.count, from + 8000); await listener.add(Array(heard[from..<next])); from = next; if from < heard.count { _ = try await listener.read() } }

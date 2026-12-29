@@ -6,6 +6,8 @@ import Carbon.HIToolbox
 final class Hotkey {
     var onStart: (_ literal: Bool) -> Void = { _ in }
     var onStop: () -> Void = {}
+    /// Fn is down, and it might be to talk. Then maybe it wasn't.
+    var onMaybe: () -> Void = {}, onNever: () -> Void = {}
     /// The keys were only tapped, not held.
     var onTap: () -> Void = {}
     /// The keys turned out to be part of another shortcut.
@@ -88,7 +90,7 @@ final class Hotkey {
     }
 
     /// Dictation ended some other way.
-    func reset() { held = nil; isHandsFree = false; pending?.cancel(); pending = nil }
+    func reset() { held = nil; isHandsFree = false; if pending != nil { pending?.cancel(); pending = nil; onNever() } }
 
     /// True to keep the event from reaching the app in front.
     func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
@@ -162,6 +164,7 @@ final class Hotkey {
         pressedAt = now
         if isHandsFree { reset(); onStop(); return }
         if now - tappedAt < 0.4 { isHandsFree = true; onStart(isLiteral); onHandsFree(); return }
+        onMaybe()
         pending = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.patience))
             guard let self, !Task.isCancelled else { return }
@@ -172,7 +175,7 @@ final class Hotkey {
 
     private func release(_ now: Double) {
         held = nil
-        if pending != nil { pending?.cancel(); pending = nil; tappedAt = now; return }
+        if pending != nil { pending?.cancel(); pending = nil; tappedAt = now; onNever(); return }
         if isHandsFree { return }
         if now - pressedAt < 0.25 { tappedAt = now; onTap() } else { onStop() }
     }
