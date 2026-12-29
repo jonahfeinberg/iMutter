@@ -10,7 +10,7 @@ private final class Source {
     /// `heard` gets 16 kHz mono sound, and when it was said, on `queue`. Nil if this microphone needs the slower way.
     init?(_ device: AudioDeviceID, on queue: DispatchQueue, heard: @escaping ([Float], Double) -> Void) {
         guard let format = AudioDevices.get(device, kAudioDevicePropertyStreamFormat, kAudioObjectPropertyScopeInput, AudioStreamBasicDescription()),
-              format.mFormatID == kAudioFormatLinearPCM, format.mFormatFlags & kAudioFormatFlagIsFloat != 0, format.mBitsPerChannel == 32, format.mSampleRate > 0, 1...2 ~= format.mChannelsPerFrame,
+              format.mFormatID == kAudioFormatLinearPCM, format.mFormatFlags & kAudioFormatFlagIsFloat != 0, format.mBitsPerChannel == 32, format.mSampleRate > 0,
               let input = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: format.mSampleRate, channels: 1, interleaved: false),
               let output = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false),
               let converter = AVAudioConverter(from: input, to: output) else { return nil }
@@ -22,7 +22,9 @@ private final class Source {
             guard count > 0, let chunk = AVAudioPCMBuffer(pcmFormat: input, frameCapacity: AVAudioFrameCount(count)), let mono = chunk.floatChannelData?[0],
                   let converted = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: AVAudioFrameCount(Double(count) * 16000 / input.sampleRate) + 32) else { return }
             chunk.frameLength = AVAudioFrameCount(count)
-            for i in 0..<count { var sum: Float = 0; for c in 0..<channels { sum += samples[i * channels + c] }; mono[i] = sum / Float(channels) }
+            // Big sound boxes have many inputs, mostly empty, and the microphone goes in the first.
+            let mixed = channels > 2 ? 1 : channels
+            for i in 0..<count { var sum: Float = 0; for c in 0..<mixed { sum += samples[i * channels + c] }; mono[i] = sum / Float(mixed) }
             var used = false
             converter.convert(to: converted, error: nil) { _, status in
                 status.pointee = used ? .noDataNow : .haveData
@@ -55,7 +57,7 @@ final class Microphone: @unchecked Sendable {
     private var source: Source?, helper: Source?
     private var engine: AVAudioEngine?
     private var observer: Any?
-    private var device = "", isOn = false, isWarm = false, round = 0
+    private var device = "", isOn = false, isWarm = false, round = 0, restarts = 0
     // Guarded by `lock`.
     private var fresh: [Float] = []
     private var smoothed: Float = 0
@@ -74,6 +76,8 @@ final class Microphone: @unchecked Sendable {
     /// For checks: sound from a file instead.
     nonisolated(unsafe) static var feed: (() -> [Float])?
     private var feedIsOn = false
+    /// For checks: always the slower way.
+    nonisolated(unsafe) static var isSlow = false
 
     func start(device: String) async throws {
         if let feed = Self.feed { _ = feed(); feedIsOn = true; return }
@@ -141,9 +145,10 @@ final class Microphone: @unchecked Sendable {
             if helper == nil { lock.withLock { turn.isHelped = false } }
         }
         isOn = true
+        restarts = 0
         if onlyHelper, isEarbuds { return }
         source = Source(id, on: sounds) { [weak self] in self?.heard($0, $1) }
-        guard let source else { return try runEngine() }
+        guard let source, !Self.isSlow else { source?.close(); source = nil; return try runEngine() }
         let rate = source.rate
         // Earbuds were taken out, or a new microphone was plugged in.
         func look() {
@@ -195,12 +200,30 @@ final class Microphone: @unchecked Sendable {
         // Plugging in headphones stops the engine. Carry on with the new device.
         observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
             self?.queue.async {
-                guard let self, self.engine === engine else { return }
-                self.again()
+                guard let self, self.engine === engine, !engine.isRunning else { return }
+                // Picking a microphone while earbuds are in looks like a change too. Starting over each time would never end.
+                self.engineAgain()
             }
         }
         engine.prepare()
         do { try engine.start() } catch { tearDown(); throw error }
+        // It can say it's running and still send nothing.
+        lock.withLock { gotSound = false }
+        queue.asyncAfter(deadline: .now() + 0.6) { [weak self, weak engine] in
+            guard let self, let engine, self.engine === engine, !self.lock.withLock({ self.gotSound }) else { return }
+            self.engineAgain()
+        }
+    }
+
+    private func engineAgain() {
+        guard restarts < 4 else { return }
+        restarts += 1
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = nil
+        engine?.inputNode.removeTap(onBus: 0)
+        engine?.stop()
+        engine = nil
+        try? runEngine()
     }
 
     // MARK: Sound coming in
