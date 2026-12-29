@@ -25,14 +25,24 @@ struct Command: Codable, Identifiable, Hashable, Sendable {
 
 /// The part of the assistant that isn't about windows and tabs.
 extension Order {
-    enum Media: String, CaseIterable, Sendable { case pause = "Paused", play = "Playing", next = "Next song", last = "Previous song", louder = "Turned it up", quieter = "Turned it down", mute = "Muted", unmute = "Unmuted" }
+    enum Media: String, CaseIterable, Sendable { case pause = "Paused", play = "Playing", next = "Next song", last = "Previous song", nextVideo = "Next video", lastVideo = "Previous video", nextEpisode = "Next episode", lastEpisode = "Previous episode", louder = "Turned it up", quieter = "Turned it down", mute = "Muted", unmute = "Unmuted"
+        /// 1 for going on, -1 for going back.
+        var step: Int { switch self { case .next, .nextVideo, .nextEpisode: 1; case .last, .lastVideo, .lastEpisode: -1; default: 0 } }
+        var isWatched: Bool { [.nextVideo, .lastVideo, .nextEpisode, .lastEpisode].contains(self) }
+    }
 
     private static let mediaWays: [(String, Media, isBare: Bool)] = [
         (#"(?:pause|stop)(?: (?:the|this|my))? (?:music|song|video|playback|podcast|audio|track|movie)|pause it|stop playing(?: (?:the )?music)?"#, .pause, false),
         (#"pause"#, .pause, true),
         (#"(?:play|resume|unpause|continue|start|keep playing)(?: (?:the|this|my|some))? (?:music|song|video|playback|podcast|audio|track|movie)|(?:unpause|resume)(?: it)?|press play|hit play"#, .play, false),
         (#"play(?: it)?|keep playing"#, .play, true),
-        (#"(?:(?:play|go to|skip to|put on) )?(?:the )?next (?:song|track|one|episode)|skip (?:this|the|that) (?:song|track|one)|skip (?:song|track)|skip to the next(?: (?:song|track|one))?"#, .next, false),
+        (#"(?:(?:go|skip|jump|move|switch|change|advance|scroll|take me)(?: ahead| on| over| forward| down)? to|play|put on|show(?: me)?|start|watch) (?:the |my )?next (?:(?:youtube|tiktok) )?(?:video|vid|clip|short|reel|tiktok)|(?:skip|swipe past|scroll past) (?:past )?(?:(?:this|the|that) )?(?:(?:youtube|tiktok) )?(?:video|vid|clip|short|reel|tiktok)|next video"#, .nextVideo, false),
+        (#"(?:(?:go|skip|jump|move|switch|change|scroll|take me)(?: back| up)? to|play|put on|show(?: me)?|watch) (?:the |my )?(?:previous|last) (?:(?:youtube|tiktok) )?(?:video|vid|clip|short|reel|tiktok)(?: again)?|(?:go )?back (?:a|one) (?:(?:youtube|tiktok) )?(?:video|vid|clip|short|reel|tiktok)|previous video"#, .lastVideo, false),
+        (#"(?:(?:(?:go|skip|jump|move|switch|change|advance|scroll|take me)(?: ahead| on| over| forward| down)? to|play|put on|show(?: me)?|start|watch) )?(?:the |my )?next episode|skip (?:(?:this|the|that) )?episode"#, .nextEpisode, false),
+        (#"(?:(?:(?:go|skip|jump|move|switch|change|scroll|take me)(?: back| up)? to|play|put on|show(?: me)?|watch) )?(?:the |my )?(?:previous|last) episode"#, .lastEpisode, false),
+        (#"(?:(?:go|skip|jump|move|switch|change|advance|scroll|take me)(?: ahead| on| over| forward| down)? to|play|put on|show(?: me)?|start|watch) (?:the |my )?next"#, .next, true),
+        (#"(?:(?:go|skip|jump|move|switch|change|scroll|take me)(?: back| up)? to|play|put on|show(?: me)?|watch) (?:the )?previous(?: one)?|previous"#, .last, true),
+        (#"(?:(?:(?:go|skip|jump|move|switch|change|advance|scroll|take me)(?: ahead| on| over| forward| down)? to|play|put on|show(?: me)?|start|watch) )?(?:the )?next (?:song|track|one)|skip (?:this|the|that) (?:song|track|one)|skip (?:song|track)|skip to the next(?: (?:song|track|one))?"#, .next, false),
         (#"skip(?: (?:it|this|that))?|next"#, .next, true),
         (#"(?:(?:play|go(?: back)? to|skip(?: back)? to) )?(?:the )?(?:previous|last) (?:song|track)(?: again)?|(?:go )?back (?:a|one) (?:song|track)|play (?:that|the last one) again"#, .last, false),
         (#"(?:turn|crank) (?:it|(?:the |my )?(?:volume|music|sound|song)) up|turn up (?:the |my )?(?:volume|music|sound|song)|volume up|(?:raise|increase) the volume|make it louder|louder"#, .louder, false),
@@ -40,6 +50,17 @@ extension Order {
         (#"mute(?: (?:it|this|the (?:sound|volume|music|computer|video)|my (?:mac|computer)))?|turn (?:the )?(?:sound|volume) off|turn off the sound"#, .mute, false),
         (#"unmute(?: (?:it|this|the (?:sound|volume|music|computer|video)|my (?:mac|computer)))?|turn (?:the )?(?:sound|volume) (?:back )?on|turn (?:back )?on the sound"#, .unmute, false),
     ]
+
+    /// "Transcribe the video I'm currently watching", "get a transcript of what's on my screen".
+    private static let watched: String = {
+        let ask = #"(?:transcribed?|(?:get|make|give|write)(?: me)? (?:the|a) (?:transcript|transcription|text) (?:of|from|for))"#
+        let thing = #"(?:the|this|that|my)(?: \w+){0,2} (?:video|page|podcast|tab|link|clip|audio|recording|episode|movie|show|lecture|talk|lesson|reel|tiktok|stream|thing)"#
+        let now = #"(?: (?:right now|at the moment|currently|now))?"#, place = #"(?: (?:on|in|up on) (?:my |the |this )?(?:screen|browser|tab|window|computer|mac|youtube|chrome|safari|quicktime))?"#
+        let seen = #"(?:i['’]?m|i am|i have|i['’]ve got|we['’]re|we are)(?: currently| just| already)?(?: (?:watching|viewing|playing|listening to|looking at|seeing|on|open|up))+"#
+        let shown = #"(?:(?:that|which)(?: is|['’]s) |is |['’]s )?(?:currently |already )?(?:playing|open|up|showing)"#
+        let where_ = #"(?:on|in) (?:my |the |this )?(?:screen|browser|tab|window|computer|mac|youtube|chrome|safari|quicktime)"#
+        return ask + " (?:" + thing + "(?: (?:(?:that |which )?" + seen + "|" + shown + "|" + where_ + "))|what(?:ever)?(?: " + seen + #"| ?(?:['’]s|is) (?:"# + shown + "|" + where_ + "))|" + thing + ")" + now + place + now
+    }()
 
     /// Sums, timers, reminders, music, clicking, searching and the person's own commands.
     static func assist(_ words: String, _ around: Around, _ whole: (String) -> [String]?) -> Order? {
@@ -58,7 +79,8 @@ extension Order {
             let n = named ?? Double(Sum.digits(level).replacingOccurrences(of: #"\s*(?:%|percent)$"#, with: "", options: .regularExpression))
             if let n, (0...100).contains(n) { return .volume(n / 100) }
         }
-        if whole(#"(?:transcribe|get (?:me )?(?:the|a) (?:transcript|text) (?:of|from|for)) (?:this|the|that)(?: \w+)? ?(?:video|page|podcast|tab|link|clip|audio|recording)?|transcribe (?:this|it)"#) != nil { return .transcribe }
+        if around.isTranscribing, whole(#"(?:stop|cancel|end|quit)(?: the)? (?:transcribing(?: (?:it|this|that|the \w+))?|transcription|transcript|transcribe)"#) != nil { return .stopTranscribing }
+        if whole(#"(?:transcribe|get (?:me )?(?:the|a) (?:transcript|text) (?:of|from|for)) (?:this|the|that)(?: \w+)? ?(?:video|page|podcast|tab|link|clip|audio|recording)?|transcribe (?:this|it)"#) != nil || whole(watched) != nil { return .transcribe }
         if let search = search(words, around, whole) { return search }
         if let m = whole(#"(?:click|tap|press|push|select|choose)(?: on)? (?:the |that |this )?(?:button |link |tab )?(?:that says |called |labeled |named )?(.{1,60}?)"#), !around.hasSelection {
             let name = m[1].trimmingCharacters(in: .whitespaces), verb = words.lowercased()
@@ -66,6 +88,67 @@ extension Order {
             if Phrase.matches("^(?:click|tap)", verb) || Phrase.matches(#" (?:button|link|tab|checkbox|box|menu|icon|option)$"#, name) || Phrase.matches(#" (?:button|link|tab)(?: that says| called| labeled| named)? "#, verb), !Phrase.matches(#"^(?:i|you|we|he|she|they) \w|^(?:here|there|it|this|that|on|away|through|around|bait|below|above)$|,| and | then |\b(?:below|above|to|if|when|in my|in the)\b"#, name) { return .click(name) }
         }
         return nil
+    }
+
+    // MARK: One click
+
+    /// A button named by what it does, for what's on the screen.
+    struct Press: Equatable, Sendable {
+        /// Everything that was said, without the small words around it.
+        var said: String
+        /// What the button may be called, the best name first.
+        var ways: [String] = []
+        /// What it's about, like the timer.
+        var about: [String] = []
+        /// For switches: on or off.
+        var turns: Bool?
+        /// There's no box to type in, so these words can't be meant for one.
+        var isFree = false
+    }
+
+    /// "Press liked videos", "open history", "hit add to queue": the name of something that may be on the screen. The screen decides if it's an order.
+    static func named(_ words: String, _ around: Around) -> (name: String, isPress: Bool)? {
+        let said = Phrase.replace(after + "$", in: clean(words)) { _ in "" }
+        guard !around.hasSelection, Phrase.words(said).count <= 10, let regex = try? NSRegularExpression(pattern: #"^(?:(click|tap|press|push|hit)|select|choose|pick|open(?: up)?|go(?: over)? to|show(?: me)?|take me to|play|watch|check)(?: on)? (?:(?:the|that|this|my) )?(.{2,60})$"#, options: .caseInsensitive),
+              let m = regex.firstMatch(in: said, range: NSRange(said.startIndex..., in: said)), let at = Range(m.range(at: 2), in: said) else { return nil }
+        let name = String(said[at]).trimmingCharacters(in: .whitespaces), isPress = m.range(at: 1).location != NSNotFound
+        // Words with a "when" or a "you" in them are for somebody else.
+        guard !Phrase.matches(#"[,.?!;]|\b(?:i|you|we|he|she|they|if|when|because|until|before|after|tomorrow|tonight|yesterday)\b|^(?:here|there|it|this|that|on|away|through|around|out|up|down|one)$|^(?:me|him|her|them|us)\b"#, name) else { return nil }
+        return (name, isPress)
+    }
+
+    /// "Like this video", "save it for later": no "press", but there's nowhere to type either, so it may be about the screen.
+    static func wanted(_ words: String, _ around: Around) -> (name: String, isAction: Bool)? {
+        let said = Phrase.replace(after + "$", in: clean(words)) { _ in "" }
+        guard around.before == nil, !around.isChat, !around.hasSelection, (1...8).contains(Phrase.words(said).count), !Phrase.matches(#"[,.?!;]|\b(?:i|you|we|he|she|they|if|when|because|until|before|after|and|tomorrow|tonight|yesterday)\b"#, said) else { return nil }
+        return (said, Phrase.matches(#"^(?:like|unlike|dislike|save|share|follow|open|show|hide|expand|collapse|see|view|play|watch|add|mute|unmute|make|change|switch|turn|filter|sort|zoom|star|favorite|bookmark|pin|start|stop|new|create|rotate|flip|align|insert|export|print|draw|undo|redo|swap|reverse|enable|disable|enter|exit|log in|sign in|take a)\b"#, said))
+    }
+
+    private static let ways: [String: [String]] = [
+        "start": ["start", "begin", "play", "go", "run", "resume"], "begin": ["begin", "start", "play", "go"], "run": ["run", "start", "play"], "stop": ["stop", "end", "finish", "pause"], "end": ["end", "stop", "finish"], "finish": ["finish", "done", "end"],
+        "pause": ["pause", "hold", "stop"], "resume": ["resume", "continue", "unpause", "play", "start"], "continue": ["continue", "resume", "next"], "unpause": ["resume", "unpause", "play", "continue"], "reset": ["reset", "restart", "clear"], "restart": ["restart", "reset", "replay", "start over"], "replay": ["replay", "play again", "restart"],
+        "skip": ["skip", "next"], "next": ["next", "continue", "skip"], "previous": ["previous", "back", "prev"], "join": ["join", "join now"], "shuffle": ["shuffle"], "roll": ["roll"], "spin": ["spin"], "flip": ["flip"], "record": ["record", "start recording"], "refresh": ["refresh", "reload"], "sign in": ["sign in", "log in", "login"], "log in": ["log in", "sign in", "login"],
+        // These only count with their whole name.
+        "open": [], "show": [], "hide": [], "expand": [], "collapse": [], "close": [], "add": [], "create": [], "view": [], "try": [], "check": [], "edit": [], "learn": [], "see": [], "get": [], "take": [],
+    ]
+
+    /// Short, and starts with what a button does. Whether there is one is for the screen to say.
+    static func press(_ words: String, _ around: Around, isSmallBox: Bool = false) -> Press? {
+        let isEmpty = around.before?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true
+        // Where something is being written, these are just words.
+        guard !around.isChat, !around.hasSelection, isEmpty || isSmallBox else { return nil }
+        let said = Phrase.replace(after + "$", in: clean(words)) { _ in "" }.lowercased(), count = Phrase.words(said).count
+        guard (1...6).contains(count), !Phrase.matches(#"[,.?!;:]|\b(?:i|you|we|he|she|they|if|when|because|and|but|to|until|before|after|tomorrow|tonight|today|yesterday|off with|with)\b"#, said) else { return nil }
+        func rest(_ s: String) -> [String] { Phrase.words(s).map { String($0) }.filter { !["the", "a", "an", "my", "this", "that", "it", "on", "of", "up", "button", "whole", "one"].contains($0) } }
+        for (starts, on) in [(["turn on ", "switch on ", "enable "], true), (["turn off ", "switch off ", "disable "], false)] {
+            if let start = starts.first(where: said.hasPrefix) { let about = rest(String(said.dropFirst(start.count))); return about.isEmpty ? nil : Press(said: said, about: about, turns: on, isFree: around.before == nil) }
+        }
+        if let m = said.range(of: #"^turn (?:the |my )?.+ (?:on|off)$"#, options: .regularExpression), m.lowerBound == said.startIndex { let about = rest(Phrase.replace(#"^turn | (?:on|off)$"#, in: said) { _ in "" }); return about.isEmpty ? nil : Press(said: said, about: about, turns: said.hasSuffix(" on"), isFree: around.before == nil) }
+        guard let verb = ways.keys.filter({ said == $0 || said.hasPrefix($0 + " ") }).max(by: { $0.count < $1.count }) else { return nil }
+        let about = rest(String(said.dropFirst(verb.count)))
+        // One word alone could be anything, unless there's nothing to type in.
+        if about.isEmpty, around.before != nil { return nil }
+        return Press(said: said, ways: ways[verb] ?? [], about: about, isFree: around.before == nil)
     }
 
     // MARK: Own commands
@@ -157,6 +240,8 @@ extension Order {
         case .remind(_, let at, _): at == nil ? 2.2 : 1.3
         case .search(let what, _): what.isEmpty ? .infinity : 1.4
         case .type: 1.4
+        // "Start the timer" may go on with "for five minutes".
+        case .press: 1.2
         default: 0.8
         }
     }

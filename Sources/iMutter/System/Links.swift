@@ -15,7 +15,11 @@ final class Links {
     private static let program = folder.appending(path: "yt-dlp_macos")
     private static let note = folder.appending(path: "version.txt")
     private static let releases = "https://github.com/yt-dlp/yt-dlp/releases/"
-    private(set) var hasHelper = FileManager.default.isExecutableFile(atPath: Links.program.path)
+    /// iMutter's own copy.
+    private(set) var ownsHelper = FileManager.default.isExecutableFile(atPath: Links.program.path)
+    /// One the person already had, from Homebrew or somewhere like that.
+    private static var installed: URL? { (["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"] + [".local/bin", "bin"].map { NSHomeDirectory() + "/" + $0 }).map { URL(filePath: $0 + "/yt-dlp") }.first { Paths.pretend("IMUTTER_ALONE") == nil && FileManager.default.isExecutableFile(atPath: $0.path) } }
+    var hasHelper: Bool { ownsHelper || Self.installed != nil }
     private(set) var isGetting = false
 
     /// A link people can paste, with or without the https. Nil for anything that isn't on the internet.
@@ -37,6 +41,8 @@ final class Links {
             if let got = try await plain(link, folder, progress) { return got }
             guard hasHelper else { throw NeedsHelper() }
             do { return try await helped(link, folder, progress) } catch let first as Trouble {
+                // Someone's own yt-dlp may be too old. iMutter doesn't touch that one, and asks before getting another.
+                guard ownsHelper else { if first.errorDescription == Self.explain("") { throw NeedsHelper() }; throw first }
                 // Video sites change all the time, and a newer yt-dlp usually knows about it.
                 progress("Checking for a newer yt-dlp", 0)
                 guard try await fetchHelper(onlyIfNewer: true) else { throw first }
@@ -99,7 +105,7 @@ final class Links {
     /// Runs yt-dlp, and gives back its last complaint if it failed.
     private func run(_ arguments: [String], in folder: URL, line: @escaping @MainActor (String) -> Void) async throws -> String? {
         let p = Process(), out = Pipe(), bad = Pipe()
-        p.executableURL = Self.program
+        p.executableURL = ownsHelper ? Self.program : Self.installed ?? Self.program
         p.arguments = arguments
         p.currentDirectoryURL = folder
         p.environment = ["PATH": "/usr/bin:/bin", "HOME": folder.path, "TMPDIR": folder.path, "LANG": "en_US.UTF-8", "PYTHONUNBUFFERED": "1", JavaScript.sign: "1"]
@@ -148,12 +154,12 @@ final class Links {
             try version.write(to: new.appending(path: "version.txt"), atomically: true, encoding: .utf8)
             try? FileManager.default.removeItem(at: Self.folder)
             try FileManager.default.moveItem(at: new, to: Self.folder)
-            hasHelper = true
+            ownsHelper = true
             return true
         } catch let e as URLError { if e.code == .cancelled { throw CancellationError() }; throw Trouble(errorDescription: "Couldn’t reach GitHub. Check your internet.") }
     }
 
-    func removeHelper() { try? FileManager.default.removeItem(at: Self.folder); hasHelper = false }
+    func removeHelper() { try? FileManager.default.removeItem(at: Self.folder); ownsHelper = false }
 }
 
 /// yt-dlp needs something that runs JavaScript for YouTube links. Every Mac has one, so yt-dlp starts iMutter, and iMutter passes the script on to it, the way QuickJS would take it.

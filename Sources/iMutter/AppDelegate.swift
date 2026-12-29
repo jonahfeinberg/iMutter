@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if Mover.offer() { return }
         // For trying what an update looks like, as often as you want. Nothing that changes is kept.
         if CommandLine.arguments.contains("--try-update") { let real = Settings.shared.choices; SetupWindow.shared.onTourEnd = { Settings.shared.saves = true; Settings.shared.choices = real; Settings.shared.choices.seenVersion = Updates.version; NSApp.terminate(nil) }; Settings.shared.saves = false; Settings.shared.choices.didSetup = true; Settings.shared.choices.seenVersion = ""; Settings.shared.historyNote = "a month now, instead of a day" }
+        Hush.recover()
         Music.begin()
         Overlay.shared.begin()
         MenuBar.shared.begin()
@@ -17,10 +18,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Timers.shared.begin()
         if !Settings.shared.choices.didSetup { SetupWindow.shared.show() } else if SetupWindow.shared.showNews() {} else if !AX.isAllowed || !MicrophoneAccess.isAllowed { SetupWindow.shared.show(onlyMissing: true) }
         if SpeechEngine.isDownloaded { Task { try? await SpeechEngine.shared.load() } }
+        Updates.shared.checkAtLaunch()
+        Task { await Downloads.shared.findModels() }
         timer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { _ in MainActor.assumeIsolated { Self.saveMemory(); Updates.shared.checkDaily() } }
     }
 
-    func applicationWillTerminate(_ note: Notification) { Downloads.shared.forgetRest() }
+    func applicationWillTerminate(_ note: Notification) { Hush.end(); Downloads.shared.forgetRest() }
 
     /// Frees the big model when it hasn't been used, or when the battery is low.
     private static func saveMemory() {
@@ -40,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `imutter://start`, `stop` and `toggle`, for the Shortcuts app. Off unless turned on, because web pages can open links too.
     func application(_ app: NSApplication, open urls: [URL]) {
         for url in urls {
-            if url.isFileURL { FileWindow.shared.show(url); continue }
+            if url.isFileURL { Transcriber.shared.show(url); continue }
             let d = Dictation.shared
             guard Settings.shared.choices.allowsShortcuts else { d.say("Turn on “Let Shortcuts start iMutter” in Settings first."); continue }
             switch url.host() {

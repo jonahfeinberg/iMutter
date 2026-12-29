@@ -12,7 +12,19 @@ final class Drops {
     var onPass: () -> Void = {}
     private var watchers: [Any] = [], seen = NSPasteboard(name: .drag).changeCount, dragged: URL?
 
+    var isWatching: Bool { !watchers.isEmpty }
+
     func begin() {
+        watch()
+        // Watching takes the mouse's moves away from iMutter's own menus, and then their lines don't turn blue. So not while one is open.
+        for (name, isOpen) in [(NSMenu.didBeginTrackingNotification, true), (NSMenu.didEndTrackingNotification, false)] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in MainActor.assumeIsolated { if isOpen { Drops.shared.rest() } else { Drops.shared.watch() } } }
+        }
+    }
+
+    private func rest() { watchers.forEach(NSEvent.removeMonitor); watchers = [] }
+
+    private func watch() {
         guard watchers.isEmpty else { return }
         if let w = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved, handler: { _ in MainActor.assumeIsolated { Drops.shared.onPass() } }) { watchers.append(w) }
         // What's being dragged is looked at once per drag.
@@ -64,7 +76,7 @@ final class CatchView: NSHostingView<EdgeWindowView> {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         onOver(false)
         guard let found = Drops.find(on: sender.draggingPasteboard) else { return false }
-        Task { if found.isFileURL { FileWindow.shared.show(found) } else { FileWindow.shared.show(link: found.absoluteString) } }
+        Task { if found.isFileURL { Transcriber.shared.show(found) } else { Transcriber.shared.show(link: found.absoluteString) } }
         return true
     }
 }

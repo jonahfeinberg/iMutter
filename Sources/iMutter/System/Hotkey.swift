@@ -19,6 +19,10 @@ final class Hotkey {
 
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
+    /// Clicks are only looked at. macOS doesn't hold them back for iMutter, so they're never slow.
+    private var clicks: CFMachPort?
+    private var clickSource: CFRunLoopSource?
+    private var isPaused = false
     private var held: Shortcut?
     private var isHandsFree = false
     /// The main key is still down from the shortcut, even if a modifier was let go first.
@@ -35,7 +39,7 @@ final class Hotkey {
 
     func start() -> Bool {
         guard tap == nil else { return true }
-        let kinds: [CGEventType] = [.keyDown, .keyUp, .flagsChanged, .leftMouseDown, .rightMouseDown]
+        let kinds: [CGEventType] = [.keyDown, .keyUp, .flagsChanged]
         let mask = kinds.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
         let me = Unmanaged.passUnretained(self).toOpaque()
         guard let made = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask, callback: { _, type, event, me in
@@ -47,15 +51,40 @@ final class Hotkey {
         source = CFMachPortCreateRunLoopSource(nil, made, 0)
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: made, enable: true)
+        let downs = CGEventMask(1 << CGEventType.leftMouseDown.rawValue | 1 << CGEventType.rightMouseDown.rawValue)
+        clicks = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly, eventsOfInterest: downs, callback: { _, type, event, me in
+            let hotkey = Unmanaged<Hotkey>.fromOpaque(me!).takeUnretainedValue()
+            MainActor.assumeIsolated { hotkey.clicked(type, event) }
+            return Unmanaged.passUnretained(event)
+        }, userInfo: me)
+        if let clicks {
+            clickSource = CFMachPortCreateRunLoopSource(nil, clicks, 0)
+            CFRunLoopAddSource(CFRunLoopGetMain(), clickSource, .commonModes)
+            CGEvent.tapEnable(tap: clicks, enable: true)
+        }
         return true
     }
 
     func stop() {
         if let tap { CGEvent.tapEnable(tap: tap, enable: false); CFMachPortInvalidate(tap) }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-        tap = nil
-        source = nil
+        if let clicks { CGEvent.tapEnable(tap: clicks, enable: false); CFMachPortInvalidate(clicks) }
+        if let clickSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), clickSource, .commonModes) }
+        (tap, source, clicks, clickSource, isPaused) = (nil, nil, nil, nil, false)
         reset()
+    }
+
+    /// While iMutter's own menu is open, the keys are for the menu. Not in the middle of holding them, or the letting go would be missed.
+    func pause(_ on: Bool) {
+        guard let tap, on != isPaused, !on || (held == nil && pending == nil && stuckKey == nil) else { return }
+        isPaused = on
+        CGEvent.tapEnable(tap: tap, enable: !on)
+    }
+
+    private func clicked(_ type: CGEventType, _ event: CGEvent) {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput { if let clicks { CGEvent.tapEnable(tap: clicks, enable: true) }; return }
+        // Pressing a button on iMutter's own message isn't leaving.
+        if event.getIntegerValueField(.eventSourceUserData) != TypingField.mark, !Overlay.shared.isAt(event.location) { onDisturb() }
     }
 
     /// Dictation ended some other way.
@@ -67,11 +96,7 @@ final class Hotkey {
         let now = ProcessInfo.processInfo.systemUptime
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
-            return false
-        case .leftMouseDown, .rightMouseDown:
-            // Pressing a button on iMutter's own message isn't leaving.
-            if !Overlay.shared.isOver { onDisturb() }
+            if let tap, !isPaused { CGEvent.tapEnable(tap: tap, enable: true) }
             return false
         case .flagsChanged:
             if let held, !held.isHeld(event.flags) { release(now) }

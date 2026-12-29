@@ -9,6 +9,13 @@ struct KnownWord: Codable, Identifiable, Hashable, Sendable {
     var learned = false
 }
 
+/// What was heard wrong, and what it should have been. From "That was wrong", or added by hand.
+struct KnownPhrase: Codable, Identifiable, Hashable, Sendable {
+    var id = UUID()
+    var heard: String
+    var meant: String
+}
+
 struct Snippet: Codable, Identifiable, Hashable, Sendable {
     var id = UUID()
     var say: String
@@ -56,13 +63,15 @@ struct Choices: Codable, Equatable {
     var didSetup = false
     /// The newest version whose new things this person has seen. Empty for everyone from before 1.5.
     var seenVersion = ""
-    /// Looks for a new version every day at noon.
+    /// Looks for a new version when iMutter opens, and every day at noon.
     var checksDaily = true
     var microphone = ""  // empty: the Mac's current input
     var talkKey = Shortcut.talk
     var literalKey = Shortcut.literal
     var usesLiteralKey = true
     var pausesMusic = true
+    /// Turns off everything else the Mac plays, too.
+    var mutesMac = true
     var sounds = Sounds.murmur
     /// Volume for each sound, 0 to 1.
     var volumes: [String: Double] = [:]
@@ -93,6 +102,7 @@ struct Choices: Codable, Equatable {
     var otherStyle = "Everything else"
 
     var words: [KnownWord] = [KnownWord(word: "iMutter", heardAs: ["I mutter", "eye mutter"])]
+    var phrases: [KnownPhrase] = []
     var learnsFromFixes = true
     /// Changes capitals, punctuation and short forms to match how the person fixes them.
     var learnsStyle = true

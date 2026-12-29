@@ -78,7 +78,7 @@ struct Card<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            if !title.isEmpty { Text(title).font(brand(16, .semibold)).foregroundStyle(ink).padding(.leading, 2) }
+            if !title.isEmpty { Text(title).font(brand(16, .semibold)).foregroundStyle(ink).padding(.leading, 2).findable(title) }
             VStack(spacing: 0) {
                 Group(subviews: content) { rows in
                     ForEach(rows) { row in
@@ -129,6 +129,7 @@ struct Row<Control: View>: View {
             control
         }
         .padding(.horizontal, 16).padding(.vertical, 11).frame(minHeight: 48)
+        .findable(title)
         .accessibilityElement(children: .contain)
     }
 }
@@ -190,14 +191,14 @@ struct Pick<Value: Hashable>: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(title).foregroundStyle(ink)
                 VStack(spacing: 2) { ForEach(options, id: \.0) { option, name in line(option, name) } }.padding(3).background(track, in: .rect(cornerRadius: 14))
-            }.padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+            }.padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).findable(title)
         } else if isLong { Row(title: title, about: about) { Picker(title, selection: $value) { ForEach(options, id: \.0) { Text($0.1).tag($0.0) } }.labelsHidden().fixedSize().tint(ink) } } else if options.map(\.1.count).reduce(0, +) + options.count * 3 <= 27 {
             Row(title: title, about: about) { Segments(title: title, value: $value, options: options, fills: false).fixedSize() }
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) { Text(title).foregroundStyle(ink); if !about.isEmpty { Text(about).font(.system(size: 12.5)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true) } }
                 Segments(title: title, value: $value, options: options)
-            }.padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+            }.padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).findable(title)
         }
     }
     /// Long names get a line each.
@@ -328,6 +329,9 @@ final class Windows {
     static let shared = Windows()
     /// For checks: puts windows behind everything, so they aren't in anyone's way.
     var isHidden = false
+    /// iMutter is the app in front. Checks can pretend, since theirs stays in the back.
+    var isInFront: Bool { (pretendsFront ?? NSApp.isActive) && !NSApp.isHidden }
+    var pretendsFront: Bool? { didSet { Overlay.shared.cameOrWent() } }
     private(set) var all: [NSWindow] = []
 
     func track(_ window: NSWindow) {

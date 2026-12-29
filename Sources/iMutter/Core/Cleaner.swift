@@ -41,6 +41,9 @@ enum Cleaner {
     /// "Scratch that", "change red to blue" and so on, with something before it.
     static func hasEdit(_ s: String) -> Bool { s.range(of: edits, options: [.regularExpression, .caseInsensitive]).map { !Phrase.words(String(s[..<$0.lowerBound])).isEmpty } ?? false }
 
+    /// Somebody who says this may really want nothing left.
+    static func asksToErase(_ s: String) -> Bool { Phrase.matches(#"\b(scratch|delete|strike|undo|erase|remove|forget|cancel|clear)\b.{0,12}\b(that|it|this|everything|all|sentence)\b|\bundo\b|\bnever ?mind\b|\bstart over\b"#, s) }
+
     /// True if this reaches back and changes something said before.
     static func reachesBack(_ s: String) -> Bool { Phrase.matches(edits, s) || Phrase.matches(corrections, s) }
 
@@ -293,7 +296,11 @@ enum Cleaner {
 
     /// Cleaning can only throw out most of what was said when the person took something back.
     static func losesWords(_ answer: String, for raw: String) -> Bool {
-        if reachesBack(raw) { return false }
+        if reachesBack(raw) {
+            // Changing your mind about a detail doesn't take nearly everything else with it.
+            let said = Phrase.words(raw).count
+            return said >= 8 && !asksToErase(raw) && Phrase.words(answer).count * 4 < said
+        }
         if [shapes, math, numbers, code].contains(where: { Phrase.matches($0, raw) }) { return answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         let said = Phrase.words(Phrase.replace(fillerWords, in: raw) { _ in "" }).map(Phrase.bare).filter { !$0.isEmpty }
         return Phrase.words(answer).count * 2 < said.count

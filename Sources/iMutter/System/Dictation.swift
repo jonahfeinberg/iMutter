@@ -48,7 +48,12 @@ final class Dictation {
     @ObservationIgnored private var hideNotice: Task<Void, Never>?
     @ObservationIgnored var onShimmer: ([CGRect]) -> Void = { _ in }
     @ObservationIgnored private var clipboard: String?
-    @ObservationIgnored private var startsAgain: Bool?
+    /// Someone who starts talking again before the last words are done. Their sound is kept until it's their turn.
+    private struct Next { var isLiteral: Bool, isHandsFree = false, endsOnQuiet = false, isOver = false, isClosed = false, sound: [Float] = [] }
+    @ObservationIgnored private var next: Next?
+    /// The keys were only tapped, but there was talking. Then it's over when the talking is.
+    @ObservationIgnored private var endsOnQuiet = false
+    @ObservationIgnored private var microphoneIsOn = false
     @ObservationIgnored private var checkedEarlier = false
     @ObservationIgnored private var watching: Task<Void, Never>?
     @ObservationIgnored private var lastSeen: String?
@@ -60,9 +65,15 @@ final class Dictation {
     // MARK: Start and stop
 
     func start(literal: Bool = false) {
-        guard state != .listening else { return }
-        // Still finishing the last one. Start as soon as it's done.
-        if state == .thinking { startsAgain = literal; return }
+        // Holding the keys after a tap takes over from it.
+        guard state != .listening else { endsOnQuiet = false; return }
+        // Still finishing the last one. The microphone is on already, so nothing said in the meantime gets lost.
+        if state == .thinking {
+            if next == nil { next = Next(isLiteral: literal) } else { next?.isOver = false; next?.isClosed = false; next?.endsOnQuiet = false }
+            if !microphoneIsOn { microphoneIsOn = true; Task { [microphone] in try? await microphone.start(device: choices.microphone) } }
+            Hush.begin()
+            return
+        }
         guard SpeechEngine.isDownloaded else { return fail("The speech model isn’t downloaded yet. Open Settings to get it.") }
         guard MicrophoneAccess.isAllowed || Microphone.feed != nil else { return fail("iMutter needs the microphone.") { SetupWindow.shared.show(onlyMissing: true) } }
         notice = nil
@@ -70,11 +81,24 @@ final class Dictation {
         isLiteral = literal || choices.literal
         isHandsFree = false
         isObeying = false
+        endsOnQuiet = false
         listen()
     }
 
-    /// `again` is for going on after an order, with the keys still held.
-    private func listen(again: Bool = false) {
+    /// What was said while the last words were still being finished.
+    private func begin(_ next: Next) {
+        isLiteral = next.isLiteral || choices.literal
+        isHandsFree = next.isHandsFree
+        isObeying = false
+        endsOnQuiet = next.endsOnQuiet
+        listen(early: next.sound, isClosed: next.isClosed)
+        if next.isOver, state == .listening { stop() }
+    }
+
+    private func closeMicrophone() { microphoneIsOn = false; microphone.stop() }
+
+    /// `again` is for going on after an order, with the keys still held. `early` is sound from before it was this one's turn.
+    private func listen(again: Bool = false, early: [Float]? = nil, isClosed: Bool = false) {
         round += 1
         let mine = round, c = choices
         loop?.cancel()
@@ -102,19 +126,21 @@ final class Dictation {
         self.composer = composer
         composer.onChange = { [weak self] in self?.showLive() }
         let check: (@Sendable ([Float]) async -> Bool)? = c.onlyMyVoice ? { @Sendable in await Voice.shared.isMe($0) } : nil
-        let listener = LiveListener(chime: again ? nil : Chime.leak(), keepsVoice: check)
+        let listener = LiveListener(chime: again || early != nil ? nil : Chime.leak(), early: early ?? [], keepsVoice: check)
         self.listener = listener
         state = .listening
         if !again {
             if c.pausesMusic { Music.pause() }
-            Chime.play(.start)
+            if early == nil { Chime.play(.start) }
         }
+        // The start sound has to finish first.
+        Hush.begin(after: again || early != nil ? 0 : Chime.length(.start))
         let edits = field?.selection.isEmpty == false
         if !isLiteral { Task { if edits { await Editor.warmUp() } else { await Cleaner.warmUp(rules) } } }
         if c.usesNearbyText { lookAround(composer, mine) }
         loop = Task { [microphone] in
-            // It's still on from before.
-            if !again { do { try await microphone.start(device: c.microphone) } catch { if self.round == mine { self.fail("The microphone didn’t start.") }; return } }
+            // It can still be on from before.
+            if !isClosed, !self.microphoneIsOn { self.microphoneIsOn = true; do { try await microphone.start(device: c.microphone) } catch { if self.round == mine { self.fail("The microphone didn’t start.") }; return } }
             var isNew = again
             while !Task.isCancelled, self.round == mine, self.state == .listening {
                 await listener.add(microphone.take())
@@ -126,11 +152,14 @@ final class Dictation {
                     if !self.isLiteral, self.heading.isEmpty { composer.hear(words, quiet: heard.quiet) } else { composer.hearOnly(words) }
                     self.quiet = heard.quiet
                     self.showLive()
+                    if self.endsOnQuiet, heard.quiet >= 0.6, !heard.text.isEmpty { self.stop(); return }
                     if heard.quiet >= 0.8 {
                         if let wish = await self.wishSoFar(words, listener, mine) { self.obey(wish, words, await listener.seconds); return }
                         self.printSoFar(mine)
                     }
                 }
+                // Only a tap after all.
+                if self.endsOnQuiet, self.round == mine, self.state == .listening, await listener.seconds > 1.1, await listener.text.isEmpty { self.cancel(quietly: true); return }
                 try? await Task.sleep(for: .milliseconds(90))
             }
         }
@@ -146,7 +175,7 @@ final class Dictation {
                               hasDraft: previous.map { $0.field.pid == new.pid && Date().timeIntervalSince($0.date) < 120 } ?? false,
                               commands: choices.commands, justDid: recent != nil, isChat: Rules.styleFor(new.place, choices)?.name == "Texting",
                               last: sum.flatMap { Date().timeIntervalSince($0.date) < 1800 ? $0.sum : nil }, isLastFresh: sum.map { Date().timeIntervalSince($0.date) < 120 } ?? false,
-                              hasTimer: !Timers.shared.items.isEmpty, hasRung: Timers.shared.hasRung, hasMusic: Music.isAround)
+                              hasTimer: !Timers.shared.items.isEmpty, hasRung: Timers.shared.hasRung, hasMusic: Music.isAround, isTranscribing: Transcriber.shared.isWorking)
     }
 
     /// Reads what's on screen while the person talks, so it never makes them wait.
@@ -163,15 +192,24 @@ final class Dictation {
 
     private func sorted(_ words: String) -> String { composer?.matcher?.fixed(words) ?? words }
 
-    func goHandsFree() { if state == .listening { isHandsFree = true } }
+    func goHandsFree() {
+        if next != nil { next?.isHandsFree = true; next?.endsOnQuiet = false; return }
+        if state == .listening { isHandsFree = true; endsOnQuiet = false }
+    }
 
-    /// The keys were tapped once. Unless a second tap follows, this wasn't meant.
+    /// The keys were tapped once. Without a second tap, this goes on only if someone is talking, until they stop.
     func tapped() {
-        let mine = round
+        let mine = round, waits = next != nil
         Task {
             try? await Task.sleep(for: .milliseconds(420))
-            if round == mine, state == .listening, !isHandsFree { cancel() }
+            if next != nil { if next?.isHandsFree == false { next?.endsOnQuiet = true } } else if round == mine || waits, state == .listening, !isHandsFree { endsOnQuiet = true }
         }
+    }
+
+    /// The talk key turned out to be part of another shortcut. Only what it started goes away, never the words from before.
+    func abort() {
+        if next != nil { next = nil; if state == .thinking, !isObeying { closeMicrophone(); Hush.end() }; return }
+        if state == .listening { cancel(quietly: true) }
     }
 
     func disturb() { if isActive { field?.disturb() } else { previous?.field.disturb() } }
@@ -184,21 +222,45 @@ final class Dictation {
         composer?.earlier = previous.text
     }
 
-    /// Escape: take back what was typed. True if there was something to cancel.
+    /// Escape: take back what was typed. The words can still be brought back for a moment, and stay in Recent.
     func cancel(quietly: Bool = false) {
         guard isActive else { return }
+        next = nil
+        let words = composer.map { Rules.finish($0.plain, choices: choices, place: self.field?.place ?? Place(), clipboard: clipboard, literal: isLiteral).text } ?? "", isLost = !isCaught && !isObeying && !Phrase.bare(words).isEmpty
         round += 1
         loop?.cancel()
         composer?.cancel()
         target = nil
         let field = field, before = composer?.earlier ?? ""
-        Task { [microphone] in microphone.stop(); await writer?.value; await field?.write(before) }
+        Task { await writer?.value; await field?.write(before) }
         if isCaught { catcher?("", true) }
+        if isLost { History.shared.keep(words, app: field?.place.appName ?? "") }
+        try? FileManager.default.removeItem(at: Paths.unfinished)
         end(quietly: quietly)
+        if isLost, !quietly, let field { say("Canceled.", button: "Bring it back", lasts: 8) { self.putBack(words, field) } }
+    }
+
+    /// Types words that were taken away, or copies them if their place is gone.
+    private func putBack(_ words: String, _ field: TypingField) {
+        Task {
+            await writer?.value
+            if field.returnIfPossible(), await field.write(words) { previous = (field, words, Date()) } else { History.copy(words); say("The words are copied.") }
+        }
     }
 
     func stop() {
-        startsAgain = nil
+        if state == .thinking, next != nil {
+            next?.isOver = true
+            Task {
+                // The last syllable is still on its way from the hardware.
+                try? await Task.sleep(for: .milliseconds(120))
+                guard state == .thinking, next?.isOver == true, next?.isClosed == false else { return }
+                next?.sound += microphone.take()
+                next?.isClosed = true
+                if !isObeying { closeMicrophone() }
+            }
+            return
+        }
         if isObeying { letGo = true }
         guard state == .listening, let listener, let composer else { return }
         let mine = round, c = choices, literal = isLiteral
@@ -209,12 +271,22 @@ final class Dictation {
             // The last syllable is still on its way from the hardware.
             try? await Task.sleep(for: .milliseconds(120))
             await listener.add(microphone.take())
-            microphone.stop()
-            Music.resume()
+            // Unless someone is already talking again.
+            if next == nil { closeMicrophone(); Hush.end(); Music.resume() }
             await loop?.value
             guard let heard = try? await listener.finish(), round == mine else { if round == mine { fail("iMutter couldn’t read that.") }; return }
             var words = sorted(Rules.heard(heard.text, c, field?.place ?? Place(), literal: literal))
-            guard !words.isEmpty else { target = nil; await writer?.value; await field?.write(composer.earlier); end(); return }
+            // Words that were already understood don't vanish because the last read missed them.
+            if words.isEmpty, !Phrase.matches(LiveListener.hums, composer.heard) { words = composer.heard }
+            guard !words.isEmpty else {
+                target = nil
+                await writer?.value
+                await field?.write(composer.earlier)
+                let spoke = await listener.hadVoice
+                end()
+                if spoke, state == .idle, !isCaught { say("iMutter heard you, but couldn’t make out any words.") }
+                return
+            }
             if !literal, let field, let wish = await wish(in: words) {
                 guard round == mine else { return }
                 await follow(wish, words, field)
@@ -262,7 +334,24 @@ final class Dictation {
         if recent != nil, let regret = Order.regrets(words) { return .regret(regret) }
         var found = c.doesOrders || c.sendIt || c.pressesEnter ? Order.read(words, around) : nil
         // "Click the link" can be part of a message, so there has to be one to click.
-        if c.doesOrders, case .click(let name)? = found?.first, found?.count == 1, around.before != nil, TypingField.pretend == nil, await Clicker.find(name)?.isUnsure != false { return nil }
+        if c.doesOrders, case .click(let name)? = found?.first, found?.count == 1, around.before != nil, TypingField.pretend == nil, await Clicker.find(name)?.isUnsure != false {
+            // In an empty box, the model may still know which one it is.
+            guard !around.isChat, around.before?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true, await Clicker.guess(name) != nil else { return nil }
+        }
+        // "Start the timer", if there's a button on the screen that does it.
+        if found == nil, c.doesOrders, TypingField.pretend == nil, let press = Order.press(words, around, isSmallBox: field.map { $0.place.box != .text } ?? false), await Clicker.find(press) != nil { return .orders([.press(press)]) }
+        // "Press liked videos", if that's on the screen. While something's being written, it has to be a clear match.
+        if found == nil, c.doesOrders, TypingField.pretend == nil, let (name, isPress) = Order.named(words, around) {
+            let isWriting = around.isChat || around.before?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false && field?.place.box == .text
+            if isPress || !isWriting, let target = await Clicker.find(name), !target.isUnsure, target.score >= (isWriting ? 80 : isPress ? 58 : around.before == nil ? 66 : 80) { return .orders([.click(name)]) }
+            // With nowhere to type, it can't be anything else. And in an empty box, only if the model finds it.
+            if isPress, !isWriting { if around.before == nil { return .orders([.click(name)]) }; if await Clicker.guess(name) != nil { return .orders([.click(name)]) } }
+        }
+        // "Like this video". Only what's harmless, because nobody said to press anything.
+        if found == nil, c.doesOrders, TypingField.pretend == nil, !Order.isUnclear(words, around), let (name, isAction) = Order.wanted(words, around), !Clicker.isSerious(name) {
+            if let target = await Clicker.find(name), !target.isUnsure, target.score >= 80 { return .orders([.click(name)]) }
+            if isAction, await Clicker.guess(name, strictly: true) != nil { return .orders([.click(name)]) }
+        }
         if found == nil, c.doesOrders, let composer, Order.isUnclear(words, around) { found = await Order.ask(words, around, composer.rules) }
         guard let found else { return nil }
         if found == [.move(.enter)] {
@@ -304,20 +393,23 @@ final class Dictation {
             await follow(wish, words, field)
             guard round == mine else { return }
             isObeying = false
-            if letGo || startsAgain != nil { end() } else { listen(again: true) }
+            if letGo || next != nil { end() } else { listen(again: true) }
         }
     }
 
     private func follow(_ wish: Wish, _ words: String, _ field: TypingField) async {
         target = nil
         await writer?.value
-        // Words that were typed along the way weren't meant to be there.
+        // Words that were typed along the way weren't meant to be there. If they were after all, they're in Recent.
+        if case .orders(let orders) = wish, orders != [.move(.enter)], Phrase.words(words).count >= 6 { History.shared.keep(words, app: field.place.appName) }
         if !field.typed.isEmpty { await field.write("") }
         try? FileManager.default.removeItem(at: Paths.unfinished)
         switch wish {
         case .regret(let regret): await takeBack(types: regret == .type)
         case .orders(let orders):
             guard field.isAppInFront else { return }
+            // Changing the sound, or hearing it, needs it to be on.
+            if orders.contains(where: { switch $0 { case .media, .volume, .custom: true; default: false } }) { Hush.end() }
             let (result, back) = await Actions.run(orders, field)
             previous = nil
             did = Did(words: words, field: field, back: back)
@@ -346,7 +438,7 @@ final class Dictation {
             await takeBack(types: true)
             guard wasListening, round == mine else { return }
             isObeying = false
-            if letGo || startsAgain != nil { end() } else { listen(again: true) }
+            if letGo || next != nil { end() } else { listen(again: true) }
         }
     }
 
@@ -367,10 +459,15 @@ final class Dictation {
         } else { History.copy(text); say("The words are copied.") }
     }
 
-    private func deliver(_ text: String, raw: String, made: Rules.Result, seconds: Double, sends: Bool, mine: Int) async {
+    private func deliver(_ made: String, raw: String, made result: Rules.Result, seconds: Double, sends: Bool, mine: Int) async {
         target = nil
         await writer?.value
         guard round == mine else { return }
+        var text = made, made = result
+        // The words as they were said, in case the cleaned ones aren't what was meant.
+        let kept = Rules.finish(composer?.plain(raw) ?? raw, choices: choices, place: field?.place ?? Place()).text
+        // Nothing left, and nobody asked for that: the cleaning went wrong.
+        if Phrase.bare(text).isEmpty, !Phrase.bare(raw).isEmpty, Phrase.bare(Quotes.write(raw)).count > 0, !Cleaner.asksToErase(raw) { (text, made) = (kept, Rules.Result(text: kept)) }
         let app = field?.place.appName ?? "iMutter", earlier = composer?.earlier ?? ""
         let said = earlier.isEmpty || !text.hasPrefix(earlier) ? text : String(text.dropFirst(earlier.count))
         let item = Dictated(app: app, raw: raw, text: said.trimmingCharacters(in: .whitespaces), seconds: seconds)
@@ -395,10 +492,15 @@ final class Dictation {
         previous = (field, text, Date())
         watchForFixes()
         if sends { try? await Task.sleep(for: .milliseconds(60)); if field.isInFront { field.pressReturn() }; previous = nil }
-        let kept = Rules.finish(composer?.plain(raw) ?? raw, choices: choices, place: field.place).text
+        let isGone = Phrase.bare(text).isEmpty, shrank = Phrase.words(kept).count >= 8 && Phrase.words(text).count * 5 < Phrase.words(kept).count * 2, wasEdited = composer?.appliedEdit == true, hasNext = next != nil
         end()
-        if composer?.appliedEdit == true, notice == nil, kept != text, !sends {
-            say("Edited what you said.", button: "Keep my words") { Task { if field.returnIfPossible(), await field.write(kept) { self.previous = (field, kept, Date()) } else { History.copy(kept); self.say("Copied your words instead.") } } }
+        if isGone, !sends, !hasNext {
+            // "Scratch that" after an earlier dictation brings back that one, without the words that erased it.
+            let back = earlier.isEmpty ? kept : earlier
+            History.shared.keep(back, app: app)
+            say("Took it back.", button: "Undo", lasts: 10) { self.putBack(back, field) }
+        } else if wasEdited || shrank, notice == nil, kept != text, !sends, !hasNext {
+            say("Edited what you said.", button: "Keep my words", lasts: shrank ? 10 : nil) { Task { if field.returnIfPossible(), await field.write(kept) { self.previous = (field, kept, Date()) } else { History.copy(kept); self.say("Copied your words instead.") } } }
         }
     }
 
@@ -406,6 +508,8 @@ final class Dictation {
         let selected = field.selection
         var out = Phrase.words(selected).count <= 3 && Phrase.words(words).count <= 3 && !Phrase.matches(#"\b(make|delete|remove|bold|caps|uppercase|lowercase|capital|fix|shorter|longer|emoji|translate|turn|list)\b"#, words) ? words : (try? await Editor.edit(selected, spoken: words))
         guard round == mine else { return }
+        // Only words that ask for it can make the selected text disappear.
+        if out?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true, !Phrase.matches(#"\b(delete|remove|erase|clear|cut|get rid|take (it|this|that|them) (out|away)|scratch|strike|undo)\b"#, words) { out = nil }
         if var new = out {
             // A replacement inside a sentence matches the capitals and ending of what it replaces.
             if let last = new.last, ".".contains(last), selected.last != last, Phrase.words(new).count <= 6 { new.removeLast() }
@@ -415,7 +519,7 @@ final class Dictation {
             place.after = nil
             out = Rules.finish(new, choices: Choices(from: choices, keepingStyle: false), place: place, clipboard: clipboard).text
         }
-        guard let out, field.returnIfPossible(), await field.replaceSelection(with: out) else { if let out { History.copy(out) }; fail("Couldn’t change the selected text. The new version is copied."); return }
+        guard let out, field.returnIfPossible(), await field.replaceSelection(with: out) else { if let out { History.copy(out) }; fail(out == nil ? "Couldn’t change the selected text. It’s still how it was." : "Couldn’t change the selected text. The new version is copied."); return }
         History.shared.add(Dictated(app: field.place.appName, raw: words, text: out, seconds: seconds), corrections: 0)
         previous = (field, out, Date())
         end()
@@ -426,11 +530,14 @@ final class Dictation {
         isObeying = false
         state = .idle
         isHandsFree = false
-        microphone.stop()
+        endsOnQuiet = false
+        // Someone is already talking again, so the microphone stays on and there's no sound for it to hear.
+        if let next { self.next = nil; return begin(next) }
+        closeMicrophone()
+        Hush.end()
         Music.resume()
-        // Starting again right away has its own sound, and this one would be heard by the microphone.
-        if !quietly, startsAgain == nil { Chime.play(.stop) }
-        if let literal = startsAgain { startsAgain = nil; start(literal: literal) } else { HotkeyCenter.shared.reset() }
+        if !quietly { Chime.play(.stop) }
+        HotkeyCenter.shared.reset()
     }
 
     // MARK: Live typing
@@ -522,7 +629,10 @@ final class Dictation {
         round += 1
         isObeying = false
         loop?.cancel()
-        microphone.stop()
+        // The next words are already being said, and they shouldn't go down with these.
+        if next != nil { end(quietly: true); if state == .listening { say(text) }; return }
+        closeMicrophone()
+        Hush.end()
         Music.resume()
         HotkeyCenter.shared.reset()
         state = .error

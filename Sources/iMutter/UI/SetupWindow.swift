@@ -6,7 +6,7 @@ final class SetupWindow: NSObject, NSWindowDelegate {
     static let shared = SetupWindow()
     enum Step: Int, CaseIterable { case hello, update, permissions, models, timing, cleanup, edits, style, shorthand, sounds, music, bubble, sending, orders, privacy, login, practice, click, find, done, news, catching }
     /// What to show people who update, by the version it came in. New people get the whole setup instead.
-    static let news: [(version: String, steps: [Step])] = [("1.5", [.orders, .click, .catching, .login])]
+    static let news: [(version: String, steps: [Step])] = [("1.5", [.orders, .click, .catching, .login]), ("1.6", [.music])]
     private var window: NSWindow?
     /// The page that's showing.
     fileprivate(set) var step = Step.hello
@@ -175,7 +175,7 @@ private struct SetupView: View {
                 heading("Pick your sound", "Plays when iMutter starts and stops listening. Click one to hear it.")
                 SoundPicker(c: c, playedAt: $playedAt)
             case .music:
-                heading("Quiet the music?", "If a song is playing out loud, iMutter can hear the lyrics too.")
+                heading("Quiet while you talk?", "If a song or video is playing out loud, iMutter can hear it too.")
                 MusicCard(c: c)
             case .bubble:
                 heading("See it listening", "That’s the real one, on the side of your screen. It slides out while you talk, with your words in it, then gets out of the way.")
@@ -238,7 +238,7 @@ private struct SetupView: View {
         case .style: if let s = c.styles.first(where: { $0.name == style }) { StyleStage(style: s) }
         case .shorthand: if let s = c.styles.first(where: { $0.name == "Texting" }) { StyleStage(style: s, asks: "you still coming??", sample: "I don’t know, to be honest. I’m on my way though, because what the f*** is this traffic right now") }
         case .sounds: SoundStage(c: $settings.choices, playedAt: $playedAt)
-        case .music: MusicStage(isOn: c.pausesMusic)
+        case .music: MusicStage(isOn: c.pausesMusic || c.mutesMac)
         case .bubble: DesktopStage(side: $settings.choices.side, size: c.bubbleSize).opacity(c.showsBubble ? 1 : 0.55).frame(height: 300).padding(28)
         case .sending: SendStage(isOn: c.pressesEnter || c.sendIt, order: c.sendIt || !c.pressesEnter ? "send it" : "press enter")
         case .orders: AssistantStage(isOn: c.doesOrders)

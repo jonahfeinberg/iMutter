@@ -14,6 +14,7 @@ final class Downloads {
 
     private static let gemma = Paths.pretend("IMUTTER_GEMMA").flatMap(URL.init) ?? URL(string: "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/main/gemma-4-E4B_q4_0-it.gguf")!
     private static let gemmaHash = Paths.pretend("IMUTTER_GEMMA_HASH") ?? "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee"
+    private static let gemmaSize = Paths.pretend("IMUTTER_GEMMA_SIZE").flatMap(Int.init) ?? 5_154_941_280
     private static let voiceBase = "https://huggingface.co/FluidInference/speaker-diarization-coreml/resolve/main/"
 
     @ObservationIgnored private var speechTask: Task<Void, Never>?
@@ -28,9 +29,74 @@ final class Downloads {
     /// Something is left that nobody has started.
     var canStart: Bool { [speech, language].contains { $0 != .ready && !isBusy($0) } }
 
+    // MARK: Models that are already on this Mac
+
+    /// Looks where other apps keep their models, so nobody downloads five gigabytes twice.
+    func findModels() async {
+        async let a: Void = findSpeech()
+        async let b: Void = findLanguage()
+        _ = await (a, b)
+    }
+
+    private func findSpeech() async {
+        guard speech == .missing else { return }
+        speechRound += 1
+        let mine = speechRound
+        speech = .checking
+        let found = await Task.detached(priority: .utility) { SpeechEngine.adopt() }.value
+        guard mine == speechRound else { return }
+        speech = found || SpeechEngine.isDownloaded ? .ready : .missing
+        if wantsSpeech { wantsSpeech = false; getSpeech() }
+    }
+
+    private func findLanguage() async {
+        guard language == .missing else { return }
+        languageRound += 1
+        let mine = languageRound
+        language = .checking
+        let found = await Self.adoptGemma()
+        guard mine == languageRound else { return }
+        language = found || LanguageModel.isDownloaded ? .ready : .missing
+        if wantsLanguage { wantsLanguage = false; getLanguage() }
+    }
+    /// Someone pressed download while it was still looking.
+    @ObservationIgnored private var wantsSpeech = false
+    @ObservationIgnored private var wantsLanguage = false
+
+    /// Hugging Face, LM Studio, llama.cpp and Ollama. Only the exact same file counts. The copy takes no extra space, since the Mac shares what's the same.
+    nonisolated private static func adoptGemma() async -> Bool {
+        await Task.detached(priority: .utility) {
+            let files = FileManager.default, home = Paths.pretend("IMUTTER_ELSEWHERE").map { URL(filePath: $0) } ?? files.homeDirectoryForCurrentUser
+            func size(_ url: URL) -> Int { (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0 }
+            func inside(_ folder: String) -> [URL] { (try? files.contentsOfDirectory(at: home.appending(path: folder), includingPropertiesForKeys: nil)) ?? [] }
+            // These two name files by what's in them.
+            var all = [home.appending(path: ".ollama/models/blobs/sha256-" + gemmaHash)] + inside(".cache/huggingface/hub").map { $0.appending(path: "blobs/" + gemmaHash) }
+            all += inside("Library/Caches/llama.cpp").filter { $0.pathExtension == "gguf" }
+            for folder in [".lmstudio/models", ".cache/lm-studio/models"] {
+                for maker in inside(folder) { for model in inside(folder + "/" + maker.lastPathComponent) { all += inside([folder, maker.lastPathComponent, model.lastPathComponent].joined(separator: "/")).filter { $0.pathExtension == "gguf" } } }
+            }
+            // A download that finished right before iMutter was closed.
+            all.append(Paths.language.appending(path: "download.part"))
+            for one in all where size(one) == gemmaSize {
+                let copy = Paths.language.appending(path: "found.part")
+                try? files.removeItem(at: copy)
+                do {
+                    try files.copyItem(at: one.resolvingSymlinksInPath(), to: copy)
+                    guard try await hash(copy) == gemmaHash else { try? files.removeItem(at: copy); continue }
+                    try files.moveItem(at: copy, to: Paths.gemma)
+                    return true
+                } catch { try? files.removeItem(at: copy) }
+            }
+            return false
+        }.value
+    }
+
+    // MARK: Getting them
+
     func getAll() { getSpeech(); getLanguage() }
 
     func getSpeech() {
+        if speech == .checking { wantsSpeech = true }
         guard speech != .ready, !isBusy(speech) else { return }
         speech = .downloading(0)
         speechRound += 1
@@ -56,7 +122,10 @@ final class Downloads {
     }
 
     func getLanguage() {
+        // Only while it's looking around. After a download it's already the real thing.
+        if language == .checking { wantsLanguage = true }
         guard language != .ready, !isBusy(language) else { return }
+        wantsLanguage = false
         language = .downloading(0)
         languageRound += 1
         let mine = languageRound, old = languageTask

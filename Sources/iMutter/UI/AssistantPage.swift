@@ -9,7 +9,7 @@ struct AssistantPage: View {
         if c.doesOrders {
             CommandList(c: $c)
             VStack(alignment: .leading, spacing: 14) {
-                Text("Things to say").font(brand(16, .semibold))
+                Text("Things to say").font(brand(16, .semibold)).findable("Things to say")
                 Grid(alignment: .topLeading, horizontalSpacing: 26, verticalSpacing: 11) {
                     ForEach(Self.things, id: \.0) { name, says in
                         GridRow { Text(name).fontWeight(.medium).fixedSize(); Text(says).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true) }
@@ -24,9 +24,9 @@ struct AssistantPage: View {
         ("Timers", "“Set a pasta timer for 8 minutes”, “how much time is left?”, “stop the timer”"),
         ("Reminders", "“Remind me to call Mom at 5”, “remind me tomorrow morning to pack”"),
         ("Music", "“Pause”, “next song”, “turn it up”, “set the volume to 30%”"),
-        ("Clicking", "“Click Sign in”, “click the search box”"),
+        ("Clicking", "Anything you can see: “press liked videos”, “press the like button”, “start the timer”"),
         ("Tabs and apps", "“New tab”, “go to the tab about pizza”, “open Notes”, “full screen”"),
-        ("Videos", "“Transcribe this video”, with one open in your browser"),
+        ("Videos", "“Transcribe the video I’m watching”, “stop transcribing”"),
     ]
 }
 
@@ -36,7 +36,7 @@ private struct CommandList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Your commands").font(brand(16, .semibold))
+                Text("Your commands").font(brand(16, .semibold)).findable("Your commands")
                 Spacer()
                 if !c.commands.isEmpty { Button("New command", action: add) }
             }.padding(.leading, 2)

@@ -4,23 +4,28 @@ import SwiftUI
 final class SettingsWindow {
     static let shared = SettingsWindow()
     enum Page: String, CaseIterable {
-        case general = "General", talking = "Talking", assistant = "Assistant", cleanup = "Cleanup", style = "Writing style", words = "Names & words", snippets = "Snippets", bubble = "On screen", sounds = "Sounds", models = "Models", privacy = "Privacy", plugins = "Plugins", stats = "Stats", about = "About"
+        case general = "General", talking = "Talking", assistant = "Assistant", transcribe = "Transcribe", cleanup = "Cleanup", style = "Writing style", words = "Names & words", snippets = "Snippets", bubble = "On screen", sounds = "Sounds", models = "Models", privacy = "Privacy", plugins = "Plugins", stats = "Stats", about = "About"
         var icon: String {
             switch self {
-            case .general: "gearshape"; case .talking: "mic"; case .assistant: "hand.wave"; case .cleanup: "wand.and.stars"; case .style: "pencil"; case .words: "character.book.closed"; case .snippets: "text.append"
+            case .general: "gearshape"; case .talking: "mic"; case .assistant: "hand.wave"; case .transcribe: "waveform"; case .cleanup: "wand.and.stars"; case .style: "pencil"; case .words: "character.book.closed"; case .snippets: "text.append"
             case .bubble: "rectangle.righthalf.inset.filled"; case .sounds: "speaker.wave.2"; case .models: "cube"; case .privacy: "lock.shield"; case .plugins: "puzzlepiece.extension"; case .stats: "chart.bar"; case .about: "info.circle"
             }
         }
     }
-    @Observable final class Model { var page = Page.general }
+    @Observable final class Model {
+        var page = Page.general
+        /// What's typed in the search box, and the setting that was picked from what it found.
+        var search = ""
+        var found = ""
+    }
     let model = Model()
     private var window: NSWindow?
 
     func show(_ page: Page? = nil, quietly: Bool = false) {
-        if let page { model.page = page }
+        if let page { model.page = page; model.search = "" }
         if window == nil {
-            window = appWindow("iMutter settings", size: .init(width: 920, height: 680), SettingsView(model: model))
-            window?.contentMinSize = .init(width: 800, height: 640)
+            window = appWindow("iMutter settings", size: .init(width: 920, height: 720), SettingsView(model: model))
+            window?.contentMinSize = .init(width: 800, height: 680)
             // Closing or shrinking the window keeps its page around, so the page doesn't know to put the shape away.
             for (name, isGone) in [(NSWindow.willCloseNotification, true), (NSWindow.didMiniaturizeNotification, true), (NSWindow.didDeminiaturizeNotification, false)] {
                 NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { _ in MainActor.assumeIsolated { Overlay.shared.isPreviewing = !isGone && self.model.page == .bubble } }
@@ -37,8 +42,10 @@ final class SettingsWindow {
 private struct SettingsView: View {
     @Bindable var model: SettingsWindow.Model
     @Environment(\.accessibilityReduceMotion) private var calm
-    private static let groups: [[SettingsWindow.Page]] = [[.general, .talking, .assistant, .cleanup, .style], [.words, .snippets, .bubble, .sounds], [.models, .privacy, .plugins, .stats, .about]]
-    private static let wide: CGFloat = 204, tall: CGFloat = 34, gap: CGFloat = 14, start: CGFloat = 54
+    @FocusState private var isSearching: Bool
+    private var isFinding: Bool { !model.search.trimmingCharacters(in: .whitespaces).isEmpty }
+    private static let groups: [[SettingsWindow.Page]] = [[.general, .talking, .assistant, .transcribe, .cleanup, .style], [.words, .snippets, .bubble, .sounds], [.models, .privacy, .plugins, .stats, .about]]
+    private static let wide: CGFloat = 204, tall: CGFloat = 33, gap: CGFloat = 12, start: CGFloat = 92
     /// How far down a page's name is.
     private static func top(_ page: SettingsWindow.Page) -> CGFloat {
         var y = start
@@ -50,20 +57,41 @@ private struct SettingsView: View {
             ZStack(alignment: .topLeading) {
                 Color.black
                 // The same shape as the one on the edge of the screen, but it's the page flowing into the black.
-                EdgeShape(side: .right, wide: Self.wide - 10, tall: Self.tall, top: 20).fill(paper).frame(width: Self.wide, height: Self.tall + 40).offset(y: Self.top(model.page) - 20)
+                EdgeShape(side: .right, wide: Self.wide - 10, tall: Self.tall, top: 20).fill(paper).frame(width: Self.wide, height: Self.tall + 40).offset(y: Self.top(model.page) - 20).opacity(isFinding ? 0 : 1)
                     .animation(calm ? nil : .spring(duration: 0.42, bounce: 0.16), value: model.page)
                 VStack(alignment: .leading, spacing: Self.gap) {
-                    ForEach(Self.groups, id: \.self) { pages in VStack(spacing: 0) { ForEach(pages, id: \.self) { SideRow(page: $0, isOn: model.page == $0, tall: Self.tall) { model.page = $0 } } } }
+                    ForEach(Self.groups, id: \.self) { pages in VStack(spacing: 0) { ForEach(pages, id: \.self) { SideRow(page: $0, isOn: model.page == $0 && !isFinding, tall: Self.tall) { model.search = ""; model.page = $0 } } } }
                 }.padding(.leading, 10).padding(.top, Self.start)
+                HStack(spacing: 7) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.62))
+                    TextField("Search", text: $model.search, prompt: Text("Search settings").foregroundStyle(.white.opacity(0.62))).textFieldStyle(.plain).font(.system(size: 13)).foregroundStyle(.white).tint(.white).focused($isSearching)
+                        .onSubmit { if let first = Finder.find(model.search).first { open(first) } }.onExitCommand { model.search = ""; isSearching = false }
+                    if !model.search.isEmpty { Button("Clear", systemImage: "xmark.circle.fill") { model.search = "" }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.white.opacity(0.62)) }
+                }.padding(.horizontal, 10).frame(height: 30).background(.white.opacity(isSearching ? 0.22 : 0.14), in: .rect(cornerRadius: 9)).padding(.horizontal, 12).padding(.top, 48)
                 HStack(spacing: 4) { Text("Made by").foregroundStyle(.white.opacity(0.62)); Link("Jonah Feinberg", destination: URL(string: "https://jonahfeinberg.com")!).foregroundStyle(.white).pointerStyle(.link) }.font(.system(size: 12.5)).padding(.leading, 22).padding(.bottom, 18).frame(maxHeight: .infinity, alignment: .bottomLeading)
             }.frame(width: Self.wide).frame(maxHeight: .infinity).clipped()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 26) {
-                    Text(model.page.rawValue).font(brand(34)).tracking(-0.9).accessibilityAddTraits(.isHeader)
-                    PageView(page: model.page).buttonStyle(QuietButton(small: true))
-                }.frame(maxWidth: 620, alignment: .leading).padding(.horizontal, 38).padding(.top, 40).padding(.bottom, 38).frame(maxWidth: .infinity)
-            }.id(model.page).transition(.opacity.animation(.easeOut(duration: 0.16)))
+            ScrollViewReader { scroller in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 26) {
+                        Text(isFinding ? "Search" : model.page.rawValue).font(brand(34)).tracking(-0.9).accessibilityAddTraits(.isHeader)
+                        if isFinding { FoundList(found: Finder.find(model.search), open: open) } else { PageView(page: model.page).buttonStyle(QuietButton(small: true)).environment(\.foundSetting, model.found) }
+                    }.frame(maxWidth: 620, alignment: .leading).padding(.horizontal, 38).padding(.top, 40).padding(.bottom, 38).frame(maxWidth: .infinity)
+                }.id(isFinding ? "search" : model.page.rawValue).transition(.opacity.animation(.easeOut(duration: 0.16)))
+                    .task(id: model.found) {
+                        guard !model.found.isEmpty else { return }
+                        // The page has to be there first.
+                        try? await Task.sleep(for: .milliseconds(180))
+                        withAnimation(calm ? nil : .smooth(duration: 0.35)) { scroller.scrollTo("setting " + model.found, anchor: .center) }
+                        try? await Task.sleep(for: .seconds(2.2))
+                        if !Task.isCancelled { withAnimation(.easeOut(duration: 0.5)) { model.found = "" } }
+                    }
+            }
         }.animation(.easeOut(duration: 0.16), value: model.page)
+            .background { Button("Search settings") { isSearching = true }.keyboardShortcut("f").opacity(0).accessibilityHidden(true) }
+    }
+    private func open(_ item: Finder.Item) {
+        isSearching = false
+        (model.page, model.search, model.found) = (item.page, "", item.title)
     }
 }
 
@@ -244,9 +272,11 @@ struct SizeRow: View {
 
 struct MusicCard: View {
     @Binding var c: Choices
-    @State private var wearing = AudioDevices.wearingHeadphones
     var body: some View {
-        Card { Switch("Pause music while I talk", "Only when it’s playing out loud. With headphones in, your music keeps going.\(wearing ? " You’re wearing headphones now." : "")", on: $c.pausesMusic) }.onAppear { wearing = AudioDevices.wearingHeadphones }
+        Card {
+            Switch("Mute my Mac while I talk", on: $c.mutesMac)
+            Switch("Pause music too", on: $c.pausesMusic)
+        }
     }
 }
 
@@ -268,6 +298,7 @@ private struct PageView: View {
         case .general: General(c: $settings.choices)
         case .talking: Talking(c: $settings.choices)
         case .assistant: AssistantPage(c: $settings.choices)
+        case .transcribe: TranscribePage(model: Transcriber.shared.model)
         case .cleanup: CleanupPage(c: $settings.choices)
         case .style: StylePage(c: $settings.choices)
         case .words: WordsPage(c: $settings.choices)
@@ -289,9 +320,6 @@ private struct General: View {
     var body: some View {
         Banner(height: 178) { KeyStage(keys: c.talkKey) }
         KeysCard(c: $c, title: "Keys")
-        Card(title: "Recordings and videos") {
-            Row(title: "Transcribe a file or link", about: "You can also drag one to where the black shape comes out.") { Button("Open") { FileWindow.shared.open() } }
-        }
         LookPicker(look: $c.look)
         Card(title: "App") {
             Switch("Open at login", on: $login).onChange(of: login) { LoginItem.set(login); login = LoginItem.isOn }
@@ -335,7 +363,7 @@ private struct VoiceCard: View {
     var body: some View {
         Card(title: "Your voice") {
             Switch("Only listen to me", taught ? "Ignores other people talking nearby." : "Teach iMutter your voice first.", on: $c.onlyMyVoice).disabled(!taught)
-            Row(title: taught ? "Voice sample" : "Teach my voice", about: isGetting ? "Getting a small voice model first." : progress != nil ? "Read anything out loud until the bar fills." : problem.isEmpty ? "Takes 12 seconds and stays on this Mac." : problem) {
+            Row(title: "Teach my voice", about: isGetting ? "Getting a small voice model first." : progress != nil ? "Read anything out loud until the bar fills." : problem.isEmpty ? "Takes 12 seconds and stays on this Mac." : problem) {
                 if let progress { HStack { ProgressView(value: { if case .downloading(let f) = d.voice { f } else { progress } }()).frame(width: 110); Button("Cancel") { teaching?.cancel() }.fixedSize() } } else {
                     HStack { if taught { Button("Forget") { Task { await Voice.shared.forget(); taught = false; c.onlyMyVoice = false } } }; Button(taught ? "Redo" : "Start") { teaching = Task { await teach() } } }
                 }
@@ -426,7 +454,7 @@ private struct StylePage: View {
         if let i = c.styles.firstIndex(where: { $0.name == shown }) {
             Card(title: "Tone") { Pick("How should it sound?", c.styles[i].feel.about, Binding { c.styles[i].feel } set: { c.styles[i].tone = $0 }) }
             VStack(alignment: .leading, spacing: 10) {
-                Text("Short forms").font(brand(16, .semibold))
+                Text("Short forms").font(brand(16, .semibold)).findable("Short forms")
                 ShorthandPicker(style: $c.styles[i])
             }
         }
@@ -449,6 +477,8 @@ private struct StylePage: View {
 private struct WordsPage: View {
     @Binding var c: Choices
     @State private var new = ""
+    @State private var heard = ""
+    @State private var meant = ""
     @State private var listening: UUID?
     var body: some View {
         BannerText(examples: [Example(said: "ask zeez if I mutter is open", got: "Ask Aziz if iMutter is open.", mark: "Aziz")])
@@ -463,9 +493,27 @@ private struct WordsPage: View {
             }
             HStack { TextField("Add a name or word", text: $new).textFieldStyle(PlainField()).onSubmit(add); Button("Add", action: add).disabled(new.trimmingCharacters(in: .whitespaces).isEmpty) }.padding(.horizontal, 15).padding(.vertical, 10)
         }
+        Card(title: "Phrases to remember") {
+            ForEach(c.phrases) { one in
+                Row(title: "“\(one.heard)”", about: "Becomes “\(one.meant)”") { Button("Remove", systemImage: "minus.circle") { c.phrases.removeAll { $0.id == one.id } }.labelStyle(.iconOnly).buttonStyle(.borderless) }
+            }
+            HStack {
+                TextField("When it hears", text: $heard).textFieldStyle(PlainField())
+                TextField("Type this", text: $meant).textFieldStyle(PlainField()).onSubmit(addPhrase)
+                Button("Add", action: addPhrase).disabled([heard, meant].contains { $0.trimmingCharacters(in: .whitespaces).isEmpty })
+            }.padding(.horizontal, 15).padding(.vertical, 10)
+            if c.phrases.isEmpty { Text("Or choose “That was wrong” in the menu bar, fix the words, and iMutter adds them here.").font(.system(size: 12.5)).foregroundStyle(faint).padding(.horizontal, 16).padding(.bottom, 12).frame(maxWidth: .infinity, alignment: .leading) }
+        }
         Card(title: "Learning") {
             Switch("Learn from my fixes", "If you correct a name by hand, iMutter remembers it.", on: $c.learnsFromFixes)
         }
+    }
+
+    private func addPhrase() {
+        let one = KnownPhrase(heard: heard.trimmingCharacters(in: .whitespaces), meant: meant.trimmingCharacters(in: .whitespaces))
+        guard !one.heard.isEmpty, !one.meant.isEmpty, one.heard != one.meant else { return }
+        Phrases.add(one, to: &c.phrases)
+        (heard, meant) = ("", "")
     }
 
     private func add() {
@@ -550,7 +598,7 @@ private struct ModelsPage: View {
         Card(title: "On this Mac") {
             Row(title: "Listening", about: "Parakeet by NVIDIA, about 465 MB.") { DownloadStatus(status: d.speech, get: d.getSpeech, cancel: d.cancelSpeech) }
             Row(title: "Understanding", about: "Gemma 4 by Google, 5.2 GB.") { DownloadStatus(status: d.language, get: d.getLanguage, cancel: d.cancelLanguage) }
-            if Links.shared.hasHelper { Row(title: "Video links", about: "yt-dlp, a free program that gets the sound from YouTube, Vimeo and other sites.") { Button("Remove") { Links.shared.removeHelper() } } }
+            if Links.shared.hasHelper { Row(title: "Video links", about: "yt-dlp, a free program that gets the sound from YouTube, Vimeo and other sites.") { if Links.shared.ownsHelper { Button("Remove") { Links.shared.removeHelper() } } else { Text("Already on your Mac").foregroundStyle(faint) } } }
         }
         Card(title: "Memory") {
             Pick("Unload when idle", "Frees about 3 GB. The next use takes a moment longer.", $c.unloadMinutes, unloadTimes)
@@ -668,7 +716,7 @@ private struct AboutPage: View {
                 if u.found != nil { Button(u.failed ? "Open GitHub" : "Update") { u.failed ? u.openPage() : u.install() }.disabled(u.isBusy) }
                 if u.found == nil || u.failed { Button(u.failed ? "Try again" : "Check for updates") { u.failed ? u.install() : u.check() }.disabled(u.isBusy) }
             } }
-            Switch("Check every day at 12", "iMutter tells you if there’s a new version.", on: $settings.choices.checksDaily)
+            Switch("Check by itself", "When iMutter opens, and every day at 12. It tells you if there’s a new version.", on: $settings.choices.checksDaily)
             Row(title: "Made by") { Link("Jonah Feinberg", destination: URL(string: "https://jonahfeinberg.com")!).foregroundStyle(accentText).pointerStyle(.link) }
             Row(title: "Contact") { Text(verbatim: "jonah@jonahfeinberg.com").foregroundStyle(ink).textSelection(.enabled) }
             Row(title: "License", about: "Free and open source.") { Text("MIT") }
@@ -731,7 +779,7 @@ private struct LookPicker: View {
     @Binding var look: Choices.Look
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text("Appearance").font(brand(16, .semibold)).padding(.leading, 2)
+            Text("Appearance").font(brand(16, .semibold)).padding(.leading, 2).findable("Appearance")
             HStack(spacing: 12) { ForEach(Choices.Look.allCases, id: \.self) { tile($0) } }
         }
     }

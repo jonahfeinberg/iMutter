@@ -2,7 +2,7 @@ import AppKit
 import CryptoKit
 import Security
 
-/// Looks on GitHub for a newer version, once a day or when asked, and puts it in this one's place.
+/// Looks on GitHub for a newer version, when iMutter opens, once a day or when asked, and puts it in this one's place.
 @MainActor @Observable
 final class Updates {
     struct Release {
@@ -33,6 +33,39 @@ final class Updates {
         return (URL(string: "https://api.github.com/repos/jonahfeinberg/iMutter/releases/latest")!, "github.com")
     }
 
+    /// When iMutter opens. Says something only if there's a new version.
+    func checkAtLaunch() {
+        let c = Settings.shared.choices
+        guard c.checksDaily, c.didSetup else { return }
+        Task {
+            // The internet may need a moment after the Mac starts.
+            for wait in [2.0, 20, 60] {
+                try? await Task.sleep(for: .seconds(wait))
+                if found != nil { return }
+                if await look(at: feed.0, host: feed.1) { break }
+                message = ""
+            }
+            guard let found else { message = ""; return }
+            await tell(found)
+        }
+    }
+
+    /// From the menu bar. This one always answers.
+    func checkNow() {
+        Task {
+            Dictation.shared.say("Checking for updates…", lasts: 12)
+            await settle()
+            await look(at: feed.0, host: feed.1)
+            if let found { await tell(found) } else { Dictation.shared.say(message) }
+        }
+    }
+
+    private func tell(_ new: Release) async {
+        while Dictation.shared.isActive || SetupWindow.shared.isOpen { try? await Task.sleep(for: .seconds(1)) }
+        UserDefaults.standard.set(new.version, forKey: Self.told)
+        Dictation.shared.say("iMutter \(new.version) is out!", button: "Update", lasts: 15) { self.open() }
+    }
+
     // MARK: Every day at noon
 
     private static let checked = "lastUpdateCheck", told = "toldAboutVersion"
@@ -60,8 +93,7 @@ final class Updates {
             // Once for each version. After that, it's in the menu.
             guard saved.string(forKey: Self.told) != found.version else { return }
             while Dictation.shared.isActive || Dictation.shared.notice != nil { try? await Task.sleep(for: .seconds(1)) }
-            saved.set(found.version, forKey: Self.told)
-            Dictation.shared.say("iMutter \(found.version) is out!", button: "Update", lasts: 15) { self.open() }
+            await tell(found)
         }
     }
 

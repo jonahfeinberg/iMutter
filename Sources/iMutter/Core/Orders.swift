@@ -33,8 +33,10 @@ enum Order: Equatable, Sendable {
     /// Words for the app that was just opened.
     case type(String)
     case custom(Command)
-    /// The video on the page that's open.
-    case transcribe
+    /// The video that's open.
+    case transcribe, stopTranscribing
+    /// Something on the screen, without saying "click": "start the timer".
+    case press(Press)
 
     /// What an empty tab is called.
     static let newTab = "new tab"
@@ -63,6 +65,8 @@ enum Order: Equatable, Sendable {
         var hasRung = false
         /// Something is playing, or was a little while ago.
         var hasMusic = false
+        /// A file or video is being turned into text.
+        var isTranscribing = false
         var now = Date()
 
         /// Nothing is being written here, so "search for whales" can only be for the assistant.
@@ -72,7 +76,7 @@ enum Order: Equatable, Sendable {
     // MARK: Reading
 
     private static let polite = #"(?:(?:um+|uh+|okay|ok|now|so|hey|and|then|also|wait|oh|well|alright|all right|please|just|can you|could you|would you|will you|go ahead and|i want you to|i want to|i wanna|let['’]s|i(?:['’]d| would) like to),? )*"#
-    private static let after = #"(?:,? (?:please|now|for me|real quick|again|thanks|thank you))*"#
+    static let after = #"(?:,? (?:please|now|for me|real quick|again|thanks|thank you))*"#
     private static let the = #"(?:(?:this|that|the|my|current|a|an|this current|the current)(?: whole)? )?"#
     private static let goTo = #"(?:go(?: back| over)? to|switch(?: back| over)? to|take me(?: back)? to|bring up|pull up|show me|show|jump to|open(?: up)?|find)"#
 

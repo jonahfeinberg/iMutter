@@ -35,9 +35,11 @@ If you're updating from 1.2.1 or older, you might have to allow the microphone a
 | Hold Fn + Space | Talk. It types when you pause, or when you let go. |
 | Tap Fn + Space twice | Talk hands-free. Tap again to stop. |
 | Fn + Shift + Space | Types exactly what you say, ums and all |
-| Esc | Takes it all back |
+| Esc | Takes it all back (click **Bring it back** if you didn't mean to) |
 
 Want to hold just Fn? Pick new keys in Settings. (You can click the black shape to get there!)
+
+Your Mac goes quiet while you talk, unless you're wearing headphones or in a call. If iMutter gets something wrong, click it in your menu bar and choose **That was wrong…**. Fix the words, and it'll remember!
 
 Try saying "scratch that", "quote hello end quote", "change Tuesday to Thursday", "new line", or "bullet eggs, bullet milk". You can also select text and say "make this shorter".
 
@@ -50,13 +52,14 @@ It can do things too! If one of these is all you say, it happens. If it's part o
 - "What's 18% of 42?", then "what was that plus 5?"
 - "Set a pasta timer for 8 minutes", "remind me to call Mom at 5"
 - "Pause", "next song", "turn it up"
-- "Click Sign in"
+- "Click Sign in", or just "start the timer", if there's a button for it
+- "Transcribe the video I'm watching"
 - "Send it" or "enter", at the end of a message
 - "No no, type it" to undo that and type your words instead
 
 You can make your own commands too. Say "homework time", and it opens the apps and websites you picked! They're in Settings → Assistant, and that's also where you turn all of this off if you only want typing.
 
-**Videos and recordings:** drag a file or a link to where the black shape comes out, and drop it on there. Watching a video? Push your mouse against that side of the screen, and click **Transcribe this video**. A minute takes less than a second on my M5. For sites like YouTube, it asks before it downloads [yt-dlp](https://github.com/yt-dlp/yt-dlp).
+**Videos and recordings:** drag a file or a link to where the black shape comes out, and drop it on there. Watching a video? Push your mouse against that side of the screen, and click **Transcribe this video**. Or say "transcribe the video I'm watching". There's also a Transcribe tab in Settings, and you can stop whenever you want. A minute takes less than a second on my M5. For sites like YouTube, it asks before it downloads [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 
 It understands how you would type in different scenarios, so things like texts don't look like professional emails. Long emails get paragraphs.
 
@@ -69,7 +72,7 @@ While you talk, it looks at the app you're in so it can spell the names on your 
 iMutter only connects to the internet:
 
 - during setup, to download the models and look for an update
-- every day at 12, to look for an update (you can turn that off in Settings), and when you click **Check for updates**
+- when it opens and every day at 12, to look for an update (you can turn that off in Settings), and when you click **Check for updates**
 - when you ask it to search for something or open a website
 - when you give it a link to transcribe (it downloads the sound, and your Mac does the rest)
 
@@ -101,7 +104,7 @@ brew install llama.cpp
 | `tests` | Messy sentences and recordings |
 | `site` | The website |
 
-**Test it:** `tests/run.sh tests/*.tsv tests/big/*.tsv`. It gets 559 of 559 right. On 45 it had never seen, it got 42.
+**Test it:** `tests/run.sh tests/*.tsv tests/big/*.tsv`. It gets 578 of 578 right. On 45 it had never seen, it got 42.
 
 **Change the website:** edit `site/pages`, then run `python3 site/build.py`.
 

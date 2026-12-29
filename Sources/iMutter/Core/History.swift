@@ -50,6 +50,14 @@ final class History {
         tidy()
     }
 
+    /// Words that were taken away again. They can be copied from Recent, but don't count for the stats.
+    func keep(_ text: String, app: String) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, recent.first?.text != text else { return }
+        recent.insert(Dictated(app: app, raw: text, text: text), at: 0)
+        tidy()
+    }
+
     func tidy() {
         let keep = Settings.shared.choices.history
         let limit: TimeInterval = switch keep { case .off: 0; case .month: 31 * 86400; case .year: 366 * 86400; case .forever: .infinity }

@@ -34,6 +34,8 @@ final class Composer {
     var text: String { withEarlier(Phrase.join(done, tail)) }
     /// Only what's ready: anything that still has an "um" or a "wait, I meant" in it waits until it's been cleaned.
     var settled: String { withEarlier(Phrase.join(done, Self.sentences(tail).prefix { !needsModel($0) }.joined(separator: " "))) }
+    /// Everything understood in this dictation, without what came before it.
+    var heard: String { raw }
     /// The words as heard, with nothing cleaned.
     var plain: String { withEarlier(raw) }
     private func withEarlier(_ s: String) -> String { Phrase.join(earlier, s) }

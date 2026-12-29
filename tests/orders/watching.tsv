@@ -1,0 +1,25 @@
+browser|	Transcribe the video I'm currently watching.	transcribe
+browser|	Transcribe the video I’m watching	transcribe
+browser|	Can you transcribe the YouTube video that I'm currently watching?	transcribe
+browser|	Transcribe what I'm watching right now.	transcribe
+browser|	Transcribe the video on my screen.	transcribe
+browser|	Transcribe this video.	transcribe
+browser|	Transcribe the video that's playing.	transcribe
+browser|	Transcribe the video that is currently playing.	transcribe
+browser|	Transcribe whatever I'm watching.	transcribe
+browser|	Transcribe what's on my screen.	transcribe
+browser|	Transcribe the video I have open.	transcribe
+browser|	Get me a transcript of the video I'm watching.	transcribe
+browser|	Please transcribe the lecture I'm listening to.	transcribe
+browser|	Transcribe the video I'm currently watching on YouTube.	transcribe
+browser|	Transcribed the video I'm currently watching.	transcribe
+browser|	Transcribe the video I was watching yesterday.	type
+browser|	Transcribe the video when you get home.	type
+browser|	I need to transcribe the video I'm watching for class.	type
+transcribing browser|	Stop transcribing.	stop transcribing
+transcribing browser|	Cancel the transcription.	stop transcribing
+transcribing browser|	Stop transcribing this.	stop transcribing
+browser|	Stop transcribing.	type
+app|Hey 	Start the car.	type
+app|	Stop the timer.	stop timer
+app|	Start a timer for five minutes.	timer 300

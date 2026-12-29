@@ -18,15 +18,15 @@ final class Microphone: @unchecked Sendable {
     var level: Float { lock.withLock { smoothed } }
     /// Sound since the last call.
     func take() -> [Float] {
-        if let feed = Self.feed { return feed() }
+        if let feed = Self.feed { let new = feed(); return feedIsOn ? new : [] }
         return lock.withLock { defer { fresh = [] }; return fresh }
     }
     /// For checks: sound from a file instead.
     nonisolated(unsafe) static var feed: (() -> [Float])?
-
+    private var feedIsOn = false
 
     func start(device: String) async throws {
-        if Self.feed != nil { return }
+        if let feed = Self.feed { _ = feed(); feedIsOn = true; return }
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
             queue.async {
                 self.tearDown()
@@ -37,7 +37,7 @@ final class Microphone: @unchecked Sendable {
         }
     }
 
-    func stop() { queue.async { self.tearDown(); self.lock.withLock { self.smoothed = 0 } } }
+    func stop() { feedIsOn = false; queue.async { self.tearDown(); self.lock.withLock { self.smoothed = 0 } } }
 
     private func tearDown() {
         if let observer { NotificationCenter.default.removeObserver(observer) }
@@ -117,6 +117,12 @@ enum AudioDevices {
     private static func start(_ v: Unmanaged<CFString>?) -> Unmanaged<CFString>? { v }
     private static func get(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ v: Unmanaged<CFString>?) -> Unmanaged<CFString>?? { get(object, selector, kAudioObjectPropertyScopeGlobal, v) }
 
+    /// Runs when something is plugged in or out.
+    static func onChange(_ run: @escaping @MainActor () -> Void) {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { _, _ in MainActor.assumeIsolated { run() } }
+    }
+
     static func inputs() -> [Input] {
         list(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDevices).compactMap { id in
             guard !list(id, kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput).isEmpty else { return nil }
@@ -139,6 +145,11 @@ enum AudioDevices {
 enum Music {
     private static let players: Set<String> = ["com.apple.Music", "com.spotify.client", "com.apple.TV", "com.apple.podcasts", "org.videolan.vlc", "com.colliderli.iina", "com.apple.QuickTimePlayerX", "com.google.Chrome", "com.apple.Safari", "com.apple.WebKit.GPU", "org.mozilla.firefox", "company.thebrowser.Browser", "com.brave.Browser", "com.microsoft.edgemac"]
     private static var isPaused = false
+
+    /// Someone else is using the microphone.
+    static var isInCall: Bool {
+        AudioDevices.list(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList).contains { AudioDevices.get($0, kAudioProcessPropertyIsRunningInput, kAudioObjectPropertyScopeGlobal, UInt32(0)) == 1 && !AudioDevices.string($0, kAudioProcessPropertyBundleID).contains("imutter") }
+    }
 
     /// `inCalls` counts sound during a call too, for when the person asks for it out loud.
     private static func isPlaying(inCalls: Bool = false) -> Bool {
@@ -227,6 +238,12 @@ enum Music {
     /// Something is playing, was paused for listening, or was changed by voice a little while ago.
     static var isAround: Bool { isPaused || isPlaying(inCalls: true) || (touched.map { Date().timeIntervalSince($0) < 1800 } ?? false) }
     private static var touched: Date?
+    /// What played last was a music app, and not a browser or a video.
+    static var isInApp: Bool { isAround && lastPlayer.map { p in apps.contains { p.hasPrefix($0) } } ?? false }
+    /// Probably a video: what played last was a browser or a video player.
+    static var isVideo: Bool { lastPlayer.map { p in !apps.contains { p.hasPrefix($0) } && !p.hasPrefix("com.apple.podcasts") } ?? false }
+    /// A new video starts by itself, so there's nothing to start again after listening.
+    static func moved() { isPaused = false; touched = Date() }
 
     /// What the person asked for.
     static func order(_ m: Order.Media) async -> Actions.Result {
@@ -240,6 +257,8 @@ enum Music {
                 let isOn = isPlaying(inCalls: true)
                 if !press(["Play"]), !isOn { playPause() }
             }
+        case .nextVideo, .nextEpisode: return await order(.next)
+        case .lastVideo, .lastEpisode: return await order(.last)
         case .next, .last:
             if isPaused || isPlaying(inCalls: true) || !press(m == .next ? ["Next"] : ["Previous"]) { key(m == .next ? 17 : 18) }
             if isPaused {
@@ -262,6 +281,8 @@ enum Music {
     // MARK: Volume
 
     private static var output: AudioDeviceID? { AudioDevices.get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, AudioDeviceID(0)) }
+    static var outputName: String? { output.map { AudioDevices.string($0, kAudioDevicePropertyDeviceUID) }.flatMap { $0.isEmpty ? nil : $0 } }
+    static var outputs: [AudioDeviceID] { AudioDevices.list(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDevices) }
     static var volume: Double? { output.flatMap { AudioDevices.get($0, kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioObjectPropertyScopeOutput, Float32(0)) }.map(Double.init) }
     static func setVolume(_ v: Double) -> Bool {
         guard let output else { return false }

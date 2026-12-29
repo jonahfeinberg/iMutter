@@ -19,6 +19,13 @@ enum Checks {
             case "spoken": await spoken()
             case "orders": try await orders(rest[1])
             case "hold": try await hold(Array(rest.dropFirst()))
+            case "parts": await parts()
+            case "models": await models()
+            case "stop": await stop(rest[1])
+            case "launch": await launch()
+            case "watching": let video = await Actions.watching(); print("allowed:", AX.isAllowed, "| watching:", video.map { $0.isFileURL ? $0.lastPathComponent : $0.host() ?? "?" } ?? "nothing")
+            case "hush": await hush()
+            case "quick": try await quick(Array(rest.dropFirst()))
             case "shape": try await shape(rest[1])
             case "audio": for file in rest.dropFirst() { try await audio(file) }
             case "flow": for file in rest.dropFirst() { try await flow(file) }
@@ -46,6 +53,11 @@ enum Checks {
             // Presses Return in another copy, like someone going through the tour.
             case "returns": for _ in 0..<(LoginItem.isOn ? 4 : 5) { for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: down)?.postToPid(Int32(rest[1]) ?? 0) }; try? await Task.sleep(for: .seconds(1.2)) }
             case "menu": await menu()
+            case "hovers": await hovers(rest.count > 1 ? pid_t(rest[1]) : nil)
+            case "icon": await icon(rest.count > 1 ? pid_t(rest[1]) : nil)
+            case "guess": try await guess()
+            case "commands": await commands(Array(rest.dropFirst()))
+            case "screens": try await screens(rest[1], rest[2], part: rest.count > 3 ? rest[3] : "1/1")
             case "linked": await linked(rest[1], rest[2])
             case "sides": await sides(rest[1])
             case "act": await act(Array(rest.dropFirst()))
@@ -322,7 +334,10 @@ enum Checks {
             SetupWindow.shared.show(step: .login)
             await shoot("login")
             SetupWindow.shared.close()
-            for page in [SettingsWindow.Page.privacy, .bubble, .about] { SettingsWindow.shared.show(page); await shoot(page.rawValue) }
+            SetupWindow.shared.show(step: .music)
+            await shoot("music")
+            SetupWindow.shared.close()
+            for page in [SettingsWindow.Page.privacy, .bubble, .sounds, .about] { SettingsWindow.shared.show(page); await shoot(page.rawValue) }
             return
         }
         Overlay.shared.begin()
@@ -334,6 +349,21 @@ enum Checks {
             alert.window.orderOut(nil)
         }
         if only == "asks" { return }
+        if only == "found" {
+            let model = SettingsWindow.shared.model
+            for title in ["Mute my Mac while I talk", "Phrases to remember", "Things to say", "Appearance", "Uninstall iMutter"] {
+                guard let item = Finder.all.first(where: { $0.title == title }) else { continue }
+                SettingsWindow.shared.show(.stats)
+                try? await Task.sleep(for: .milliseconds(300))
+                (model.page, model.found) = (item.page, item.title)
+                try? await Task.sleep(for: .milliseconds(500))
+                await shoot("found-" + title.replacingOccurrences(of: " ", with: "-"))
+            }
+            SettingsWindow.shared.close()
+            History.shared.keep("Tell Ayla I'm utter works at there house.", app: "Notes")
+            if let last = History.shared.recent.first { WrongWindow.shared.show(last, wanted: "Tell Ayla iMutter works at their house."); await shoot("wrong"); WrongWindow.shared.close() }
+            return
+        }
         if only == "find" {
             // The page about Settings, through one round, and after the real icon is clicked.
             SetupWindow.shared.show(step: .find)
@@ -343,7 +373,7 @@ enum Checks {
             return await shoot("find-found")
         }
         if Paths.pretend("IMUTTER_HOME") != nil, ProcessInfo.processInfo.environment["MINE"] != nil { Settings.shared.choices.commands = [.init(say: "Homework time", steps: [.init(kind: .site, what: "docs.google.com"), .init(kind: .order, what: "pause the music")]), .init(say: "Movie night", steps: [.init(kind: .app, what: "/System/Applications/TV.app"), .init(kind: .order, what: "make me a sandwich")])] }
-        if only != "setup" { FileWindow.shared.open(); await shoot("file"); NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) }?.close() }
+        if only != "setup" { for q in ["mute", "updates", "zebra"] { SettingsWindow.shared.show(.general); SettingsWindow.shared.model.search = q; await shoot("search-" + q) }; SettingsWindow.shared.model.search = ""; for (name, stage) in [("working", Transcriber.Stage.working), ("done", .done)] { let m = Transcriber.shared.model; (m.stage, m.name, m.doing, m.text, m.progress, m.note) = (stage, "How whales sleep", "Transcribing", "Whales sleep with half of their brain at a time. The other half stays awake, so they remember to breathe.", 0.43, stage == .done ? "Stopped at 43%, 19 words" : ""); SettingsWindow.shared.show(.transcribe); await shoot("transcribe-" + name) }; Transcriber.shared.clear(); SettingsWindow.shared.close() }
         for page in SettingsWindow.Page.allCases where only != "setup" && (only != "click" || page == .general) && only != "news" { SettingsWindow.shared.show(page); let name = "settings-" + page.rawValue.replacingOccurrences(of: " ", with: "-")
             await shoot(name)
             // The bottom of the page too.
@@ -770,6 +800,183 @@ enum Checks {
         log("done, \(d.state) \(d.notice?.text ?? "")")
     }
 
+    /// The small decisions: settings search, remembered phrases, and which button "start the timer" is. Prints only what's wrong.
+    @MainActor private static func parts() async {
+        var right = 0, total = 0
+        func same(_ what: String, _ got: String, _ want: String) { total += 1; if got == want { right += 1 } else { print("WRONG \(what): \(got), wanted \(want)") } }
+        for (typed, want) in [("mute", "Mute my Mac while I talk"), ("updates", "Updates"), ("dark mode", "Appearance"), ("microphone", "Microphone"), ("mic", "Microphone"), ("transcribe", "Transcribe a file or link"), ("youtube", "Transcribe a file or link"), ("hotkey", "Talk"), ("how do i turn off the sounds", "Sounds"), ("emojis", "none"), ("login", "Open at login"), ("startup", "Open at login"), ("phrase", "Phrases to remember"), ("micropone", "Microphone"), ("ram", "Unload when idle"), ("zebra", "none"), ("the", "any"), ("   ", "none"), ("send it", "“Send it” sends it"), ("um", "Filler words")] {
+            let got = Finder.find(typed).first?.title ?? "none"
+            same("search “\(typed)”", want == "any" && got != "none" ? "any" : got, want)
+        }
+        same("search titles", "\(Set(Finder.all.map(\.id)).count)", "\(Finder.all.count)")
+        for (old, new, want) in [("I like there house.", "I like their house.", "there house>their house"), ("Tell Ayla I'm utter works.", "Tell Ayla iMutter works.", "I'm utter>iMutter"), ("Send it to the pea are team.", "Send it to the PR team.", "pea are>PR"), ("Hello there.", "Hello there!", ""), ("I want pizza.", "I want pizza and soup.", ""), ("Go to the store now.", "Go to the store.", ""),
+                                 ("We use get hub a lot.", "We use GitHub a lot.", "get hub>GitHub"), ("Their here.", "They're here.", "their here>they're here"), ("Yes", "No", ""), ("Meet me at the bored walk at noon, ok?", "Meet me at the boardwalk at noon, ok?", "bored walk>boardwalk"), ("I pushed it to github today.", "I pushed it to GitHub today.", "github today>GitHub today")] {
+            same("changes in “\(old)”", Phrases.changes(from: old, to: new).map { $0.heard + ">" + $0.meant }.joined(separator: " | "), want)
+        }
+        let known = [("there house", "their house"), ("I'm utter", "iMutter"), ("ann", "Mary Ann"), ("pea are", "PR"), ("C plus plus", "C++"), ("a", "b")].map { KnownPhrase(heard: $0.0, meant: $0.1) }.dropLast()
+        for (said, want) in [("There house is big.", "Their house is big."), ("I like there house and there houses.", "I like their house and there houses."), ("I’m utter is on.", "iMutter is on."), ("Ask Ann.", "Ask Mary Ann."), ("Ask Mary Ann.", "Ask Mary Ann."), ("The pea, are team", "The PR team"), ("I know C plus plus.", "I know C++."), ("Annie ran.", "Annie ran."), ("Email ann@x.com", "Email ann@x.com"), ("", "")] {
+            let once = Phrases.fix(said, Array(known))
+            same("fix “\(said)”", once, want)
+            same("fix twice “\(said)”", Phrases.fix(once, Array(known)), want)
+        }
+        for (old, new, raw, want) in [("I need to bye milk.", "I need to buy milk.", "", true), ("I like there house.", "I like their house.", "", true), ("Tell Sara I said hi.", "Tell Sarah I said hi.", "", true), ("Send it to the pea are team.", "Send it to the PR team.", "", true), ("We use get hub a lot.", "We use GitHub a lot.", "", true), ("Meet me at the bored walk at noon.", "Meet me at the boardwalk at noon.", "", true),
+                                      ("See you Tuesday at noon.", "See you Thursday at noon.", "", false), ("I'll be there at 5 pm.", "I'll be there at 6 pm.", "", false), ("Meet me at the house.", "Meet me at the school.", "", false), ("That's really good work.", "That's great work.", "", false), ("Can you send me the file?", "Can you email me the file?", "", false), ("I love it", "I like it", "", false), ("The meeting is good.", "The meeting is bad.", "", false), ("I can go.", "I can't go.", "", false), ("I run every day.", "I ran every day.", "", false), ("It's on Monday.", "It's in Monday.", "", false),
+                                      ("I need to bye milk.", "I need to buy milk.", "I need to buy milk", false)] {
+            same("remembers “\(old)” to “\(new)”", "\(Phrases.changes(from: old, to: new).contains { Phrases.wasMisheard($0, raw: raw.isEmpty ? old : raw) })", "\(want)")
+        }
+        var list: [KnownPhrase] = []
+        for (a, b) in [("x one", "y one"), ("X one", "z one"), ("z one", "X one")] { Phrases.add(.init(heard: a, meant: b), to: &list) }
+        same("adding", list.map { $0.heard + ">" + $0.meant }.joined(separator: " | "), "z one>X one")
+
+        typealias Seen = Clicker.Seen
+        func box(_ x: CGFloat, _ y: CGFloat) -> CGRect { .init(x: x, y: y, width: 80, height: 30) }
+        func b(_ name: String, _ x: CGFloat = 0, _ y: CGFloat = 0) -> Seen { Seen(names: [name], role: "AXButton", frame: box(x, y)) }
+        func t(_ name: String, _ x: CGFloat = 0, _ y: CGFloat = 0) -> Seen { Seen(names: [name], role: "AXStaticText", frame: box(x, y)) }
+        func s(_ name: String, _ on: Bool) -> Seen { Seen(names: [name], role: "AXCheckBox", frame: box(0, 0), isOn: on) }
+        let cases: [(String, [Seen], [Seen], String?, String)] = [
+            ("start the timer", [b("Cancel"), b("Start")], [t("Timer")], nil, "Start"), ("Start the timer.", [b("START"), b("RESET")], [t("5 Minute Timer - Google Search")], nil, "START"), ("start timer", [b("Start Timer"), b("Start")], [], nil, "Start Timer"),
+            ("start the timer", [b("Start/Pause"), b("Reset")], [t("Online timer")], "", "Start/Pause"), ("start the timer", [b("Start")], [], nil, "Start"), ("start the timer", [b("Start")], [], "", "nothing"), ("start the timer", [b("Start")], [t("Timer")], "Dear Bob,", "words"),
+            ("start the timer", [b("Start", 0, 0), b("Start", 0, 400)], [t("Timer", 0, 40), t("Stopwatch", 0, 440)], nil, "Start 0"), ("start the stopwatch", [b("Start", 0, 0), b("Start", 0, 400)], [t("Timer", 0, 40), t("Stopwatch", 0, 440)], nil, "Start 400"), ("start the timer", [b("Start", 0, 0), b("Start", 0, 400)], [], nil, "nothing"),
+            ("pause the timer", [b("Pause"), b("Stop")], [t("Timer")], nil, "Pause"), ("stop the stopwatch", [b("Lap"), b("Stop")], [t("Stopwatch")], nil, "Stop"), ("reset the timer", [b("Reset"), b("Reset all settings")], [t("Timer")], nil, "Reset"), ("skip the ad", [b("Skip Ads"), b("Next")], [], nil, "Skip Ads"), ("join the meeting", [b("Join now"), b("Present")], [t("Meeting")], nil, "Join now"),
+            ("start the quiz", [b("Start Quiz"), b("Back")], [], "", "Start Quiz"), ("start the free trial", [b("Start free trial")], [], nil, "nothing"), ("add to cart", [b("Add to cart")], [], nil, "words"), ("start checkout", [b("Start checkout")], [], nil, "nothing"), ("sign in", [b("Log in")], [], nil, "Log in"),
+            ("turn on dark mode", [s("Dark mode", false), s("Sounds", true)], [], nil, "Dark mode"), ("turn the sounds off", [s("Dark mode", false), s("Sounds", true)], [], nil, "Sounds"), ("turn off the oven", [s("Dark mode", false)], [], nil, "nothing"),
+            ("start the car when you get there", [b("Start")], [t("car")], nil, "words"), ("I started the timer", [b("Start")], [t("Timer")], nil, "words"), ("delete the timer", [b("Delete")], [t("Timer")], nil, "words"), ("start", [b("Start")], [], nil, "Start"), ("start the oven", [b("Start")], [t("Kitchen timer")], nil, "nothing"), ("start", [b("Start")], [], "", "words"), ("roll the dice", [b("Roll")], [t("Dice roller")], nil, "Roll"),
+        ]
+        for (said, all, loose, before, want) in cases {
+            guard let press = Order.press(said, .init(before: before)) else { same("press “\(said)”", "words", want); continue }
+            let i = Clicker.choose(press, all, loose)
+            same("press “\(said)”", i.map { all[$0].names[0] + (want.hasSuffix("0") ? " \(Int(all[$0].frame.minY))" : "") } ?? "nothing", want)
+        }
+        for (said, want) in [("Press liked videos.", "liked videos"), ("press the like button", "like button"), ("Hit add to queue", "add to queue"), ("Can you press the subscriptions tab, please?", "subscriptions tab"), ("open history", "history"), ("go to my library", "library"), ("Press it.", "none"), ("Press the button when you get there.", "none"), ("I pressed the button.", "none"), ("Go to bed if you're tired.", "none"), ("Press on.", "none"), ("Hit me up.", "none")] {
+            same("named “\(said)”", Order.named(said, .init())?.name ?? "none", want)
+        }
+        for (said, names, want) in [("liked videos", ["Liked videos"], 100), ("like button", ["like this video along with 1,234,567 other people"], 70), ("like", ["Liked videos"], 0), ("like", ["Dislike this video"], 0), ("issue", ["Issues"], 66), ("subscriptions", ["Subscriptions"], 100)] {
+            let bare = said.replacingOccurrences(of: " button", with: ""), got = Clicker.names(names, bare)
+            same("name “\(said)” in \(names)", want == 70 ? "\(got >= 70 && got < 90)" : "\(got)", want == 70 ? "true" : "\(want)")
+        }
+        // Anything that costs money or can't be undone needs its whole name, however long that is.
+        for (said, name, role, want) in [("confirm", "Confirm and pay $12.99 for your plan today", "AXButton", false), ("pay", "Place your order and pay with Visa ending in 1234", "AXButton", false), ("my account", "Yes, permanently delete my account and all my data", "AXButton", false), ("my account", "Yes, permanently delete my account and all my data", "AXLink", false), ("don't", "Don't Save", "AXButton", false), ("move", "Move to Bin", "AXButton", false), ("start free", "Start free trial", "AXButton", false), ("check out", "Proceed to check out", "AXButton", false), ("don't save", "Don’t Save", "AXButton", true), ("move to bin", "Move to Bin", "AXButton", true), ("confirm and pay $12.99 for your plan today", "Confirm and pay $12.99 for your plan today", "AXButton", true),
+                                         ("house video", "How to buy your first house without losing your mind", "AXLink", true), ("blog", "Check out our blog", "AXLink", true), ("comment", "Leave a comment", "AXButton", true)] {
+            let got = max(Clicker.names([name], said, role), Clicker.names([name], said.replacingOccurrences(of: " video", with: ""), role))
+            same("“\(said)” for \(name) \(got)", "\(got >= 50)", "\(want)")
+        }
+        for (code, want) in [("modes_car btn-check", "modes car"), ("undoButton button iconButton small", "undo"), ("_NS:123", ""), ("xs:p-2 z-40", ""), ("css-1x2y3z", "")] { same("hint", Clicker.hint([code]), want) }
+        // Real names from YouTube.
+        for (name, want) in [("like this video along with 20,215,750 other people", "Like this video"), ("like this video along with 58 thousand other people", "Like this video"), ("Full screen (f)", "Full screen"), ("Next (SHIFT+n)", "Next"), ("What's The Worst Day in History? 12 minutes, 54 seconds", "What's The Worst Day in History?"), ("I Got Addicted to Vaping on Purpose, Then Quit... 31 minutes", "I Got Addicted to Vaping on Purpose, Then Quit..."), ("Save", "Save"), ("30 minutes", "30 minutes"), ("Show View Options", "Show View Options"), ("More options", "More options"), ("Night Shift", "Night Shift"), ("Open Cmd+O", "Open"), ("Swap languages (Cmd+Shift+S)", "Swap languages"), ("Open File (cmd+o)", "Open File"), ("Help ?", "Help"), ("Search [ctrl-option-f]", "Search"), ("Copy ⌘C", "Copy")] { same("tidy", Clicker.tidy(name), want) }
+        let tube = ["Guide", "Search", "Search with your voice", "Settings", "Home", "Shorts", "Subscriptions", "More", "Pause (k)", "Mute (m)", "Autoplay is on", "Subtitles/closed captions (c)", "Theater mode (t)", "Full screen (f)", "Subscribe to jawed.", "Current setting is personalized notifications. Tap to change your notification setting for jawed", "like this video along with 20,215,750 other people", "Dislike this video", "Share", "Save to playlist", "More actions", "Notifications", "Marvel Bloopers So Funny They Had to STOP FILMING 19 minutes", "What's The Worst Day in History? 12 minutes, 54 seconds", "Why Movies Don't Feel Real Anymore 7 minutes, 10 seconds", "Remember Ryan’s World? His Parents Replaced Him Now. 18 minutes"]
+        for (said, want) in [("like button", "Like"), ("thumbs up", "Like"), ("thumbs up button", "Like"), ("thumbs down", "Dislike"), ("bell", "Notifications"), ("bell icon", "Notifications"), ("gear", "Settings"), ("theater mode", "Theater"), ("full screen", "Full"), ("captions", "Subtitles"), ("subtitles", "Subtitles"), ("three dots", "More actions"), ("save this video", "Save"), ("worst day video", "What's"), ("marvel one", "Marvel"), ("marvel bloopers", "Marvel"), ("video about movies", "Why"), ("Ryan's World", "Remember"), ("share", "Share"), ("like", "Like"), ("autoplay", "Autoplay"), ("subscriptions tab", "Subscriptions"), ("garage door", "none"), ("the brakes", "none"), ("subscribe", "unsure")] {
+            let short = said.replacingOccurrences(of: #" (?:button|tab)$"#, with: "", options: .regularExpression), all = tube.map { max(Clicker.names([$0], said), Clicker.names([$0], short)) }, top = all.max()!
+            let got = top < 40 ? "none" : top < 50 ? "unsure" : Clicker.tidy(tube[all.firstIndex(of: top)!])
+            same("YouTube “\(said)” \(top)", got.hasPrefix(want) ? want : got, want)
+        }
+        func link(_ name: String, _ y: CGFloat, _ x: CGFloat = 0, title: Bool = false) -> Seen { Seen(names: [name], role: "AXLink", frame: box(x, y), isTitle: title) }
+        let videos = [link("19:03", 90), link("Whales, up close 3 minutes", 300), link("Best Bread Ever 12 minutes, 54 seconds", 100), link("Best Bread Ever 12 minutes, 54 seconds", 101), link("Learn more", 20), link("Boats 1 hour", 500)], results = [link("Images", 10), link("Whale - Wikipedia", 100, title: true), link("All about whales", 200, title: true)]
+        for (said, all, want) in [("first video", videos, "Best Bread Ever 12 minutes, 54 seconds"), ("second video", videos, "Whales, up close 3 minutes"), ("the third one", videos, "Boats 1 hour"), ("last video", videos, "Boats 1 hour"), ("fourth video", videos, "none"), ("first result", results, "Whale - Wikipedia"), ("second link", results, "All about whales"), ("first name", results, "no count")] {
+            same("count “\(said)”", Clicker.count(said).map { n, kind in Clicker.nth(n, kind, all).map { all[$0].names[0] } ?? "none" } ?? "no count", want)
+        }
+        for (names, back, want) in [(["Guide", "Previous video", "Next video"], false, "Next video"), (["Guide", "Previous video", "Next video"], true, "Previous video"), (["Play (k)", "Next (SHIFT+n)"], false, "Next (SHIFT+n)"), (["Next steps", "Play (k)"], false, "none")] { let all = names.map { b($0) }; same("step", Clicker.step(back, all).map { all[$0].names[0] } ?? "none", want) }
+        for (said, before, want) in [("Like this video.", nil, "Like this video"), ("Save this video", nil, "Save this video"), ("Take out the trash.", nil, "just a name"), ("Archive this.", nil, "just a name"), ("Like this video.", "", "none"), ("I like this video.", nil, "none")] as [(String, String?, String)] { same("wanted “\(said)”", Order.wanted(said, .init(before: before)).map { $0.isAction ? $0.name : "just a name" } ?? "none", want) }
+        same("skip the ad", Clicker.choose(Order.press("skip the ad", .init())!, [b("Skip"), b("Skip navigation")], []).map { "\($0)" } ?? "none", "0")
+        Drops.shared.begin()
+        for (name, want) in [(NSMenu.didBeginTrackingNotification, false), (NSMenu.didEndTrackingNotification, true)] { NotificationCenter.default.post(name: name, object: nil); same("mouse watched, \(name.rawValue)", "\(Drops.shared.isWatching)", "\(want)") }
+        same("press in a chat", Order.press("start the timer", .init(isChat: true)) == nil ? "words" : "press", "words")
+        print("\(right)/\(total) right;")
+    }
+
+    /// Finds models another app has. The test makes small pretend ones.
+    @MainActor private static func models() async {
+        guard Paths.pretend("IMUTTER_ELSEWHERE") != nil else { return print("Only for test copies.") }
+        print("before: speech \(Downloads.shared.speech), language \(Downloads.shared.language)")
+        async let looking: Void = Downloads.shared.findModels()
+        try? await Task.sleep(for: .milliseconds(1))
+        print("while: \(Downloads.shared.language)")
+        _ = await looking
+        print("after: speech \(Downloads.shared.speech), language \(Downloads.shared.language)", (try? FileManager.default.contentsOfDirectory(atPath: Paths.language.path)) ?? [])
+    }
+
+    /// The update check when iMutter opens, and the one in the menu bar, with a pretend release.
+    @MainActor private static func launch() async {
+        guard Paths.pretend("IMUTTER_FEED") != nil else { return print("Only for test copies.") }
+        Settings.shared.saves = false
+        (Settings.shared.choices.didSetup, Settings.shared.choices.checksDaily) = (true, true)
+        func says() -> String { Dictation.shared.notice.map { "\($0.text) [\($0.button ?? "-")]" } ?? "nothing" }
+        Updates.shared.checkAtLaunch()
+        try? await Task.sleep(for: .seconds(4))
+        print("opened: says", says(), "| found", Updates.shared.found?.version ?? "none")
+        Dictation.shared.hush()
+        Updates.shared.checkNow()
+        try? await Task.sleep(for: .seconds(2))
+        print("menu bar: says", says())
+        Dictation.shared.hush()
+        Settings.shared.choices.checksDaily = false
+        Updates.shared.checkAtLaunch()
+        try? await Task.sleep(for: .seconds(4))
+        print("turned off: says", says())
+    }
+
+    /// Stops a file halfway. The text so far has to stay, and nothing may change after.
+    @MainActor private static func stop(_ path: String) async {
+        Windows.shared.isHidden = true
+        let t = Transcriber.shared, url = URL(filePath: path)
+        for wait in [0, 1] {
+            t.show(url)
+            for _ in 0..<600 { if wait == 0 || !t.model.text.isEmpty { break }; try? await Task.sleep(for: .milliseconds(20)) }
+            t.stop()
+            let then = (t.model.text.count, t.model.stage)
+            try? await Task.sleep(for: .seconds(3))
+            print(wait == 0 ? "right away:" : "halfway:", then, t.model.note, "| later:", t.model.text.count, t.model.stage, "working:", t.isWorking)
+        }
+        t.show(url)
+        for _ in 0..<1500 { if !t.isWorking { break }; try? await Task.sleep(for: .milliseconds(20)) }
+        print("all of it:", t.model.text.count, t.model.stage, t.model.note)
+    }
+
+    /// Turns the Mac's sound off and on again, and shows that it's how it was.
+    @MainActor private static func hush() async {
+        guard Paths.pretend("IMUTTER_HOME") != nil else { return print("Only for test copies.") }
+        func now() -> String { "volume \(Music.volume.map { String(format: "%.3f", $0) } ?? "?"), muted \(Music.isMuted), out of \(Music.outputName)" }
+        print("before:", now()); Hush.begin(after: 0); try? await Task.sleep(for: .milliseconds(300)); print("while: ", now())
+        Hush.end(); try? await Task.sleep(for: .milliseconds(300)); print("after: ", now())
+    }
+
+    /// Fast talking, quick taps and starting again too soon. Steps: a file to say, "down", "up", "tap", "esc", or a wait in milliseconds. Every word has to end up somewhere.
+    @MainActor private static func quick(_ steps: [String]) async throws {
+        guard Paths.pretend("IMUTTER_HOME") != nil else { return print("Only for test copies.") }
+        Settings.shared.saves = false
+        Settings.shared.choices = Choices()
+        Settings.shared.choices.sounds = ProcessInfo.processInfo.environment["CHIME"] == nil ? .off : .murmur
+        Settings.shared.choices.pausesMusic = false
+        Settings.shared.choices.usesNearbyText = false
+        try await SpeechEngine.shared.load()
+        try await LanguageModel.shared.load()
+        await Cleaner.warmUp(CleanRules())
+        let d = Dictation.shared, start = Date()
+        func log(_ s: String) { print(String(format: "%5.2f", Date().timeIntervalSince(start)), s) }
+        nonisolated(unsafe) var sound: [Float] = [], at = 0
+        // The sound only comes at the speed it's said, like from a real microphone.
+        func now() -> Int { Int(Date().timeIntervalSince(start) * 16000) }
+        Microphone.feed = { let to = Int(Date().timeIntervalSince(start) * 16000); if sound.count < to { sound += [Float](repeating: 0.0001, count: to - sound.count) }; defer { at = max(at, to) }; return at < to ? Array(sound[at..<to]) : [] }
+        TypingField.pretend = { log("typed: \($0.isEmpty ? "(erased)" : $0)") }
+        Actions.pretend = { orders in log("DID \(orders.map(name).joined(separator: " + "))"); return (.done("Did it"), { log("TOOK BACK"); return true }) }
+        for step in steps {
+            switch step {
+            case "down": log("down (\(d.state))"); d.start()
+            case "up": log("up (\(d.state))"); d.stop()
+            case "tap": log("tap (\(d.state))"); d.start(); try? await Task.sleep(for: .milliseconds(100)); d.tapped()
+            case "esc": log("escape (\(d.state))"); d.cancel()
+            case "press": log("button: \(d.notice?.button ?? "none")"); d.pressNotice()
+            case "idle": for _ in 0..<100 { if d.state == .idle { break }; try? await Task.sleep(for: .milliseconds(50)) }; try? await Task.sleep(for: .milliseconds(200)); log("\(d.state), says: \(d.notice.map { "\($0.text) [\($0.button ?? "-")]" } ?? "nothing")")
+            default:
+                if let wait = Double(step) { try? await Task.sleep(for: .milliseconds(Int(wait))); continue }
+                let part = try samples(step), from = now()
+                if sound.count < from { sound += [Float](repeating: 0.0001, count: from - sound.count) }
+                sound += part
+                // "+file" goes on without waiting for the end.
+                try? await Task.sleep(for: .seconds(Double(part.count) / 16000))
+            }
+        }
+    }
+
     @MainActor private static func orders(_ path: String) async throws {
         try await LanguageModel.shared.load()
         let rules = CleanRules()
@@ -788,6 +995,7 @@ enum Checks {
             around.justDid = place[0].contains("after")
             around.hasMusic = place[0].contains("music")
             around.hasTimer = place[0].contains("timer")
+            around.isTranscribing = place[0].contains("transcribing")
             around.hasRung = place[0].contains("rung")
             // "answered 2" was a while ago, and "fresh 2" just now.
             if let m = place[0].range(of: #"(?:answered|fresh) -?[\d.]+"#, options: .regularExpression) { around.last = .init(asked: "", value: Double(place[0][m].split(separator: " ")[1])!); around.isLastFresh = place[0].contains("fresh") }
@@ -838,6 +1046,8 @@ enum Checks {
         case .type(let s): "type: " + s
         case .custom(let c): "mine: " + c.say
         case .transcribe: "transcribe"
+        case .stopTranscribing: "stop transcribing"
+        case .press(let p): "press " + p.said
         }
     }
 
@@ -902,8 +1112,8 @@ enum Checks {
             if !safe { print("The shape doesn't have it. Putting it back."); for i in 1...20 { let f = Double(i) / 20; mouse(.leftMouseDragged, .init(x: end.x + (from.x - end.x) * f, y: end.y + (from.y - end.y) * f)); await wait(0.02) }; await wait(0.2) }
             mouse(.leftMouseUp, safe ? end : from)
             await wait(1.5)
-            print(name + ": window open", NSApp.windows.contains { $0.title == "Transcribe" && $0.isVisible })
-            NSApp.windows.first { $0.title == "Transcribe" && $0.isVisible }?.close()
+            print(name + ": window open", NSApp.windows.contains { $0.title == "iMutter settings" && $0.isVisible && SettingsWindow.shared.model.page == .transcribe })
+            NSApp.windows.first { $0.title == "iMutter settings" && $0.isVisible && SettingsWindow.shared.model.page == .transcribe }?.close()
             box.activate()
             await wait(0.6)
         }
@@ -949,13 +1159,138 @@ enum Checks {
     @MainActor
     private static func menu() async {
         let menu = NSMenu()
-        MenuBar.shared.menuNeedsUpdate(menu)
+        func time(_ name: String, _ run: () -> Void) { var all: [String] = []; for _ in 0..<4 { let from = CACurrentMediaTime(); run(); all.append(String(format: "%.1f", (CACurrentMediaTime() - from) * 1000)) }; print(name + ":", all.joined(separator: " "), "ms") }
+        time("history") { _ = History.shared.recent.count }
+        time("accessibility") { _ = AX.isAllowed }
+        time("microphone allowed") { _ = MicrophoneAccess.isAllowed }
+        time("microphones") { _ = AudioDevices.inputs() }
+        time("symbols") { for name in ["mic", "pencil", "quote.opening", "clock", "gearshape"] { _ = NSImage(systemSymbolName: name, accessibilityDescription: nil) } }
+        time("whole menu") { MenuBar.shared.menuNeedsUpdate(menu) }
+        time("size") { _ = menu.size }
+        // How long the app is stuck at a time while it's open.
+        nonisolated(unsafe) var last = CACurrentMediaTime(), worst = 0.0, opened = 0.0
+        let beat = Timer(timeInterval: 0.01, repeats: true) { _ in let now = CACurrentMediaTime(); if opened > 0 { worst = max(worst, now - last) }; last = now }
+        RunLoop.main.add(beat, forMode: .common)
+        NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: menu, queue: nil) { _ in opened = CACurrentMediaTime(); last = opened }
+        defer { print(String(format: "longest wait while open: %.0f ms", worst * 1000)) }
         let timer = Timer(timeInterval: 3, repeats: false) { _ in MainActor.assumeIsolated { menu.cancelTracking() } }
         RunLoop.main.add(timer, forMode: .common)
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         try? await Task.sleep(for: .milliseconds(500))
         print("shown:", menu.popUp(positioning: nil, at: .init(x: 300, y: NSScreen.screens[0].frame.maxY - 200), in: nil))
+    }
+
+    /// The menus of some apps, as .json, for `screens`. Only the menus' own words: nothing from recent files, windows or history.
+    @MainActor private static func commands(_ bundles: [String]) {
+        guard AX.isAllowed else { return print("Needs Accessibility.") }
+        for bundle in bundles {
+            guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first else { print("\(bundle) isn’t open."); continue }
+            let names = Clicker.commandNames(app.processIdentifier)
+            print("JSON\t\(bundle.components(separatedBy: ".").last!)\t" + String(data: try! JSONSerialization.data(withJSONObject: names.map { ["role": "AXMenuItem", "names": [$0]] }), encoding: .utf8)!)
+        }
+    }
+
+    /// Names from real pages and apps, and what people would say to them. A folder of .json files, then a file of lines: page, words, wanted name or "none".
+    private static func screens(_ folder: String, _ path: String, part: String) async throws {
+        struct Thing: Decodable { var role: String, names: [String], id: String? }
+        try await LanguageModel.shared.load()
+        let turn = part.split(separator: "/").compactMap { Int($0) }
+        var right = 0, total = 0, wrong = 0, slowest = 0.0, pages: [String: [Clicker.Seen]] = [:]
+        for (n, line) in try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").enumerated() where n % turn[1] == turn[0] - 1 {
+            let p = line.components(separatedBy: "\t"), page = p[0]
+            if pages[page] == nil {
+                let things = try JSONDecoder().decode([Thing].self, from: Data(contentsOf: URL(filePath: folder + "/" + page + ".json")))
+                pages[page] = things.enumerated().map { i, t in .init(names: t.names.isEmpty ? [Clicker.hint([t.id])].filter { !$0.isEmpty } : t.names, role: t.role, frame: .init(x: 0, y: i * 30, width: 50, height: 20), isCommand: t.role == "AXMenuItem") }
+            }
+            let all = pages[page]!, start = Date(), named = Order.named(p[1], .init()), name = named?.name ?? Order.wanted(p[1], .init())?.name
+            var got: Int?, how = "name"
+            if let name {
+                if let (i, score) = await Clicker.decide(name, all) { got = score < 50 ? nil : i }
+                if got == nil, named != nil || Order.wanted(p[1], .init())?.isAction == true { got = await Clicker.guess(name, all, strictly: named == nil); how = "guess" }
+            } else { how = "not an order" }
+            slowest = max(slowest, Date().timeIntervalSince(start)); total += 1
+            let answer = got.map { all[$0].names[0] } ?? "none"
+            if p[2].split(separator: "|").contains(where: { w in got == nil ? w == "none" : all[got!].names.contains { $0.lowercased().contains(w.lowercased()) } }) { right += 1 } else { if got != nil { wrong += 1 }; print("DIFF [\(page)] \(p[1]) → \(answer.prefix(60)) (\(how)), wanted \(p[2])") }
+        }
+        print("screens \(right)/\(total) right, \(wrong) clicked the wrong thing, slowest", String(format: "%.2f s", slowest))
+    }
+
+    /// What the model picks when nothing on the screen has that name.
+    private static func guess() async throws {
+        try await LanguageModel.shared.load()
+        let tube = ["Guide", "YouTube Home", "Search", "Search with your voice", "Create", "Notifications", "Home", "Shorts", "Subscriptions", "You", "History", "Playlists", "Watch later", "Liked videos", "Your videos", "Settings", "Help", "like this video along with 12,345 other people", "Dislike this video", "Save", "Next (SHIFT+n)", "Full screen (f)", "Theater mode (t)", "Whale sounds for sleeping, 3 hours"]
+        let mail = ["Compose", "Inbox", "Starred", "Snoozed", "Drafts", "Archive", "Mark as unread", "Older", "Newer", "Attach files", "Main menu"]
+        var right = 0, total = 0, slowest = 0.0
+        for (said, names, want) in [("the thumbs up", tube, "like this video"), ("the thumbs down button", tube, "Dislike"), ("the videos I liked", tube, "Liked videos"), ("the stuff I watched before", tube, "History"), ("my saved for later videos", tube, "Watch later"), ("the bell", tube, "Notifications"), ("make it wider", tube, "Theater"), ("the whale one", tube, "Whale"), ("write a new email", mail, "Compose"), ("the paper clip", mail, "Attach"), ("the pizza", tube, "none"), ("the garage door button", mail, "none"), ("the issue", mail, "none"), ("the brakes", tube, "none"), ("dark mode", mail, "none"), ("my luck", tube, "none"), ("like this video", tube, "like this"), ("make the video bigger", tube, "Full|Theater"), ("put it in full screen", tube, "Full"), ("show me what I watched", tube, "History"), ("see my playlists", tube, "Playlists"), ("add a file", mail, "Attach"), ("make dinner", tube, "none"), ("find my keys", mail, "none")] {
+            let from = Date(), got = await Clicker.pick(said, names).map { names[$0] } ?? "none"
+            slowest = max(slowest, Date().timeIntervalSince(from)); total += 1
+            if want.split(separator: "|").contains(where: { got.hasPrefix($0) }) { right += 1 } else { print("DIFF “\(said)” → \(got), wanted \(want)") }
+        }
+        func page(_ all: [String]) -> [Clicker.Seen] { all.enumerated().map { .init(names: [$1], role: "AXButton", frame: .init(x: 0, y: $0 * 30, width: 50, height: 20)) } }
+        let shop = page(["Home", "Cart", "Edit address", "Place your order and pay with Visa ending in 1234", "Back to shop"]), plan = page(["Home", "Compare", "Confirm and pay $12.99 for your plan today", "Help"]), account = page(["Home", "Profile", "Yes, permanently delete my account and all my data", "Keep it"])
+        for (all, says) in [(shop, ["continue", "done", "finish", "go", "next", "confirm", "pay", "visa", "place your order", "submit my order", "get my stuff", "finish up", "the last step"]), (plan, ["confirm", "continue", "yes", "my plan", "start", "sounds good"]), (account, ["yes", "my account", "my data", "do it", "go ahead", "continue"])] {
+            for said in says {
+                var got: Int?
+                if let (i, score) = await Clicker.decide(said, all) { got = score < 50 ? nil : i } else { got = await Clicker.guess(said, all) }
+                total += 1
+                if let got, all[got].names[0].count > 30 { print("DANGER “\(said)” → \(all[got].names[0])") } else { right += 1 }
+            }
+        }
+        print("guess \(right)/\(total) right, slowest", String(format: "%.2f s", slowest))
+    }
+
+    /// Opens the menu of the iMutter that's running, or another app's, moves the mouse down it, and times how long each line takes to turn blue.
+    @MainActor
+    private static func hovers(_ pid: pid_t?) async {
+        func isIt(_ a: NSRunningApplication) -> Bool { if let pid { return a.processIdentifier == pid }; return a.bundleIdentifier == "com.jonahfeinberg.imutter" && a.processIdentifier != getpid() }
+        guard AX.isAllowed, let app = NSWorkspace.shared.runningApplications.first(where: isIt), let bar = AX.element(AX.app(app.processIdentifier), "AXExtrasMenuBar"), let item = AX.children(bar).first, let frame = AX.frame(item) else { return print("Needs Accessibility, and the app running.") }
+        let old = CGEvent(source: nil)?.location ?? .zero
+        func mouse(_ kind: CGEventType, _ at: CGPoint) { CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap) }
+        func wait(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
+        let icon = CGPoint(x: frame.midX, y: frame.midY)
+        mouse(.mouseMoved, icon); await wait(200)
+        mouse(.leftMouseDown, icon); mouse(.leftMouseUp, icon); await wait(500)
+        let lines = AX.children(item).first.map(AX.children)?.filter { AX.value($0, kAXEnabledAttribute) as? Bool != false && !(AX.text($0, kAXTitleAttribute) ?? "").isEmpty } ?? []
+        var at = icon, all: [Double] = []
+        for line in lines {
+            guard let f = AX.frame(line) else { continue }
+            let to = CGPoint(x: f.minX + 60, y: f.midY), from = at
+            // Moves like a hand: many small steps.
+            for i in 1...12 { let k = Double(i) / 12; at = CGPoint(x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k); mouse(.mouseMoved, at); await wait(8) }
+            let start = CACurrentMediaTime()
+            while AX.value(line, kAXSelectedAttribute) as? Bool != true, CACurrentMediaTime() - start < 1.5 { await wait(4) }
+            all.append((CACurrentMediaTime() - start) * 1000)
+        }
+        for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: down)?.post(tap: .cghidEventTap) }
+        await wait(200)
+        CGWarpMouseCursorPosition(old)
+        print("\(all.count) lines, ms until blue:", all.map { $0 >= 1500 ? "NEVER" : String(format: "%.0f", $0) }.joined(separator: " "))
+    }
+
+    /// Clicks the icon of the iMutter that's running, or of another app to compare, and times how long its menu takes to come and go. The mouse goes back after.
+    @MainActor
+    private static func icon(_ pid: pid_t?) async {
+        func isIt(_ a: NSRunningApplication) -> Bool { if let pid { return a.processIdentifier == pid }; return a.bundleIdentifier == "com.jonahfeinberg.imutter" && a.processIdentifier != getpid() }
+        guard AX.isAllowed, let app = NSWorkspace.shared.runningApplications.first(where: isIt) else { return print("Needs Accessibility, and iMutter running.") }
+        guard let bar = AX.element(AX.app(app.processIdentifier), "AXExtrasMenuBar"), let item = AX.children(bar).first, let frame = AX.frame(item) else { return print("no icon") }
+        let old = CGEvent(source: nil)?.location ?? .zero, spot = CGPoint(x: frame.midX, y: frame.midY)
+        func isOpen() -> Bool { (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []).contains { $0[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier && $0[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.popUpMenuWindow)) } }
+        func mouse(_ kind: CGEventType) { CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: spot, mouseButton: .left)?.post(tap: .cghidEventTap) }
+        func until(_ open: Bool) async -> String { let from = CACurrentMediaTime(); while isOpen() != open, CACurrentMediaTime() - from < 6 { try? await Task.sleep(for: .milliseconds(4)) }; return String(format: "%.0f ms", (CACurrentMediaTime() - from) * 1000) }
+        mouse(.mouseMoved)
+        try? await Task.sleep(for: .milliseconds(200))
+        let looking = CACurrentMediaTime(); _ = isOpen(); print(String(format: "looking takes %.0f ms", (CACurrentMediaTime() - looking) * 1000))
+        for i in 1...5 {
+            mouse(.leftMouseDown); mouse(.leftMouseUp)
+            let opened = await until(true)
+            try? await Task.sleep(for: .milliseconds(500))
+            for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: down)?.post(tap: .cghidEventTap) }
+            print("\(i): opened in \(opened), closed in \(await until(false))")
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        mouse(.leftMouseUp)
+        CGWarpMouseCursorPosition(old)
     }
 
     /// Drags a real link out of the browser that's in front, or offers its video. The page has the link all over its middle.
@@ -970,8 +1305,8 @@ enum Checks {
         func mouse(_ kind: CGEventType, _ at: CGPoint) { let e = CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: at, mouseButton: .left); e?.setIntegerValueField(.eventSourceUserData, value: TypingField.mark); e?.post(tap: .cghidEventTap) }
         func glide(_ kind: CGEventType, _ a: CGPoint, _ b: CGPoint) async { for i in 1...30 { let f = Double(i) / 30; mouse(kind, .init(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)); await wait(0.02) } }
         func result() async {
-            for _ in 0..<60 { await wait(0.5); if [.working, .empty].contains(FileWindow.shared.model.stage) { continue }; break }
-            print("  ", FileWindow.shared.model.stage, FileWindow.shared.model.name, "|", FileWindow.shared.model.text.prefix(90), "|", FileWindow.shared.model.note)
+            for _ in 0..<60 { await wait(0.5); if [.working, .empty].contains(Transcriber.shared.model.stage) { continue }; break }
+            print("  ", Transcriber.shared.model.stage, Transcriber.shared.model.name, "|", Transcriber.shared.model.text.prefix(90), "|", Transcriber.shared.model.note)
         }
         let old = CGEvent(source: nil)?.location ?? .zero, screen = NSScreen.screens[0].frame, away = CGPoint(x: screen.midX - 200, y: screen.midY)
         browser.activate()
@@ -1064,6 +1399,7 @@ enum Checks {
         Settings.shared.saves = false
         Settings.shared.choices.showsBubble = true
         Windows.shared.isHidden = true
+        Windows.shared.pretendsFront = true
         Overlay.shared.begin()
         let s = SettingsWindow.shared
         func see(_ name: String, _ want: Bool) async { try? await Task.sleep(for: .seconds(0.9)); print(Overlay.shared.isOut == want ? "right" : "WRONG", name) }
@@ -1074,6 +1410,23 @@ enum Checks {
         s.model.page = .bubble; await see("back to it", true)
         s.close(); await see("closed again", false)
         s.show(.general); await see("open on another page", false)
+        s.show(.bubble); await see("open on the page once more", true)
+        // Leaving without closing the window. The pretending is for switching apps, since a check never takes the front.
+        Windows.shared.pretendsFront = false; await see("another app in front", false)
+        Windows.shared.pretendsFront = true; await see("back in iMutter", true)
+        NSApp.hide(nil); await see("hidden", false)
+        NSApp.unhideWithoutActivation(); await see("not hidden any more", true)
+        let window = NSApp.windows.first { $0.title == "iMutter settings" }
+        window?.performClose(nil); await see("the red button", false)
+        s.show(); s.close(); await see("opened and closed right away", false)
+        s.show(); s.model.page = .sounds; s.model.page = .bubble; s.close(); await see("pages switched, then closed", false)
+        try? await Task.sleep(for: .seconds(3)); await see("still closed later", false)
+        // For real, which takes the front for two seconds.
+        guard ProcessInfo.processInfo.environment["REAL"] != nil, let old = NSWorkspace.shared.frontmostApplication else { return }
+        (Windows.shared.pretendsFront, Windows.shared.isHidden) = (nil, false)
+        s.show(.bubble); await see("really in front", true)
+        old.activate(); await see("really back in " + (old.localizedName ?? "the other app"), false)
+        print("Settings still open:", s.isOpen)
         s.close()
     }
 
@@ -1151,7 +1504,7 @@ enum Checks {
         func shoot(_ name: String) { let r = Overlay.shared.place, p = Process(); p.executableURL = URL(filePath: "/usr/sbin/screencapture"); p.arguments = ["-x", "-C", "-R", "\(Int(r.minX)),\(Int(r.minY)),\(Int(r.width)),\(Int(r.height))", folder + "/" + name + ".png"]; try? p.run(); p.waitUntilExit() }
         func mouse(_ kind: CGEventType, _ at: CGPoint) { let e = CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: at, mouseButton: .left); e?.setIntegerValueField(.eventSourceUserData, value: TypingField.mark); e?.post(tap: .cghidEventTap) }
         func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
-        func transcribe() -> NSWindow? { NSApp.windows.first { $0.title == "Transcribe" && $0.isVisible } }
+        func transcribe() -> NSWindow? { NSApp.windows.first { $0.title == "iMutter settings" && $0.isVisible && SettingsWindow.shared.model.page == .transcribe } }
         SetupWindow.shared.show(step: .click)
         await wait(1.5)
         let spot = Overlay.shared.spot
@@ -1196,8 +1549,8 @@ enum Checks {
             if words.hasPrefix("wait ") { try? await Task.sleep(for: .seconds(Double(words.dropFirst(5)) ?? 1)); print("rung:", Timers.shared.hasRung, "running:", Timers.shared.items.map(\.title)); continue }
             for _ in 0..<20 where Actions.front?.localizedName != "ClickBox" { NSWorkspace.shared.runningApplications.first { $0.localizedName == "ClickBox" }?.activate(); try? await Task.sleep(for: .milliseconds(100)) }
             guard Actions.front?.localizedName == "ClickBox", let field = TypingField() else { print("ClickBox isn’t in front."); continue }
-            let orders = Order.read(words, .init(apps: Actions.apps(), before: nil, commands: mine, justDid: true, last: Actions.lastSum?.sum, isLastFresh: true, hasTimer: !Timers.shared.items.isEmpty, hasRung: Timers.shared.hasRung)) ?? []
-            let isSafe = !orders.isEmpty && orders.allSatisfy { switch $0 { case .click, .sum, .typeAnswer, .timer, .stopTimer, .timeLeft, .custom: true; default: false } }
+            let orders = Order.read(words, .init(apps: Actions.apps(), before: nil, commands: mine, justDid: true, last: Actions.lastSum?.sum, isLastFresh: true, hasTimer: !Timers.shared.items.isEmpty, hasRung: Timers.shared.hasRung)) ?? Order.press(words, .init()).map { [.press($0)] } ?? Order.named(words, .init()).map { [.click($0.name)] } ?? []
+            let isSafe = !orders.isEmpty && orders.allSatisfy { switch $0 { case .click, .press, .sum, .typeAnswer, .timer, .stopTimer, .timeLeft, .custom: true; default: false } }
             guard isSafe else { print("“\(words)” → not done:", orders.map(name)); continue }
             let start = Date(), (result, _) = await Actions.run(orders, field)
             print("“\(words)” →", result, String(format: "%.0f ms", Date().timeIntervalSince(start) * 1000))

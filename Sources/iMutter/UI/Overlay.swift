@@ -51,6 +51,8 @@ final class Overlay {
 
     /// The mouse is on the black part.
     var isOver: Bool { panel.isVisible && model.isOn && isMouseOver }
+    /// A click there, counted from the top of the screen, was for the shape. Also right after it went away because of that click.
+    func isAt(_ point: CGPoint) -> Bool { let f = place; return panel.isVisible && model.frame.contains(.init(x: point.x - f.minX, y: point.y - f.minY)) }
     private var isMouseOver: Bool {
         let p = NSEvent.mouseLocation, f = panel.frame
         return model.frame.contains(.init(x: p.x - f.minX, y: f.maxY - p.y))
@@ -83,6 +85,9 @@ final class Overlay {
         panel.level = .init(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         glint.ignoresMouseEvents = true
         isReady = true
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification, NSApplication.didHideNotification, NSApplication.didUnhideNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in MainActor.assumeIsolated { Overlay.shared.cameOrWent() } }
+        }
         Dictation.shared.onShimmer = { [weak self] rects in rects.forEach { self?.shine($0) } }
         watch()
     }
@@ -90,6 +95,9 @@ final class Overlay {
 
     /// Shows the real one while its settings are open.
     var isPreviewing = false { didSet { if isPreviewing != oldValue, isReady { update() } } }
+    /// Never over other apps. The window can still be open behind them.
+    private var showsExample: Bool { isPreviewing && Windows.shared.isInFront }
+    func cameOrWent() { if isPreviewing, isReady { update() } }
 
     /// A recording or video is being dragged, and the shape is out to catch it.
     private var isCatching = false { didSet { if isCatching != oldValue { update() } } }
@@ -105,7 +113,7 @@ final class Overlay {
         asking = Task {
             // Not when the mouse only touches it on the way somewhere.
             try? await Task.sleep(for: .milliseconds(220))
-            guard !Task.isCancelled, isPushing, offer == nil, !isCatching, !isPreviewing, Settings.shared.choices.showsBubble, NSEvent.pressedMouseButtons == 0, Dictation.shared.state == .idle, Dictation.shared.notice == nil, !SetupWindow.shared.isOpen || SetupWindow.shared.step == .catching,
+            guard !Task.isCancelled, isPushing, offer == nil, !isCatching, !showsExample, Settings.shared.choices.showsBubble, NSEvent.pressedMouseButtons == 0, Dictation.shared.state == .idle, Dictation.shared.notice == nil, !SetupWindow.shared.isOpen || SetupWindow.shared.step == .catching,
                   let front = NSWorkspace.shared.frontmostApplication, Actions.isBrowser(front.bundleIdentifier ?? ""), let page = Tabs.address(front), Links.isVideo(page) else { return }
             leftAt = nil
             offer = page
@@ -134,7 +142,7 @@ final class Overlay {
     func pressButton() {
         guard let page = offer, Dictation.shared.notice == nil else { return Dictation.shared.pressNotice() }
         offer = nil
-        FileWindow.shared.show(link: page.absoluteString)
+        Transcriber.shared.show(link: page.absoluteString)
     }
 
     private var wasFar = false
@@ -167,7 +175,7 @@ final class Overlay {
     }
 
     private func update() {
-        let c = Settings.shared.choices, d = Dictation.shared, catches = isCatching && d.state == .idle, offers = offer != nil && !catches && d.state == .idle && d.notice == nil, previews = isPreviewing && !catches && !offers && d.state == .idle && d.notice == nil
+        let c = Settings.shared.choices, d = Dictation.shared, catches = isCatching && d.state == .idle, offers = offer != nil && !catches && d.state == .idle && d.notice == nil, previews = showsExample && !catches && !offers && d.state == .idle && d.notice == nil
         // Messages still show with the bubble turned off, because some of them need an answer.
         let isOn = catches || offers || d.notice != nil || c.showsBubble && (d.state != .idle || previews)
         guard isOn else {
@@ -192,7 +200,7 @@ final class Overlay {
         else { (model.title, model.text, model.button, model.showsEnd) = (d.heading, d.caption, nil, true) }
         if !model.isOn {
             // One frame closed first, so it grows from the edge.
-            Task { try? await Task.sleep(for: .milliseconds(20)); if Dictation.shared.state != .idle || Dictation.shared.notice != nil || isPreviewing || isCatching || offer != nil { model.isOn = true } }
+            Task { try? await Task.sleep(for: .milliseconds(20)); if Dictation.shared.state != .idle || Dictation.shared.notice != nil || showsExample || isCatching || offer != nil { model.isOn = true } }
         }
         followMouse()
     }

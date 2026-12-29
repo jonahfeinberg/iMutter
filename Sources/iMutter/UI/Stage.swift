@@ -170,12 +170,9 @@ struct MusicStage: View {
         Sheet {
             HStack(spacing: 16) {
                 Image(systemName: icon).font(.system(size: 25, weight: .medium)).foregroundStyle(deep).frame(width: 40)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 16, weight: .semibold))
-                    Text(pauses ? "Pauses, then picks back up" : "Keeps playing").font(.system(size: 14)).opacity(0.8)
-                }
+                Text(title).font(.system(size: 16, weight: .semibold))
                 Spacer(minLength: 0)
-                Image(systemName: pauses ? "pause.fill" : "play.fill").font(.system(size: 17)).foregroundStyle(leaf).frame(width: 42, height: 42).background(pauses ? accent : deep, in: .circle).contentTransition(.symbolEffect(.replace))
+                Image(systemName: pauses ? "pause.fill" : "play.fill").font(.system(size: 17)).foregroundStyle(leaf).frame(width: 42, height: 42).background(pauses ? accent : deep, in: .circle).contentTransition(.symbolEffect(.replace)).accessibilityLabel(pauses ? "Goes quiet" : "Keeps playing")
             }.foregroundStyle(deep)
         }.animation(.easeOut(duration: 0.25), value: pauses)
     }

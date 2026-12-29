@@ -16,7 +16,15 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
         watch()
+        AudioDevices.onChange { [weak self] in self?.lookForMicrophones() }
+        lookForMicrophones()
+        // Makes everything once, so the first time isn't slower than the others.
+        Task { try? await Task.sleep(for: .seconds(1)); let first = NSMenu(); menuNeedsUpdate(first); _ = first.size }
     }
+
+    /// Asking the Mac for them can take a while, so the menu never waits for it.
+    private var microphones: [AudioDevices.Input] = []
+    private func lookForMicrophones() { Task { microphones = await Task.detached { AudioDevices.inputs() }.value } }
 
     private func watch() {
         withObservationTracking { _ = Dictation.shared.state } onChange: { Task { @MainActor in self.watch() } }
@@ -66,7 +74,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
         return image
     }
 
-    func menuWillOpen(_ menu: NSMenu) { onOpen?() }
+    func menuWillOpen(_ menu: NSMenu) { HotkeyCenter.shared.pause(true); onOpen?() }
+    func menuDidClose(_ menu: NSMenu) { HotkeyCenter.shared.pause(false) }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
@@ -77,7 +86,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
 
         let microphones = NSMenu()
         add(microphones, "Same as my Mac", "laptopcomputer", on: choices.microphone.isEmpty) { self.choices.microphone = "" }
-        for m in AudioDevices.inputs() { add(microphones, m.name, Self.icon(m.name), on: choices.microphone == m.uid) { self.choices.microphone = m.uid } }
+        for m in self.microphones { add(microphones, m.name, Self.icon(m.name), on: choices.microphone == m.uid) { self.choices.microphone = m.uid } }
         sub(menu, "Microphone", "mic", microphones)
         let styles = NSMenu()
         for s in choices.styles { add(styles, s.name, s.name == "Texting" ? "message" : s.name == "Email" ? "envelope" : "doc.text", on: choices.otherStyle == s.name) { self.choices.otherStyle = s.name } }
@@ -93,10 +102,12 @@ final class MenuBar: NSObject, NSMenuDelegate {
             add(menu, "That was wrong…", "exclamationmark.bubble") { WrongWindow.shared.show(last) }
         }
         for t in Timers.shared.items.prefix(6) { add(menu, t.isReminder ? "\(t.title), \(When.write(t.date).lowercased())" : "\(t.title), \(Timers.left(t)) left (click to stop)", t.isReminder ? "bell" : "timer") { Timers.shared.remove(t.id) } }
-        add(menu, "Transcribe a file or link…", "waveform") { FileWindow.shared.open() }
+        if Transcriber.shared.isWorking { add(menu, "Stop transcribing", "stop.circle") { Transcriber.shared.stop() } }
+        add(menu, "Transcribe a file or link…", "waveform") { Transcriber.shared.open() }
         menu.addItem(.separator())
 
         add(menu, "Settings…", "gearshape", key: ",") { SettingsWindow.shared.show() }
+        if Updates.shared.found == nil { add(menu, "Check for updates…", "arrow.down.circle") { Updates.shared.checkNow() } }
         add(menu, "Restart", "arrow.clockwise") { AppDelegate.restart() }
         add(menu, "Quit iMutter", "xmark.circle", key: "q") { NSApp.terminate(nil) }
     }
@@ -138,9 +149,10 @@ final class MenuBar: NSObject, NSMenuDelegate {
 final class WrongWindow {
     static let shared = WrongWindow()
     private var window: NSWindow?
-    func show(_ item: Dictated) {
+    func close() { window?.close() }
+    func show(_ item: Dictated, wanted: String? = nil) {
         window?.close()
-        window = appWindow("That was wrong", size: .init(width: 480, height: 400), WrongView(item: item, wanted: item.text) { [weak self] in self?.window?.close() })
+        window = appWindow("That was wrong", size: .init(width: 480, height: 470), WrongView(item: item, wanted: wanted ?? item.text) { [weak self] in self?.window?.close() })
         if let window { Windows.shared.show(window) }
     }
 }
@@ -149,11 +161,27 @@ private struct WrongView: View {
     let item: Dictated
     @State var wanted: String
     let close: () -> Void
+    @State private var changes: [KnownPhrase] = []
+    /// The ones somebody ticked or unticked, by what was heard. The rest are only ticked if they sound alike.
+    @State private var picked: [String: Bool] = [:]
+    private func remembers(_ one: KnownPhrase) -> Bool { picked[one.heard] ?? Phrases.wasMisheard(one, raw: item.raw) }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("What should it have been?").font(brand(24))
             Text("iMutter heard: “\(item.raw)”").foregroundStyle(faint).lineLimit(4).textSelection(.enabled)
             TextEditor(text: $wanted).font(.system(size: 14)).scrollContentBackground(.hidden).padding(8).background(card, in: .rect(cornerRadius: 12))
+            if !changes.isEmpty {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Remember from now on").font(.system(size: 13, weight: .semibold))
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(changes, id: \.heard) { one in
+                                Toggle(isOn: .init(get: { remembers(one) }, set: { picked[one.heard] = $0 })) { Text("“\(one.heard)” is “\(one.meant)”").lineLimit(2) }.toggleStyle(.checkbox)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }.frame(maxHeight: min(CGFloat(changes.count) * 24, 84)).scrollBounceBehavior(.basedOnSize)
+                }
+            }
             Text("This is saved to a text file on your Mac, including what you said. Nothing is sent. If you’d like to help fix iMutter, remove anything private and email the file to jonah@jonahfeinberg.com.").font(.system(size: 12)).foregroundStyle(faint).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
@@ -162,12 +190,18 @@ private struct WrongView: View {
                 Button("Save") { save() }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction)
             }
         }.padding(22).padding(.top, 14)
+            .onChange(of: wanted, initial: true) { changes = Phrases.changes(from: item.text, to: wanted) }
     }
     private func save() {
         History.shared.report(item, wanted: wanted)
-        for (heard, word) in Dictation.fixes(from: item.text, to: wanted) where Settings.shared.choices.learnsFromFixes && !Settings.shared.choices.words.contains(where: { $0.word == word }) {
-            Settings.shared.choices.words.append(KnownWord(word: word, heardAs: [heard], learned: true))
+        let names = Dictation.fixes(from: item.text, to: wanted), kept = Phrases.changes(from: item.text, to: wanted).filter(remembers)
+        for one in kept {
+            // A name goes with the other names, so it also works when it sounds a little different.
+            if names.contains(where: { $0.0.lowercased() == one.heard.lowercased() && $0.1 == one.meant }) {
+                if let i = Settings.shared.choices.words.firstIndex(where: { $0.word == one.meant }) { if !Settings.shared.choices.words[i].heardAs.contains(one.heard) { Settings.shared.choices.words[i].heardAs.append(one.heard) } } else { Settings.shared.choices.words.append(KnownWord(word: one.meant, heardAs: [one.heard], learned: true)) }
+            } else { Phrases.add(one, to: &Settings.shared.choices.phrases) }
         }
+        if !kept.isEmpty { Dictation.shared.say(kept.count == 1 ? "Got it: “\(kept[0].meant)”" : "Got it. iMutter will remember those.") }
         close()
     }
 }

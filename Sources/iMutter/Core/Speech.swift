@@ -9,6 +9,23 @@ actor SpeechEngine {
 
     var isLoaded: Bool { manager != nil }
 
+    /// Takes the model from another app that uses the same one. True if it's here now.
+    static func adopt() -> Bool {
+        if isDownloaded { return true }
+        let files = FileManager.default, from = Paths.pretend("IMUTTER_ELSEWHERE").map { URL(filePath: $0).appending(path: "Library/Application Support/FluidAudio/Models/" + Paths.speech.lastPathComponent) } ?? AsrModels.defaultCacheDirectory(for: .v2)
+        guard AsrModels.modelsExist(at: from, version: .v2) else { return false }
+        let copy = Paths.speech.deletingLastPathComponent().appending(path: "found-" + Paths.speech.lastPathComponent)
+        try? files.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? files.removeItem(at: copy)
+        do {
+            try files.copyItem(at: from.resolvingSymlinksInPath(), to: copy)
+            // What's left of a download that never finished.
+            if files.fileExists(atPath: Paths.speech.path) { try files.removeItem(at: Paths.speech) }
+            try files.moveItem(at: copy, to: Paths.speech)
+        } catch { try? files.removeItem(at: copy) }
+        return isDownloaded
+    }
+
     static func download(progress: @escaping @Sendable (Double) -> Void) async throws {
         _ = try await AsrModels.download(to: Paths.speech, version: .v2) { progress($0.fractionCompleted) }
     }
@@ -54,7 +71,7 @@ actor SpeechEngine {
         var state = try TdtDecoderState()
         let text = try await manager.transcribe(padded, decoderState: &state).text.trimmingCharacters(in: .whitespacesAndNewlines)
         if Phrase.matches(LiveListener.hums, text), Self.isSteady(samples) { return "" }
-        guard text.isEmpty, samples.count < 24000, samples.contains(where: { abs($0) > 0.03 }) else { return text }
+        guard text.isEmpty, samples.count < 48000, samples.contains(where: { abs($0) > 0.03 }) else { return text }
         // One quick word can get missed. With some quiet around it, it's usually heard.
         let quiet = [Float](repeating: 0, count: 16000)
         var again = try TdtDecoderState()
@@ -93,11 +110,20 @@ actor LiveListener {
     /// The start sound, while it can still be in what the microphone hears.
     private var chime: [Float]?
 
-    init(boost: Bool = true, chime: [Float]? = nil, keepsVoice: (@Sendable ([Float]) async -> Bool)? = nil) {
+    /// `early` is sound from before this started listening.
+    init(boost: Bool = true, chime: [Float]? = nil, early: [Float] = [], keepsVoice: (@Sendable ([Float]) async -> Bool)? = nil) {
         self.boost = boost
         self.chime = chime
         self.keepsVoice = keepsVoice
+        (audio, all, original) = (early, early, chime == nil ? [] : early)
     }
+
+    /// What it sounded like with the start sound still in it.
+    private var original: [Float] = []
+    /// The words so far. Little noises don't count.
+    var text: String { Phrase.matches(Self.hums, heard.text) ? "" : heard.text }
+    /// At least a quarter second was loud enough to be somebody talking.
+    var hadVoice: Bool { keepsVoice == nil && !SpeechEngine.isSteady(all) && Self.levels(all).count { $0 > 0.02 } > 12 }
 
     func add(_ samples: [Float]) { audio += samples; all += samples }
     var seconds: Double { Double(all.count) / Double(Self.rate) }
@@ -106,7 +132,7 @@ actor LiveListener {
     private func removeChime(isLast: Bool = false) {
         guard let chime else { return }
         audio = Echo.remove(chime, from: all)
-        if isLast || all.count >= Echo.reach(chime) { all = audio; self.chime = nil }
+        if isLast || all.count >= Echo.reach(chime) { original = all; all = audio; self.chime = nil }
     }
 
     /// Reads what's new. Nil when there is nothing worth reading.
@@ -149,12 +175,12 @@ actor LiveListener {
     /// The last read after the keys are let go. Short dictations are read again as a whole, which punctuates better.
     func finish() async throws -> Heard {
         removeChime(isLast: true)
-        let live = heard.text
+        let live = heard.text, had = Phrase.words(live).count
         if !audio.isEmpty, !heard.current.isEmpty || Self.levels(audio).contains(where: { $0 > 0.0025 }) {
             let hadPauses = !heard.settled.isEmpty
             if hadPauses, keepsVoice == nil, seconds < 14 {
                 let whole = try await SpeechEngine.shared.transcribe(prepared(all))
-                if Phrase.words(whole).count >= Phrase.words(heard.settled).count { heard.settled = whole; heard.current = ""; return heard }
+                if Phrase.words(whole).count >= Phrase.words(heard.settled).count, Phrase.words(whole).count * 2 >= had { heard.settled = whole; heard.current = ""; return heard }
             }
             try await settle(upTo: audio.count)
         }
@@ -163,6 +189,13 @@ actor LiveListener {
         if heard.settled.isEmpty, keepsVoice == nil, !Phrase.matches(Self.hums, live) {
             let whole = try await SpeechEngine.shared.transcribe(prepared(all))
             heard.settled = whole.isEmpty ? live : whole
+        }
+        // Most of it can't go missing either.
+        if keepsVoice == nil, had >= 4, Phrase.words(heard.settled).count * 2 < had { heard.settled = live }
+        // Quick words right at the start can get taken out together with the start sound.
+        if heard.settled.isEmpty, live.isEmpty, keepsVoice == nil, !original.isEmpty, original.count < Self.rate * 5 {
+            let first = try await SpeechEngine.shared.transcribe(prepared(original))
+            if !Phrase.matches(Self.hums, first) { heard.settled = first }
         }
         return heard
     }

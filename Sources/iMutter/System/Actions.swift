@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
+import UniformTypeIdentifiers
 
 /// Does what an order says, in the app that's in front.
 @MainActor
@@ -68,6 +69,8 @@ enum Actions {
                 back = { Timers.shared.remove(item.id); return true }
             case .stopTimer:
                 let wasRinging = Timers.shared.hasRung, gone = Timers.shared.stop()
+                // "Stop the timer" can be about one on the screen.
+                if gone.isEmpty, !wasRinging, case .done(let what) = await press(.init(said: "stop timer", ways: ["stop", "pause"], about: ["timer"])) { last = .done(what); back = { false }; break }
                 last = wasRinging ? .done("Stopped") : gone.isEmpty ? .failed("No timer is running.") : .done(gone.count == 1 ? "Timer canceled" : "\(gone.count) timers canceled")
                 back = { Timers.shared.putBack(gone); return !gone.isEmpty }
             case .type(let words):
@@ -129,14 +132,17 @@ enum Actions {
         case .quit(let old):
             guard let url = old.map({ URL(filePath: $0.path) }) ?? app?.bundleURL else { return { false } }
             return { (try? await NSWorkspace.shared.openApplication(at: url, configuration: .init())) != nil }
-        case .transcribe, .sum, .timeLeft, .timer, .stopTimer, .remind, .custom, .type: return { true }
+        case .transcribe, .stopTranscribing, .sum, .timeLeft, .timer, .stopTimer, .remind, .custom, .type: return { true }
         case .typeAnswer: return { await field.write("") }
-        case .click: return { false }
+        case .click, .press: return { false }
         case .volume:
             let old = Music.volume, wasMuted = Music.isMuted
             return { guard let old, Music.setVolume(old) else { return false }; if wasMuted { _ = Music.setMuted(true) }; return true }
+        case .media(let m) where m.step != 0:
+            let other: Order.Media = switch m { case .next: .last; case .last: .next; case .nextVideo: .lastVideo; case .lastVideo: .nextVideo; case .nextEpisode: .lastEpisode; default: .nextEpisode }
+            return { guard await bring(app) else { return false }; return !(await skip(other, field)).isFailed }
         case .media(let m):
-            let other: Order.Media = switch m { case .pause: .play; case .play: .pause; case .next: .last; case .last: .next; case .louder: .quieter; case .quieter: .louder; case .mute: .unmute; case .unmute: .mute }
+            let other: Order.Media = switch m { case .pause: .play; case .play: .pause; case .louder: .quieter; case .quieter: .louder; case .mute: .unmute; case .unmute: .mute; default: m }
             return { !(await Music.order(other)).isFailed }
         case .search(_, let on) where on.flatMap { Sites.url($0, "a") }?.scheme?.hasPrefix("http") == false: return { true }
         case .search where isBrowser(app?.bundleIdentifier ?? ""): return closingNew { app }
@@ -242,7 +248,7 @@ enum Actions {
             guard !Timers.shared.items.isEmpty else { return .failed("No timer is running.") }
             let next = Timers.shared.items.first { !$0.isReminder } ?? Timers.shared.items[0]
             return .answer(Timers.left(next) + " left", next.title)
-        case .media(let m): return await Music.order(m)
+        case .media(let m): return m.step == 0 ? await Music.order(m) : await skip(m, field)
         case .volume(let v): return Music.setVolume(v) ? .done("Volume \(Int((v * 100).rounded()))%") : .failed("These speakers don’t let apps change the volume.")
         case .click(let name):
             // A page that was just opened may still be loading.
@@ -252,14 +258,69 @@ enum Actions {
                     if target.isUnsure { return .failed("To be safe, say all of “\(target.name.prefix(40))”.") }
                     return Clicker.click(target) ? .done("Clicked “\(target.name.prefix(40))”") : .failed("“\(target.name.prefix(40))” didn’t react.")
                 }
+                if i == 0, let target = await Clicker.guess(name) { return Clicker.click(target) ? .done("Clicked “\(target.name.prefix(40))”") : .failed("“\(target.name.prefix(40))” didn’t react.") }
             }
             return .failed("Can’t find “\(name)”.")
         case .transcribe:
-            guard let front, isBrowser(front.bundleIdentifier ?? ""), let page = Tabs.address(front) else { return .failed("Open the video in a browser first.") }
-            FileWindow.shared.show(link: page.absoluteString)
+            guard let video = watching() else { return .failed("iMutter can’t find a video. Open it in a browser or QuickTime.") }
+            video.isFileURL ? Transcriber.shared.show(video) : Transcriber.shared.show(link: video.absoluteString)
             return .done("Transcribing")
+        case .stopTranscribing:
+            guard Transcriber.shared.isWorking else { return .failed("Nothing is being transcribed.") }
+            Transcriber.shared.stop()
+            return .done("Stopped transcribing")
+        case .press(let what): return await press(what)
         case .timer, .stopTimer, .remind, .custom, .type: return .done("")
         }
+    }
+
+    /// Next and previous. What the person is looking at comes first, then whatever is playing. The answer says which it was.
+    private static func skip(_ m: Order.Media, _ field: TypingField) async -> Result {
+        let back = m.step < 0, page = front.flatMap { isBrowser($0.bundleIdentifier ?? "") ? Tabs.address($0) : nil }
+        let isSong = page?.host()?.hasPrefix("music.") == true, isEpisode = m == .nextEpisode || m == .lastEpisode
+        // "Next song" with Spotify playing isn't about the video that's open.
+        if let page, m.isWatched || (Links.isVideo(page) && !Music.isInApp) {
+            let name = isSong ? "song" : isEpisode ? "episode" : "video", done = Result.done((back ? "Previous " : "Next ") + name)
+            if let button = await Clicker.step(back), Clicker.click(button) { Music.moved(); return done }
+            // YouTube hides its button when there's no playlist, but the key still works.
+            if !back, page.host()?.hasSuffix("youtube.com") == true, page.path() == "/watch", field.element == nil {
+                press(kVK_ANSI_N, .maskShift)
+                for _ in 0..<15 { try? await Task.sleep(for: .milliseconds(100)); if let now = front.flatMap(Tabs.address), now != page { Music.moved(); return done } }
+            }
+            if back, Links.isVideo(page), !Music.playsNow {
+                guard case .done = perform(.back) else { return .failed("Can’t find a previous \(name).") }
+                return .done("Went back a page")
+            }
+            if m.isWatched, !Music.isAround { return .failed("Can’t find a \(back ? "previous" : "next") \(name).") }
+        }
+        let result = await Music.order(back ? .last : .next)
+        guard case .done = result else { return result }
+        return .done((back ? "Previous " : "Next ") + (isEpisode ? "episode" : Music.isVideo && !isSong ? "video" : "song"))
+    }
+
+    private static func press(_ what: Order.Press) async -> Result {
+        guard let (target, isDone) = await Clicker.find(what) else { return .failed("Can’t find a button for that.") }
+        if let on = what.turns, isDone { return .done("Already \(on ? "on" : "off")") }
+        return Clicker.click(target) ? .done(what.turns.map { "Turned \($0 ? "on" : "off") “\(target.name.prefix(40))”" } ?? "Clicked “\(target.name.prefix(40))”") : .failed("“\(target.name.prefix(40))” didn’t react.")
+    }
+
+    /// The video the person has open: in the browser in front, in another browser, or in a player like QuickTime.
+    static func watching() -> URL? {
+        if let front, let file = playing(front) { return file }
+        let pages = Tabs.browsers().map { ($0, Tabs.address($0)) }
+        if let video = pages.compactMap(\.1).first(where: Links.isVideo) { return video }
+        // Another site, but it's what they're looking at.
+        if let page = pages.first(where: { $0.0 == front })?.1 { return page }
+        return NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0 != front }.lazy.compactMap(playing).first
+    }
+
+    /// The sound or video file an app has open.
+    private static func playing(_ app: NSRunningApplication) -> URL? {
+        guard app.processIdentifier != getpid() else { return nil }
+        let root = AX.app(app.processIdentifier)
+        guard let window = AX.element(root, kAXFocusedWindowAttribute) ?? AX.element(root, kAXMainWindowAttribute), let text = AX.text(window, kAXDocumentAttribute), let url = URL(string: text), url.isFileURL,
+              UTType(filenameExtension: url.pathExtension)?.conforms(to: .audiovisualContent) == true else { return nil }
+        return url
     }
 
     /// The last sum, for "what was that plus 22".

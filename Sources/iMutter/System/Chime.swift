@@ -16,8 +16,12 @@ enum Chime {
         player.play()
     }
 
+    /// How long a sound lasts, in seconds. Zero when it won't be heard.
+    static func length(_ kind: Kind) -> Double { let c = Settings.shared.choices; return c.sounds == .off || c.volume(c.sounds) == 0 ? 0 : player(kind, c.sounds)?.duration ?? 0 }
+
     /// For a timer that's done. It's heard even when the other sounds are off.
     static func ring() {
+        Hush.end()
         let sound = Settings.shared.choices.sounds == .off ? Choices.Sounds.marble : Settings.shared.choices.sounds
         for (i, kind) in [Kind.start, .stop].enumerated() {
             guard let player = player(kind, sound) else { continue }

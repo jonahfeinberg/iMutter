@@ -3,7 +3,9 @@ import AVFoundation
 import ServiceManagement
 
 enum MicrophoneAccess {
-    static var isAllowed: Bool { AVCaptureDevice.authorizationStatus(for: .audio) == .authorized }
+    /// A yes stays a yes: macOS closes the app when that changes. Asking takes a moment, and the menu does it every time.
+    static var isAllowed: Bool { if wasAllowed { return true }; wasAllowed = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized; return wasAllowed }
+    nonisolated(unsafe) private static var wasAllowed = false
     static var isDenied: Bool { [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .audio)) }
     /// Shows the macOS popup, or opens System Settings if it was turned down before.
     static func request() async {
@@ -36,7 +38,7 @@ final class HotkeyCenter {
         hotkey.onStart = { d.start(literal: $0) }
         hotkey.onStop = { d.stop() }
         hotkey.onTap = { d.tapped() }
-        hotkey.onAbort = { d.cancel(quietly: true) }
+        hotkey.onAbort = { d.abort() }
         hotkey.onHandsFree = { d.goHandsFree() }
         hotkey.onEscape = { if d.isActive { d.cancel(); return true }; return false }
         hotkey.onDisturb = { d.disturb() }
@@ -50,6 +52,7 @@ final class HotkeyCenter {
     }
 
     func reset() { hotkey.reset() }
+    func pause(_ on: Bool) { hotkey.pause(on) }
     func end() { timer?.invalidate(); timer = nil; hotkey.stop() }
 
     private var monitor: Any?

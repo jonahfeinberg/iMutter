@@ -1,0 +1,33 @@
+browser	Go to next video.	nextVideo
+browser	Go to the next video.	nextVideo
+browser	Skip to the next video.	nextVideo
+browser	Skip this video.	nextVideo
+browser	Play the next video, please.	nextVideo
+browser	Can you go to the next video?	nextVideo
+browser	Next video.	nextVideo
+browser	Take me to the next video.	nextVideo
+browser	Go on to the next video.	nextVideo
+browser	Scroll to the next short.	nextVideo
+browser	Watch the next video.	nextVideo
+browser	Next YouTube video.	type
+browser	Go to the next YouTube video.	nextVideo
+browser	Go back to the previous video.	lastVideo
+browser	Go to the last video.	lastVideo
+browser	Previous video.	lastVideo
+browser	Next episode.	nextEpisode
+browser	Play the next episode.	nextEpisode
+browser	Previous episode.	lastEpisode
+music	Skip to next song.	next
+music	Skip to the next song.	next
+music	Go to next song.	next
+music	Go to the next one.	next
+music	Go to next.	next
+music	Skip.	next
+music	Go to the previous one.	last
+music	Go back to the last song.	last
+messages|	The next video is so funny.	type
+messages|	Did you see the next video?	type
+messages|	I'll skip to the next video.	type
+messages|	Go to the next video store on the left.	type
+messages|	Next video is mine.	type
+|Dear Bob, 	Skip this section.	type
