@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>iMutter.Core</AssemblyName>
+    <RootNamespace>iMutter</RootNamespace>
+    <InvariantGlobalization>false</InvariantGlobalization><WarningsAsErrors>CA1310</WarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WeCantSpell.Hunspell" Version="7.0.1" />
+    <PackageReference Include="System.Numerics.Tensors" Version="10.0.0" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.4" />
+  </ItemGroup>
+  <ItemGroup><EmbeddedResource Include="data/**" LogicalName="%(Filename)%(Extension)" /></ItemGroup>
+</Project>

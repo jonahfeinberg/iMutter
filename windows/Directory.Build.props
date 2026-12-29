@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>1.6.1</Version>
+    <Authors>Jonah Feinberg</Authors>
+    <Company>Jonah Feinberg</Company>
+    <Product>iMutter</Product>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <NoWarn>$(NoWarn);CS1591;CS4014;CS1998;NU1701</NoWarn>
+  </PropertyGroup>
+</Project>

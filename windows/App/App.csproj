@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>iMutter</AssemblyName>
+    <RootNamespace>iMutter</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <Version>1.6.1</Version>
+    <ApplicationIcon>Assets/icon.ico</ApplicationIcon>
+    <Company>Jonah Feinberg</Company>
+    <Product>iMutter</Product>
+    <Description>iMutter</Description>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Text boxes in Windows ask what language the keyboard is in, and that doesn't work without languages. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <WarningsAsErrors>CA1310</WarningsAsErrors>
+    <NoWarn>CS0618;CS0649</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets/fonts/*.ttf" />
+    <Content Include="Assets/fonts/OFL.txt" Link="Funnel Display license.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets/sounds/*.wav" Link="sounds/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../Core/Core.csproj" />
+    <PackageReference Include="NAudio" Version="3.4.0" />
+    <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />
+  </ItemGroup>
+</Project>

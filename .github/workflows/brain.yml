@@ -1,0 +1,44 @@
+name: Real models
+on:
+  push:
+    branches: [brain]
+concurrency: { group: brain, cancel-in-progress: true }
+env:
+  ENGINE: https://github.com/ggml-org/llama.cpp/releases/download/b13805/llama-b13805-bin-win-vulkan-x64.zip
+  ENGINE_SUM: E1A5108F431C6AA7547F0B26A6470044854F774DBB8FC7F61AE4B87241736241
+  SPEECH: https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/main
+# Everything for Windows is in its own folder.
+defaults: { run: { working-directory: windows } }
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 11.0.x }
+      - uses: actions/cache@v4
+        with: { path: "~/.nuget/packages", key: "nuget-${{ hashFiles('**/*.csproj') }}" }
+      - name: Build
+        run: dotnet publish App -c Release -o out/app
+      - name: Add the engine
+        shell: pwsh
+        run: |
+          curl.exe -sSfL $env:ENGINE -o engine.zip
+          if ((Get-FileHash engine.zip).Hash -ne $env:ENGINE_SUM) { throw "That isn't the engine we picked." }
+          Expand-Archive engine.zip engine-all
+          $from = (Get-ChildItem engine-all -Recurse -Filter llama-server.exe)[0].DirectoryName
+          mkdir out/app/engine | Out-Null
+          Copy-Item "$from/*.dll" out/app/engine; Copy-Item "$from/llama-server.exe" out/app/engine; Copy-Item "$from/LICENSE*" out/app/engine
+          # Parts of Windows that a new PC may not have yet.
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
+          $crt = Get-ChildItem "$vs/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT" | Select-Object -Last 1; $omp = Get-ChildItem "$vs/VC/Redist/MSVC/*/x64/Microsoft.VC*.OpenMP" | Select-Object -Last 1
+          foreach ($to in 'out/app','out/app/engine') { Copy-Item "$crt/*.dll" $to -Force; Copy-Item "$omp/*.dll" $to -Force }
+          & ./out/app/engine/llama-server.exe --version; & ./out/app/engine/llama-server.exe --list-devices
+          Get-ChildItem out/app -Recurse | Measure-Object Length -Sum | ForEach-Object { "$([math]::Round($_.Sum / 1MB)) MB" }
+          exit 0
+      - name: Try the real models
+        shell: pwsh
+        run: |
+          & ./out/app/iMutter.exe --check brain | Out-Default
+          exit $LASTEXITCODE

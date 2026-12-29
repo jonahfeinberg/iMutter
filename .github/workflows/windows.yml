@@ -1,0 +1,102 @@
+name: Windows
+on:
+  workflow_dispatch:
+    inputs:
+      checks: { description: "Which checks to run", default: "" }
+  push:
+    branches: [ci]
+concurrency: { group: windows, cancel-in-progress: true }
+env:
+  ENGINE: https://github.com/ggml-org/llama.cpp/releases/download/b13805/llama-b13805-bin-win-vulkan-x64.zip
+  ENGINE_SUM: E1A5108F431C6AA7547F0B26A6470044854F774DBB8FC7F61AE4B87241736241
+  SPEECH: https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/main
+# Everything for Windows is in its own folder.
+defaults: { run: { working-directory: windows } }
+jobs:
+  build:
+    runs-on: windows-latest
+    # Side by side, so it takes half as long.
+    strategy: { fail-fast: false, matrix: { part: [checks, sound, pictures, installer] } }
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 11.0.x }
+      - uses: actions/cache@v4
+        with: { path: "~/.nuget/packages", key: "nuget-${{ hashFiles('**/*.csproj') }}" }
+      - name: Build
+        run: dotnet publish App -c Release -o out/app
+      - name: Add the engine
+        if: matrix.part == 'installer'
+        shell: pwsh
+        run: |
+          curl.exe -sSfL $env:ENGINE -o engine.zip
+          if ((Get-FileHash engine.zip).Hash -ne $env:ENGINE_SUM) { throw "That isn't the engine we picked." }
+          Expand-Archive engine.zip engine-all
+          $from = (Get-ChildItem engine-all -Recurse -Filter llama-server.exe)[0].DirectoryName
+          mkdir out/app/engine | Out-Null
+          Copy-Item "$from/*.dll" out/app/engine; Copy-Item "$from/llama-server.exe" out/app/engine; Copy-Item "$from/LICENSE*" out/app/engine
+          # Parts of Windows that a new PC may not have yet.
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
+          $crt = Get-ChildItem "$vs/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT" | Select-Object -Last 1; $omp = Get-ChildItem "$vs/VC/Redist/MSVC/*/x64/Microsoft.VC*.OpenMP" | Select-Object -Last 1
+          foreach ($to in 'out/app','out/app/engine') { Copy-Item "$crt/*.dll" $to -Force; Copy-Item "$omp/*.dll" $to -Force }
+          & ./out/app/engine/llama-server.exe --version; & ./out/app/engine/llama-server.exe --list-devices
+          Get-ChildItem out/app -Recurse | Measure-Object Length -Sum | ForEach-Object { "$([math]::Round($_.Sum / 1MB)) MB" }
+          exit 0
+      - uses: actions/cache@v4
+        if: matrix.part != 'installer'
+        id: speech
+        with: { path: windows/speech, key: speech-parakeet-v2-int8 }
+      - name: Get the speech model
+        if: matrix.part != 'installer' && steps.speech.outputs.cache-hit != 'true'
+        run: |
+          mkdir speech
+          foreach ($f in 'encoder.int8.onnx','decoder.int8.onnx','joiner.int8.onnx','tokens.txt') { curl.exe -sSfL --retry 6 --retry-all-errors --speed-limit 300000 --speed-time 15 -C - "$env:SPEECH/$f" -o "speech/$f"; if ($LASTEXITCODE) { exit 1 } }
+      # A cable from the speakers into the microphone, since this computer has neither.
+      - uses: LABSN/sound-ci-helpers@55846af113d30a2e6aa99be178b41a59ea92c759
+        if: matrix.part == 'sound'
+      - name: Make some talking
+        if: matrix.part != 'installer'
+        run: |
+          mkdir sounds
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          foreach ($p in @{ meet = "Let's meet on Thursday at the library."; folder = "Please bring the blue folder with you."; newline = "What is eighteen percent of forty two?" }.GetEnumerator()) { $s.SetOutputToWaveFile("$pwd\sounds\$($p.Key).wav"); $s.Speak($p.Value) }
+          $s.SetOutputToWaveFile("$pwd\sounds\me.wav"); $s.Speak("Hello there. This is how I sound when I talk about my day. In the morning I walked to the store and bought some bread, two apples, and a small bottle of milk. After that I met a friend by the river, and we talked about the trip we want to take next summer. It was warm outside, so we stayed for a while and watched the boats.")
+          $s.SetOutputToWaveFile("$pwd\sounds\song.wav"); 1..4 | ForEach-Object { $s.Speak("La la la, this is a very long song about whales, and it goes on and on until somebody stops it.") }
+          $s.GetInstalledVoices() | ForEach-Object { $_.VoiceInfo.Name }
+          $s.SelectVoice(($s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Name -ne $s.Voice.Name } | Select-Object -First 1).VoiceInfo.Name)
+          $s.SetOutputToWaveFile("$pwd\sounds\other.wav"); $s.Speak("Please bring the blue folder with you, and do not forget the keys this time.")
+          $s.Dispose()
+      - name: Make a very long one
+        if: matrix.part == 'sound'
+        run: |
+          choco install ffmpeg -y --no-progress | Select-Object -Last 2
+          ffmpeg -hide_banner -loglevel error -stream_loop -1 -i sounds/me.wav -t 10800 -c:a aac -b:a 48k -ar 44100 -movflags empty_moov+default_base_moof+global_sidx -frag_duration 5000000 sounds/long.m4a
+          ls sounds/long.m4a
+      - name: Try it
+        if: matrix.part != 'installer'
+        shell: pwsh
+        run: |
+          $env:IMUTTER_SPEECH = "$pwd\speech"; $env:IMUTTER_SOUNDS = "$pwd\sounds"; $env:IMUTTER_SHOTS = "$pwd\shots"
+          $checks = '${{ inputs.checks }}'; if (!$checks) { $checks = @{ sound = 'mic music voice timers links long remove'; checks = 'keys clip type ui apps sound speech talk edge'; pictures = 'shots' }['${{ matrix.part }}'] }
+          & ./out/app/iMutter.exe --check $checks.Split(' ') | Out-Default
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.part == 'pictures'
+        with: { name: shots, path: windows/shots, retention-days: 1, if-no-files-found: ignore }
+      - name: Make the installer
+        if: matrix.part == 'installer'
+        shell: pwsh
+        run: |
+          if (!(Test-Path App/Assets/icon.ico)) { Copy-Item shots/icon.ico App/Assets/icon.ico }
+          if (!(Get-Command iscc -ErrorAction SilentlyContinue) -and !(Test-Path "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe")) { choco install innosetup -y --no-progress | Out-Null }
+          & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" /Qp installer/iMutter.iss; if ($LASTEXITCODE) { exit 1 }
+          Get-Item out/iMutter-Setup.exe | ForEach-Object { "$([math]::Round($_.Length / 1MB)) MB" }
+      - name: Try the installer
+        if: matrix.part == 'installer'
+        shell: pwsh
+        run: ./installer/try.ps1
+      - uses: actions/upload-artifact@v4
+        if: matrix.part == 'installer'
+        with: { name: installer, path: windows/out/iMutter-Setup.exe, retention-days: 2, compression-level: 0 }

@@ -2,9 +2,9 @@
 
 <h1 align="center">iMutter</h1>
 
-<p align="center"><b>You mutter, it gets typed!</b><br>Free Mac dictation by <a href="https://jonahfeinberg.com">Jonah Feinberg</a></p>
+<p align="center"><b>You mutter, it gets typed!</b><br>Free dictation for Mac and Windows by <a href="https://jonahfeinberg.com">Jonah Feinberg</a></p>
 
-Hold **Fn + Space** in any app and talk. It types when you pause, and fixes it if you change your mind. Everything runs locally!
+Hold **Fn + Space** (or **Ctrl + Windows** on a PC) in any app and talk. It types when you pause, and fixes it if you change your mind. Everything runs locally!
 
 | You say | It types |
 | --- | --- |
@@ -15,7 +15,7 @@ Hold **Fn + Space** in any app and talk. It types when you pause, and fixes it i
 
 ![iMutter's settings](site/public/img/general.webp)
 
-## Install it
+## Install it on a Mac
 
 Apple silicon Mac, macOS 27, and about 6 GB of space are required. It uses ~4 GB of memory while you talk, so 16+ GB Macs are best.
 
@@ -28,6 +28,18 @@ If you're updating from 1.2.1 or older, you might have to allow the microphone a
 
 **Want it gone?** Go to Settings → General and click **Uninstall**. It deletes the models and puts the app in the Trash. If you just drag the app to the Trash, the models (about 5 GB) stay behind.
 
+## Install it on Windows
+
+Windows 10 or 11, about 7 GB of space, and 16 GB of memory are best. A graphics card makes it a lot faster. It's new, so expect a few bugs!
+
+1. Download **iMutter-Setup.exe** from the [latest release](https://github.com/jonahfeinberg/iMutter/releases/latest) and open it.
+2. Windows doesn't know me yet, so click **More info**, then **Run anyway**.
+3. Do the setup.
+
+**Want it gone?** Uninstall it like any other app. The models go with it.
+
+**Only want the space back?** On either one, go to Settings → Models and click **Remove**. You can download them again whenever you want.
+
 ## Use it
 
 | Keys | What happens |
@@ -37,9 +49,11 @@ If you're updating from 1.2.1 or older, you might have to allow the microphone a
 | Fn + Shift + Space | Types exactly what you say, ums and all |
 | Esc | Takes it all back (click **Bring it back** if you didn't mean to) |
 
-Want to hold just Fn? Pick new keys in Settings. (You can click the black shape to get there!)
+On Windows, it's Ctrl + Windows instead of Fn + Space, and you add Shift the same way.
 
-Your Mac goes quiet while you talk, unless you're wearing headphones or in a call. If iMutter gets something wrong, click it in your menu bar and choose **That was wrong…**. Fix the words, and it'll remember!
+Want different keys? Pick new ones in Settings. (You can click the black shape to get there!)
+
+Your computer goes quiet while you talk, unless you're wearing headphones or in a call. If iMutter gets something wrong, click it in your menu bar (or by the clock on Windows) and choose **That was wrong…**. Fix the words, and it'll remember!
 
 Try saying "scratch that", "quote hello end quote", "change Tuesday to Thursday", "new line", or "bullet eggs, bullet milk". You can also select text and say "make this shorter".
 
@@ -65,16 +79,16 @@ It understands how you would type in different scenarios, so things like texts d
 
 ## Privacy
 
-Your voice never leaves your Mac, and neither does what you type with it. Everything is stored locally; there's no funny tracking here! :)
+Your voice never leaves your computer, and neither does what you type with it. Everything is stored locally; there's no funny tracking here! :)
 
-While you talk, it looks at the app you're in so it can spell the names on your screen. That stays on your Mac too, and it forgets them when you're done.
+While you talk, it looks at the app you're in so it can spell the names on your screen. That stays on your computer too, and it forgets them when you're done.
 
 iMutter only connects to the internet:
 
 - during setup, to download the models and look for an update
 - when it opens and every day at 12, to look for an update (you can turn that off in Settings), and when you click **Check for updates**
 - when you ask it to search for something or open a website
-- when you give it a link to transcribe (it downloads the sound, and your Mac does the rest)
+- when you give it a link to transcribe (it downloads the sound, and your computer does the rest)
 
 ## How it works
 
@@ -100,6 +114,7 @@ brew install llama.cpp
 | `Sources/iMutter/System` | Keys, microphone, typing and sounds |
 | `Sources/iMutter/UI` | The black shape, Settings and setup |
 | `runner` | The trick that saves 2.3 GB of memory |
+| `windows` | [The Windows version](windows/README.md) |
 | `sounds` | Code that makes the sounds |
 | `tests` | Messy sentences and recordings |
 | `site` | The website |
@@ -111,14 +126,14 @@ brew install llama.cpp
 **Make a release:** raise the version in `build.sh`, run `./build.sh` and `./release.sh`, push, then:
 
 ```bash
-gh release create v1.3 iMutter.zip --title "iMutter 1.3"
+gh release create v1.3 iMutter.zip iMutter-Setup.exe --title "iMutter 1.3"
 ```
 
-`release.sh` gets the app signed and notarized on my dad's Mac, so it only works for me. It checks everything that comes back before it replaces `iMutter.zip`. If you're making your own version, use `./package.sh` instead. That one isn't notarized, so people have to click **Open Anyway** in System Settings → Privacy & Security.
+`iMutter-Setup.exe` comes from `windows/ci.sh`. `release.sh` gets the Mac app signed and notarized on my dad's Mac, so it only works for me. It checks everything that comes back before it replaces `iMutter.zip`. If you're making your own version, use `./package.sh` instead. That one isn't notarized, so people have to click **Open Anyway** in System Settings → Privacy & Security.
 
 ## Plugins
 
-A plugin is a folder in `~/Library/Application Support/iMutter/Plugins` with a `plugin.json` and a script. The script reads what you said and prints what to type instead. `when` is optional.
+A plugin is a folder in `~/Library/Application Support/iMutter/Plugins` (or `%LOCALAPPDATA%\iMutter\Plugins`) with a `plugin.json` and a script. The script reads what you said and prints what to type instead. `when` is optional.
 
 ```json
 { "name": "Shout", "about": "Makes everything uppercase.", "when": "\\bshout\\b", "run": "shout.sh" }
@@ -134,6 +149,6 @@ They're off until you turn them on. Plugins can do whatever they want, so only u
 
 Made by [Jonah Feinberg](https://jonahfeinberg.com) with help from Claude Code.
 
-It uses [Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), [Gemma](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf), [FluidAudio](https://github.com/FluidInference/FluidAudio) and [llama.cpp](https://github.com/ggml-org/llama.cpp). Video links use [yt-dlp](https://github.com/yt-dlp/yt-dlp), if you let it. The big letters in the app are [Funnel Display](https://github.com/Dicotype/Funnel). The models have their own licenses.
+It uses [Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), [Gemma](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf), [FluidAudio](https://github.com/FluidInference/FluidAudio), [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (on Windows) and [llama.cpp](https://github.com/ggml-org/llama.cpp). Video links use [yt-dlp](https://github.com/yt-dlp/yt-dlp), if you let it. The big letters in the app are [Funnel Display](https://github.com/Dicotype/Funnel). The models have their own licenses.
 
 My code is under the [MIT license](LICENSE). Use it, change it, share it. Just keep my copyright and the license with it.
