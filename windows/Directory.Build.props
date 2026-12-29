@@ -3,7 +3,7 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.6.1</Version>
+    <Version>1.7.0</Version>
     <Authors>Jonah Feinberg</Authors>
     <Company>Jonah Feinberg</Company>
     <Product>iMutter</Product>

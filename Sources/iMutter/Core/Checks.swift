@@ -29,6 +29,7 @@ enum Checks {
             case "quick": try await quick(Array(rest.dropFirst()))
             case "shape": try await shape(rest[1])
             case "audio": for file in rest.dropFirst() { try await audio(file) }
+            case "brands": for file in rest.dropFirst() { try await brands(file) }
             case "firsts": try await firsts(rest[1], rest.count > 2 ? rest[2] : "1/1")
             case "flow": for file in rest.dropFirst() { try await flow(file) }
             case "letgo": for file in rest.dropFirst() { try await letgo(file) }
@@ -95,6 +96,22 @@ enum Checks {
         }
         times.sort()
         print("\(right)/\(total) right;", times.isEmpty ? "" : String(format: "model used %d times, typical %.2f s, slowest %.2f s", times.count, times[times.count / 2], times.last!))
+    }
+
+    /// Names that are also everyday words.
+    private static func brands(_ path: String) async throws {
+        try await LanguageModel.shared.load()
+        let rules = CleanRules()
+        _ = try await Cleaner.clean("Hello there.", rules)
+        var right = 0, all = 0, times: [Double] = []
+        for line in try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
+            let parts = line.components(separatedBy: "\t"), said = Brands.fix(parts[0]), start = Date(), got = await Brands.settle(said, rules)
+            if !Brands.unsure(said).isEmpty { times.append(Date().timeIntervalSince(start)) }
+            all += 1
+            if parts[1].components(separatedBy: "|").contains(got) { right += 1 } else { print("DIFF\n  want \(parts[1])\n  got  \(got)") }
+        }
+        times.sort()
+        print("brands \(right)/\(all) right;", times.isEmpty ? "" : String(format: "asked %d times, typical %.2f s, slowest %.2f s", times.count, times[times.count / 2], times.last!))
     }
 
     /// Quotes, exactly as they'd be typed, commas and periods too. A third column is how it looks when texting.

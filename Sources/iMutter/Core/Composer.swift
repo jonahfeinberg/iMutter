@@ -12,7 +12,7 @@ final class Composer {
     private var used: [String] = []
     private var raw = ""
     private var asked = ""
-    private var guessed = ""
+    private var guessed = "", named = ""
     private var job: Task<Void, Never>?
     private(set) var isBusy = false
     /// Commands were applied, in case the person meant the words themselves.
@@ -53,7 +53,10 @@ final class Composer {
         let ready = quiet > 0.3 || Phrase.words(tail).count >= 14
         guard ready else { return }
         let reaches = Cleaner.reachesBack(tail)
-        if needsModel(tail) || (reaches && !done.isEmpty && needsModel(Phrase.join(clean, tail))) { ask(tail, wide: reaches) }
+        if needsModel(tail) || (reaches && !done.isEmpty && needsModel(Phrase.join(clean, tail))) { ask(tail, wide: reaches); return }
+        // Words like "target" can be a name. Finding out during a pause means nobody waits for it at the end.
+        let now = text
+        if quiet > 0.3, now != named, !Brands.unsure(now).isEmpty { named = now; Task { _ = await Brands.settle(now, rules) } }
     }
 
     private func ask(_ tail: String, wide: Bool) {
@@ -107,8 +110,11 @@ final class Composer {
 
     /// Starts on the likely ending while the last sound is still being read. If it was right, `finish` gets its answer sooner.
     func prepare() {
-        guard !raw.isEmpty, earlier.isEmpty, let input = ending()?.input else { return }
-        Task { _ = try? await tidy(input) }
+        guard !raw.isEmpty, earlier.isEmpty else { return }
+        let input = ending()?.input, now = text
+        Task {
+            if let input { _ = try? await tidy(input) } else { _ = await Brands.settle(now, rules) }
+        }
     }
 
     /// What the model still has to see, and what goes around its answer. Nil if there's nothing for it to do.
@@ -210,7 +216,7 @@ final class Composer {
 
     /// The finished text, once the speaker is done.
     func finish(_ words: String) async -> String {
-        var s = ended(await finished(words))
+        var s = await Brands.settle(ended(await finished(words)), rules)
         if isFormal { s = await Cleaner.formal(s, rules) }
         return makesParagraphs && earlier.isEmpty ? await broken(s) : s
     }

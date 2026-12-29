@@ -203,6 +203,18 @@ enum Brands {
     Walmart
     Costco
     IKEA
+    Walgreens
+    CVS
+    Kroger
+    Sephora
+    GameStop
+    Nordstrom
+    TJ Maxx = t j maxx
+    Barnes & Noble = barnes and noble
+    KFC
+    Popeyes
+    Panera
+    Dunkin' Donuts = dunkin donuts, dunkin' donuts
     Starbucks
     McDonald's = mcdonalds, mcdonald's
     Chick-fil-A = chick fil a, chickfila, chick filet
@@ -243,35 +255,76 @@ enum Brands {
     """
 
     /// Names that are also everyday words. Only the words around them can tell: what makes it a name when it comes before, and after.
-    private struct Mixed { let name: String; var before = ""; var after = ""; var not = "" }
+    private struct Mixed { let name: String; var kind = ""; var before = ""; var after = ""; var not = "" }
     private static let opens = "open(?: up)?|launch|install|download|reinstall|uninstall|delete the app|quit|restart|log(?:ged)? in ?to|sign(?:ed)? in ?to|switch to"
     private static let mixed: [Mixed] = [
-        .init(name: "Discord", before: "on|in my|my|our|your|the|in the|via|through|check|join", after: "servers?|channels?|calls?|messages?|accounts?|app|bots?|nitro|groups?|chats?|links?|invites?|usernames?|profile|mods?|dms?|notifications?", not: "between|among|in the|within|and (?:chaos|conflict|strife)"),
-        .init(name: "Slack", before: "on|via|through|check", after: "channels?|messages?|app|workspaces?|huddles?|accounts?|bots?|dms?|notifications?|threads?"),
-        .init(name: "Zoom", before: "on|via|over", after: "calls?|meetings?|links?|accounts?|app|backgrounds?"),
+        .init(name: "Discord", kind: "the chat app", before: "on|in my|my|our|your|the|in the|via|through|check|join", after: "servers?|channels?|calls?|messages?|accounts?|app|bots?|nitro|groups?|chats?|links?|invites?|usernames?|profile|mods?|dms?|notifications?", not: "between|among|in the|within|and (?:chaos|conflict|strife)"),
+        .init(name: "Slack", kind: "the work chat app", before: "on|via|through|check", after: "channels?|messages?|app|workspaces?|huddles?|accounts?|bots?|dms?|notifications?|threads?"),
+        .init(name: "Zoom", kind: "the video call app", before: "on|via|over", after: "calls?|meetings?|links?|accounts?|app|backgrounds?"),
         .init(name: "Teams", before: "microsoft|on|via", after: "calls?|meetings?|app", not: "of|that|with|who|and|in|at|for|to|from"),
-        .init(name: "Signal", before: "on|via", after: "app|chats?|groups?", not: "strength|from|to|that|and"),
-        .init(name: "Telegram", before: "on|via", after: "app|chats?|groups?|channels?|bots?"),
-        .init(name: "Messenger", before: "facebook|on|via", after: "app"),
-        .init(name: "Twitch", before: "on|via", after: "streams?|streamers?|chat|channels?|accounts?|app"),
-        .init(name: "Steam", before: "on", after: "decks?|accounts?|library|sales?|games?|store|wallet|workshop", not: "power|engines?|and|heat|cleaning"),
-        .init(name: "Notion", before: "on|in", after: "pages?|docs?|databases?|workspaces?|accounts?|templates?|app", not: "of|that"),
-        .init(name: "Target", before: "at|from|to|go to|going to|went to|run to|by", after: "runs?|gift cards?|stores?|app", not: "audience|date|practice|area|market|heart rate|weight|the|a|an|people|of|list|size|number|price"),
-        .init(name: "Apple", before: "from|at|by|for", after: "stores?|id|accounts?|intelligence|news|card|pencils?|support|silicon|vision pro|users?|products?|employees?", not: "juice|pie|pies|sauce|cider|trees?|picking|slices?|orchards?|cake|crisp|butter|and|or|a day"),
-        .init(name: "Chase", after: "bank|accounts?|app|cards?|sapphire"),
-        .init(name: "Visa", after: "gift cards?|debit|credit"),
-        .init(name: "Subway", before: "at|from", after: "sandwich(?:es)?|gift cards?|subs?", not: "stations?|stops?|cars?|lines?|trains?|tracks?|and|to|platform"),
+        .init(name: "Signal", kind: "the texting app", before: "on|via", after: "app|chats?|groups?", not: "strength|from|to|that|and"),
+        .init(name: "Telegram", kind: "the texting app", before: "on|via", after: "app|chats?|groups?|channels?|bots?"),
+        .init(name: "Messenger", kind: "the texting app", before: "facebook|on|via", after: "app"),
+        .init(name: "Twitch", kind: "the streaming site", before: "on|via", after: "streams?|streamers?|chat|channels?|accounts?|app"),
+        .init(name: "Steam", kind: "the game store", before: "on", after: "decks?|accounts?|library|sales?|games?|store|wallet|workshop", not: "power|engines?|and|heat|cleaning"),
+        .init(name: "Notion", kind: "the notes app", before: "on|in", after: "pages?|docs?|databases?|workspaces?|accounts?|templates?|app", not: "of|that"),
+        .init(name: "Target", kind: "the store", before: "at|from|to|go to|going to|went to|run to|by", after: "runs?|gift cards?|stores?|app", not: "audience|date|practice|area|market|heart rate|weight|the|a|an|people|of|list|size|number|price"),
+        .init(name: "Apple", kind: "the company", before: "from|at|by|for", after: "stores?|id|accounts?|intelligence|news|card|pencils?|support|silicon|vision pro|users?|products?|employees?", not: "juice|pie|pies|sauce|cider|trees?|picking|slices?|orchards?|cake|crisp|butter|and|or|a day"),
+        .init(name: "Chase", kind: "the bank", after: "bank|accounts?|app|cards?|sapphire"),
+        .init(name: "Visa", kind: "the credit card company", after: "gift cards?|debit|credit"),
+        .init(name: "Subway", kind: "the sandwich place", before: "at|from", after: "sandwich(?:es)?|gift cards?|subs?", not: "stations?|stops?|cars?|lines?|trains?|tracks?|and|to|platform"),
         .init(name: "Word", before: "microsoft", after: "docs?|documents?", not: "of|that|for|to|from"),
-        .init(name: "Excel", before: "microsoft", after: "sheets?|spreadsheets?|files?|formulas?|workbooks?", not: "at|in"),
-        .init(name: "Chrome", before: "google|on|in", after: "extensions?|tabs?|browser|windows?", not: "plated|finish|wheels|and|trim"),
-        .init(name: "Safari", after: "tabs?|extensions?|browser|windows?", not: "park|in|to|trip"),
-        .init(name: "Kindle", before: "my|on|amazon", after: "books?|unlimited|app|paperwhite", not: "the|a"),
+        .init(name: "Excel", kind: "the spreadsheet app", before: "microsoft", after: "sheets?|spreadsheets?|files?|formulas?|workbooks?", not: "at|in"),
+        .init(name: "Chrome", kind: "the browser", before: "google|on|in", after: "extensions?|tabs?|browser|windows?", not: "plated|finish|wheels|and|trim"),
+        .init(name: "Safari", kind: "the browser", after: "tabs?|extensions?|browser|windows?", not: "park|in|to|trip"),
+        .init(name: "Kindle", kind: "the e-reader", before: "my|on|amazon", after: "books?|unlimited|app|paperwhite", not: "the|a"),
+        // These go by the sentence alone.
+        .init(name: "Gap", kind: "the clothes store"),
+        .init(name: "Delta", kind: "the airline"),
+        .init(name: "Blender", kind: "the 3D modeling program"),
+        .init(name: "Unity", kind: "the program for making games"),
+        .init(name: "Indeed", kind: "the job site"),
+        .init(name: "Canvas", kind: "the school website"),
+        .init(name: "Amazon", kind: "the online store"),
+        .init(name: "Meta", kind: "the company"),
+        .init(name: "Threads", kind: "the social media app"),
+        .init(name: "Shell", kind: "the gas station"),
+        .init(name: "Square", kind: "the payment company"),
+        .init(name: "Stripe", kind: "the payment company"),
+        .init(name: "Oracle", kind: "the company"),
+        .init(name: "Audible", kind: "the audiobook app"),
+        .init(name: "Peacock", kind: "the streaming service"),
+        .init(name: "Discover", kind: "the credit card company"),
+        .init(name: "Southwest", kind: "the airline"),
+        .init(name: "Spirit", kind: "the airline"),
+        .init(name: "Cursor", kind: "the coding app"),
+        .init(name: "Gemini", kind: "the AI"),
+        .init(name: "Copilot", kind: "the AI"),
+        .init(name: "Perplexity", kind: "the AI search engine"),
+        .init(name: "Obsidian", kind: "the notes app"),
+        .init(name: "Sprite", kind: "the drink"),
+        .init(name: "Sonic", kind: "the fast food place or game character"),
+        .init(name: "Chipotle", kind: "the restaurant"),
+        .init(name: "Snap", kind: "the social media app"),
+        .init(name: "Alexa", kind: "the voice assistant"),
+        .init(name: "Bing", kind: "the search engine"),
+        .init(name: "Edge", kind: "the browser"),
+        .init(name: "Arc", kind: "the browser"),
+        .init(name: "Procreate", kind: "the drawing app"),
+        .init(name: "Illustrator", kind: "the Adobe program"),
+        .init(name: "Fidelity", kind: "the investment company"),
+        .init(name: "Dove", kind: "the soap brand"),
+        .init(name: "Tide", kind: "the laundry soap"),
+        .init(name: "Marvel", kind: "the superhero company"),
+        .init(name: "Prime", kind: "the Amazon service or drink"),
+        .init(name: "Ring", kind: "the doorbell camera company"),
+        .init(name: "Echo", kind: "the Amazon speaker"),
         .init(name: "LinkedIn", before: "on|my|your|via|update", after: "profiles?|accounts?|posts?|messages?|requests?", not: "the|a|this|that|my|your|our"),
         .init(name: "WhatsApp", before: "on|via|my", after: "messages?|groups?|calls?|chats?", not: "development|design"),
-        .init(name: "Best Buy", before: "at|from|to|to the", after: "gift cards?"),
-        .init(name: "Whole Foods", before: "at|from|to|by"),
+        .init(name: "Best Buy", kind: "the store", before: "at|from|to|to the", after: "gift cards?"),
+        .init(name: "Whole Foods", kind: "the store", before: "at|from|to|by"),
         .init(name: "FaceTime", after: "calls?|me|you|him|her|them|us|mom|dad|grandma|grandpa|link|audio", not: "with"),
-        .init(name: "Claude", before: "ask|asked|asking|tell|told|using|use|hey", after: "opus|sonnet|haiku"),
+        .init(name: "Claude", kind: "the AI", before: "ask|asked|asking|tell|told|using|use|hey", after: "opus|sonnet|haiku"),
     ]
     /// What else each can sound like.
     private static let sounds = ["Claude": "claude|cloud|clod|claud|clawed", "WhatsApp": "what['’]s ?app|whats ?app", "Best Buy": "best buy", "Whole Foods": "whole foods", "LinkedIn": "linked ?in", "FaceTime": "face ?time"]
@@ -328,5 +381,64 @@ enum Brands {
             if !m.after.isEmpty { s = Phrase.replace(edge + word + #"(\s+(?:"# + m.after + #"))\b"#, in: s) { m.name + $0[2] } }
         }
         return s
+    }
+
+    // MARK: Asking the model
+
+    private static let mark = "[A name, or an everyday word?]\n"
+    private static func question(_ heard: String, _ m: String, _ kind: String, _ sentence: String) -> String { mark + "“\(heard)” as in \(m), \(kind)?\n" + sentence }
+    private static let shots: [(String, String)] = [
+        ("target", "Target", "the store", "I left my card at target.", "name"), ("target", "Target", "the store", "They picked the wrong target.", "word"), ("cloud", "Claude", "the AI", "I told cloud to make it shorter.", "name"), ("cloud", "Claude", "the AI", "The cloud is blocking the sun.", "word"),
+        ("discord", "Discord", "the chat app", "She sent me a picture through discord.", "name"), ("discord", "Discord", "the chat app", "Money brings discord to a family.", "word"), ("apple", "Apple", "the company", "Apple is raising prices again.", "name"), ("apple", "Apple", "the company", "This apple is mushy.", "word"),
+        ("cloud", "Claude", "the AI", "Keep a copy in the cloud.", "word"), ("steam", "Steam", "the game store", "My steam has two hundred games.", "name"), ("shell", "Shell", "the gas station", "The egg shell cracked.", "word"), ("subway", "Subway", "the sandwich place", "Is subway still open?", "name"), ("subway", "Subway", "the sandwich place", "The subway smells weird.", "word"), ("ring", "Ring", "the doorbell camera company", "She lost her ring.", "word"),
+        ("slack", "Slack", "the work chat app", "Give me a little slack here.", "word"), ("slack", "Slack", "the work chat app", "Look at slack when you get a chance.", "name"), ("unity", "Unity", "the program for making games", "The song is about love and unity.", "word"), ("zoom", "Zoom", "the video call app", "This lens has an amazing zoom.", "word"),
+        ("delta", "Delta", "the airline", "We always fly delta.", "name"), ("excel", "Excel", "the spreadsheet app", "She excels at chess, and I excel at naps.", "word"),
+    ].map { (question($0.0, $0.1, $0.2, $0.3), $0.4) }
+
+    /// Names the rules weren't sure about, with where they are.
+    static func unsure(_ text: String) -> [(range: Range<String.Index>, name: String, kind: String)] {
+        var out: [(range: Range<String.Index>, name: String, kind: String)] = []
+        for m in mixed where !m.kind.isEmpty {
+            // "An apple" is never the company, and "the subway" is the train. But "the target near my house" is the store.
+            let some = m.name == "Zoom" ? #"(?<!\b(?:good|great|better|best|bad|optical|digital)\s)"# : #"(?<!\b(?:an?|each|every|another|two|three|one|no|any|this|that|which|what|some|more|much|enough|good|great|better|best|bad)\s)"#
+            let mine = ["Target", "Discord", "Claude", "Zoom"].contains(m.name) ? "" : #"(?<!\b(?:the|my|your|his|her|our|their|its|these|those)\s)"#
+            // "They had to chase him" is something people do.
+            let does = #"(?!(?<=\b(?:to|will|can|could|would|should|gonna|let['’]s|don['’]t|didn['’]t|i|we|they|you) \w{1,12})\s+(?:me|him|her|it|them|us|you|the|an?|my|your|his|their|our|in|out|past|up|down|off|away|back)\b)"#
+            guard let regex = try? NSRegularExpression(pattern: edge + some + mine + "(?:" + (sounds[m.name] ?? m.name.lowercased()) + ")" + stop + (["Chase", "Steam", "Excel", "Zoom", "Snap", "Echo", "Discover", "Signal", "Square", "Shell", "Procreate"].contains(m.name) ? does : ""), options: .caseInsensitive) else { continue }
+            for hit in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) { if let r = Range(hit.range, in: text), text[r] != m.name { out.append((r, m.name, m.kind)) } }
+        }
+        return out.sorted { $0.range.lowerBound < $1.range.lowerBound }
+    }
+
+    nonisolated(unsafe) private static var answers: [String: Bool] = [:]
+    /// The same question gets asked again while someone goes on talking, so the answers are kept.
+    private static func isName(_ ask: String, _ r: CleanRules) async -> Bool {
+        let key = Phrase.words(ask).map { Phrase.bare($0) }.joined(separator: " ")
+        if let known = lock.withLock({ answers[key] }) { return known }
+        guard let answer = try? await Thinker.shared.ask(Cleaner.prompt(r, more: shots) + [["role": "user", "content": ask]], longest: 4) else { return false }
+        let isIt = Phrase.bare(answer) == "name"
+        lock.withLock { if answers.count > 300 { answers = [:] }; answers[key] = isIt }
+        return isIt
+    }
+
+    /// "I went to target yesterday" is about the store, and "we hit our target" isn't. The model reads the sentence and says which.
+    static func settle(_ text: String, _ r: CleanRules) async -> String {
+        let all = unsure(text)
+        // A long text full of them isn't worth the wait.
+        guard !all.isEmpty, all.count <= 6 else { return text }
+        var out = text
+        for one in all.reversed() {
+            let start = text[..<one.range.lowerBound].range(of: #"[.!?\n]\s+(?=[^.!?\n]*$)"#, options: .regularExpression)?.upperBound ?? text.startIndex
+            let end = text[one.range.upperBound...].firstIndex { ".!?\n".contains($0) }.map { text[$0] == "\n" ? $0 : text.index(after: $0) } ?? text.endIndex
+            var from = start, to = end
+            // "I went to target, and we hit our target" has two different ones, so each gets only its own part.
+            if Phrase.words(String(text[start..<end])).count(where: { Phrase.bare($0) == Phrase.bare(text[one.range]) }) > 1 {
+                let parts = #"[,;]\s+|\s+(?=(?:and|but|so|because|then)\s)"#
+                if let cut = text.range(of: "(?:" + parts + ")(?!.*(?:" + parts + "))", options: .regularExpression, range: start..<one.range.lowerBound) { from = cut.upperBound }
+                if let cut = text.range(of: parts, options: .regularExpression, range: one.range.upperBound..<end) { to = cut.lowerBound }
+            }
+            if await isName(question(String(text[one.range]).lowercased(), one.name, one.kind, String(text[from..<to])), r) { out.replaceSubrange(one.range, with: one.name) }
+        }
+        return out
     }
 }

@@ -1,6 +1,6 @@
 ; The installer. It only installs for the person running it, so Windows never asks for an administrator.
 #ifndef Version
-  #define Version "1.6.1"
+  #define Version "1.7.0"
 #endif
 [Setup]
 AppId={{6C1C7C1B-5E0E-4C2E-9B63-3B1E5C0B7A11}
