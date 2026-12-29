@@ -195,6 +195,18 @@ Unreal Engine
 Walmart
 Costco
 IKEA
+Walgreens
+CVS
+Kroger
+Sephora
+GameStop
+Nordstrom
+TJ Maxx = t j maxx
+Barnes & Noble = barnes and noble
+KFC
+Popeyes
+Panera
+Dunkin' Donuts = dunkin donuts, dunkin' donuts
 Starbucks
 McDonald's = mcdonalds, mcdonald's
 Chick-fil-A = chick fil a, chickfila, chick filet

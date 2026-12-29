@@ -19,6 +19,7 @@ try {
         case "text": await TextCheck(args[1]); break;
         case "quotes": await QuotesCheck(args[1]); break;
         case "screen": await ScreenCheck(args[1]); break;
+        case "brands": await BrandsCheck(args[1]); break;
         case "edit": await EditCheck(args[1]); break;
         case "orders": await OrdersCheck(args[1]); break;
         case "learn": Learn(); break;
@@ -65,6 +66,12 @@ async Task ScreenCheck(string path) {
         total++; if (p[2].Split('|').Contains(got)) right++; else Console.WriteLine($"DIFF\n  said {p[0]}\n  want {p[2]}\n  got  {got}\n  maybe {maybes.Select(m => m.Heard + " → " + m.Word).Joined(", ")}; terms {Screen.Terms(p[1]).Joined(", ")}");
     }
     Done("screen");
+}
+
+async Task BrandsCheck(string path) {
+    await LanguageModel.Shared.Load(); await Cleaner.WarmUp(new());
+    foreach (var p in Lines(path)) { var got = await Brands.Settle(Brands.Fix(p[0]), new()); total++; if (p[1].Split('|').Contains(got)) right++; else Console.WriteLine($"DIFF\n  want {p[1]}\n  got  {got}"); }
+    Done("brands");
 }
 
 async Task EditCheck(string path) {

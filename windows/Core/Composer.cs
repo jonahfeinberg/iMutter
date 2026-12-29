@@ -7,7 +7,7 @@ public sealed class Composer(CleanRules rules) {
     public CleanRules Rules { get; } = rules;
     /// Text from the dictation just before this one, which edits may reach into.
     public string Earlier = "";
-    private string frozen = "", clean = "", raw = "", asked = "", guessed = "";
+    private string frozen = "", clean = "", raw = "", asked = "", guessed = "", named = "";
     private List<string> used = [];
     private Task? job; private CancellationTokenSource? stopJob;
     public bool IsBusy { get; private set; }
@@ -47,7 +47,10 @@ public sealed class Composer(CleanRules rules) {
         if (Quotes.IsOpen(tail)) return;
         if (!(quiet > 0.3 || Phrase.Words(tail).Count >= 14)) return;
         bool reaches = Cleaner.ReachesBack(tail);
-        if (NeedsModel(tail) || (reaches && Done != "" && NeedsModel(Phrase.Join(clean, tail)))) Ask(tail, reaches);
+        if (NeedsModel(tail) || (reaches && Done != "" && NeedsModel(Phrase.Join(clean, tail)))) { Ask(tail, reaches); return; }
+        // Words like "target" can be a name. Finding out during a pause means nobody waits for it at the end.
+        var now = Text;
+        if (quiet > 0.3 && now != named && Brands.Unsure(now).Count > 0) { named = now; _ = Brands.Settle(now, Rules); }
     }
 
     private void Ask(string tail, bool wide) {
@@ -102,8 +105,8 @@ public sealed class Composer(CleanRules rules) {
 
     /// Starts on the likely ending while the last sound is still being read. If it was right, `finish` gets its answer sooner.
     public void Prepare() {
-        if (raw == "" || Earlier != "" || Ending() is not { } end) return;
-        _ = TryTidy(end.Input);
+        if (raw == "" || Earlier != "") return;
+        if (Ending() is { } end) _ = TryTidy(end.Input); else _ = Brands.Settle(Text, Rules);
     }
 
     /// What the model still has to see, and what goes around its answer. Nil if there's nothing for it to do.
@@ -216,7 +219,7 @@ public sealed class Composer(CleanRules rules) {
 
     /// The finished text, once the speaker is done.
     public async Task<string> Finish(string words) {
-        var s = Ended(await Finished(words));
+        var s = await Brands.Settle(Ended(await Finished(words)), Rules);
         if (IsFormal) s = await Cleaner.Formal(s, Rules);
         return MakesParagraphs && Earlier == "" ? await Broken(s) : s;
     }
