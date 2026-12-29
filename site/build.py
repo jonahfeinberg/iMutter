@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Puts the shared top and bottom around each page in site/pages and writes site/public. Run: python3 site/build.py
+{{keys}} and {{computer}} say the right thing on a Mac or a PC, and so does anything inside class="mac" or class="pc".
 Reading pages also get a list of their sections, made from their h2 headings."""
 import pathlib, re
 root = pathlib.Path(__file__).parent
 frame = (root / "frame.html").read_text()
+both = {"keys": '<span class="mac"><kbd>fn</kbd> <kbd>space</kbd></span><span class="pc"><kbd>ctrl</kbd> <kbd>windows</kbd></span>',
+        "computer": '<span class="mac">Mac</span><span class="pc">PC</span>'}
 
 def with_contents(body):
     links = []
@@ -21,7 +24,7 @@ for page in sorted((root / "pages").glob("*.html")):
     info = dict(line.split(": ", 1) for line in head.splitlines())
     if info["kind"] == "read": body = with_contents(body)
     out = frame.replace("{{body}}", body.strip())
-    for key, value in info.items(): out = out.replace("{{" + key + "}}", value)
+    for key, value in (info | both).items(): out = out.replace("{{" + key + "}}", value)
     out = out.replace(f'href="{page.name}"', f'href="{page.name}" aria-current="page"')
     assert "{{" not in out, (page.name, re.findall(r"{{.*?}}", out))
     (root / "public" / page.name).write_text(out)

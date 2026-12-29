@@ -19,7 +19,7 @@
 <link rel="icon" type="image/png" href="img/favicon.png">
 <link rel="preload" href="fonts/funnel-display.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
-<script>document.documentElement.className = "js"</script>
+<script>document.documentElement.className = /Windows/.test(navigator.userAgent) ? "js win" : "js"</script>
 <script src="site.js" defer></script>
 </head>
 <body class="read">
@@ -81,7 +81,7 @@
   <div><dt>Downloading the models</dt><dd>Once, during setup</dd></div>
   <div><dt>Checking for updates</dt><dd>During setup, when iMutter opens, every day at 12, and when you click the button. You can turn off the ones it does by itself.</dd></div>
   <div><dt>Searching for something</dt><dd>Only when you ask. It opens in your browser, like if you typed it.</dd></div>
-  <div><dt>Transcribing a link</dt><dd>It downloads the sound. The transcribing happens on your Mac.</dd></div>
+  <div><dt>Transcribing a link</dt><dd>It downloads the sound. The transcribing happens on your <span class="mac">Mac</span><span class="pc">PC</span>.</dd></div>
 </dl>
 <p>Everything is stored locally; there’s no funny tracking here! :)</p>
 <p>While you talk, iMutter looks at the app you’re in, so it can spell the names on your screen. It forgets them when you’re done, and you can turn it off in Settings, under Cleanup.</p>

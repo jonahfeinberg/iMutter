@@ -162,10 +162,10 @@ if (sounds) {
   }
 }
 
-// The newest version and its size, straight from GitHub. Without an answer, the page just doesn't name a version.
-const version = $("[data-version]"), size = $("[data-size]")
+// The newest version and the sizes, straight from GitHub. Without an answer, the page just doesn't name a version.
+const version = $("[data-version]")
 if (version) fetch("https://api.github.com/repos/jonahfeinberg/iMutter/releases/latest").then(r => r.ok ? r.json() : null).then(release => {
-  const number = /^v?(\d+(?:\.\d+)*)$/.exec(release?.tag_name ?? "")?.[1], file = release?.assets?.find(a => a.name === "iMutter.zip")
+  const number = /^v?(\d+(?:\.\d+)*)$/.exec(release?.tag_name ?? "")?.[1]
   if (number) version.textContent = " " + number
-  if (file?.size) size.textContent = Math.round(file.size / 1048576) + " MB"
+  $$("[data-size]").forEach(size => { const file = release?.assets?.find(a => a.name === size.dataset.size); if (file?.size) size.textContent = Math.round(file.size / 1048576) + " MB" })
 }).catch(() => {})

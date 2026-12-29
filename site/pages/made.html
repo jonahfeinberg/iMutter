@@ -1,5 +1,5 @@
 title: How iMutter was made
-about: How Jonah Feinberg made iMutter, a free Mac dictation app.
+about: How Jonah Feinberg made iMutter, a free dictation app for Mac and Windows.
 SCORE: 559 of 559
 kind: read
 ---
@@ -48,11 +48,12 @@ kind: read
 
 <h2 id="credits">Credits</h2>
 <p class="big">Made by <a href="https://jonahfeinberg.com">Jonah Feinberg</a></p>
-<p>I built it in Swift with help from Claude Code. It also uses:</p>
+<p>I built it with help from Claude Code. The Mac one is in Swift, and the Windows one is in C#. It also uses:</p>
 <dl class="say">
   <div><dt><a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2">Parakeet</a> by NVIDIA</dt><dd>Hears you</dd></div>
   <div><dt><a href="https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf">Gemma</a> by Google</dt><dd>Understands you</dd></div>
-  <div><dt><a href="https://github.com/FluidInference/FluidAudio">FluidAudio</a> by FluidInference</dt><dd>Runs Parakeet</dd></div>
+  <div><dt><a href="https://github.com/FluidInference/FluidAudio">FluidAudio</a> by FluidInference</dt><dd>Runs Parakeet on a Mac</dd></div>
+  <div><dt><a href="https://github.com/k2-fsa/sherpa-onnx">sherpa-onnx</a> by k2-fsa</dt><dd>Runs Parakeet on Windows</dd></div>
   <div><dt><a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a> by ggml</dt><dd>Runs Gemma</dd></div>
   <div><dt><a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a></dt><dd>Gets the sound from video links, if you let it</dd></div>
 </dl>

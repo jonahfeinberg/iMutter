@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>iMutter: you mutter, it gets typed</title>
-<meta name="description" content="Free Mac dictation by Jonah Feinberg. Hold Fn and Space, talk, and iMutter types it, fixes it when you change your mind, and even does stuff for you. Everything runs locally!">
+<meta name="description" content="Free dictation for Mac and Windows by Jonah Feinberg. Hold two keys, talk, and iMutter types it, fixes it when you change your mind, and even does stuff for you. Everything runs locally!">
 <meta name="author" content="Jonah Feinberg">
 <meta name="theme-color" content="#ffffff">
 <meta property="og:title" content="iMutter: you mutter, it gets typed">
-<meta property="og:description" content="Free Mac dictation by Jonah Feinberg. Hold Fn and Space, talk, and iMutter types it, fixes it when you change your mind, and even does stuff for you. Everything runs locally!">
+<meta property="og:description" content="Free dictation for Mac and Windows by Jonah Feinberg. Hold two keys, talk, and iMutter types it, fixes it when you change your mind, and even does stuff for you. Everything runs locally!">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="iMutter">
 <meta property="og:image" content="https://imutter.jonahfeinberg.com/img/share.png">
@@ -19,7 +19,7 @@
 <link rel="icon" type="image/png" href="img/favicon.png">
 <link rel="preload" href="fonts/funnel-display.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
-<script>document.documentElement.className = "js"</script>
+<script>document.documentElement.className = /Windows/.test(navigator.userAgent) ? "js win" : "js"</script>
 <script src="site.js" defer></script>
 </head>
 <body class="home">
@@ -37,8 +37,8 @@
 </header>
 <main id="main">
 <section class="part hero">
-  <div class="copy"><h1>You mutter, it gets typed!</h1><p>Hold <kbd>fn</kbd> <kbd>space</kbd> in any app and talk. It types when you pause, and fixes it if you change your mind. Everything runs locally!</p>
-  <div class="act"><a class="button" href="#download">Download for Mac</a><span>Free, by <a href="https://jonahfeinberg.com">Jonah Feinberg</a></span></div>
+  <div class="copy"><h1>You mutter, it gets typed!</h1><p>Hold <span class="mac"><kbd>fn</kbd> <kbd>space</kbd></span><span class="pc"><kbd>ctrl</kbd> <kbd>windows</kbd></span> in any app and talk. It types when you pause, and fixes it if you change your mind. Everything runs locally!</p>
+  <div class="act"><a class="button" href="#download">Download for <span class="mac">Mac</span><span class="pc">PC</span></a><span>Free, by <a href="https://jonahfeinberg.com">Jonah Feinberg</a></span></div>
   <p class="sr">Say “um, let’s meet Tuesday, wait, I meant Thursday”, and it types “Let’s meet Thursday.”</p>
   <div class="typed" aria-hidden="true"><small>What gets typed</small><div></div></div></div>
   <div class="slot" data-talk="hero"></div>
@@ -46,7 +46,7 @@
 
 <section class="part" id="keys">
   <div class="copy"><h2>Hold two keys, talk, let go. That’s pretty much it!</h2>
-  <dl class="say"><div><dt>Hold <kbd>fn</kbd> <kbd>space</kbd></dt><dd>Talk. It types when you pause, or when you let go.</dd></div><div><dt>Tap them twice</dt><dd>Talk hands-free. Tap again to stop.</dd></div><div><dt>Press <kbd>esc</kbd></dt><dd>Never mind. Takes it all back.</dd></div></dl></div>
+  <dl class="say"><div><dt>Hold <span class="mac"><kbd>fn</kbd> <kbd>space</kbd></span><span class="pc"><kbd>ctrl</kbd> <kbd>windows</kbd></span></dt><dd>Talk. It types when you pause, or when you let go.</dd></div><div><dt>Tap them twice</dt><dd>Talk hands-free. Tap again to stop.</dd></div><div><dt>Press <kbd>esc</kbd></dt><dd>Never mind. Takes it all back.</dd></div></dl></div>
   <div class="slot" data-talk="testing, testing, one two three"></div>
 </section>
 
@@ -76,19 +76,20 @@
 <section class="part yours">
   <div class="copy"><h2>Make it yours</h2><p>There are a LOT of settings, but you don’t have to touch any of them.</p></div>
   <div class="slot" data-talk="running late"></div>
-  <div class="wide"><ul><li><b>Your keys</b>Don’t like Fn + Space? Change it!</li><li><b>Your side</b>It slides out of the right, left, or top. Or hide it!</li><li><b>Your names</b>Fix one once, and it remembers.</li><li><b>Your shortcuts</b>Say “running late”, and it types the whole message.</li><li><b>Your commands</b>Say “homework time”, and it opens everything you need.</li></ul><img src="img/general.webp" width="1840" height="1360" alt="iMutter’s General settings, showing the talk keys and a choice of white, dark, or matching your Mac." loading="lazy"></div>
+  <div class="wide"><ul><li><b>Your keys</b>Don’t like <span class="mac">Fn + Space</span><span class="pc">Ctrl + Windows</span>? Change it!</li><li><b>Your side</b>It slides out of the right, left, or top. Or hide it!</li><li><b>Your names</b>Fix one once, and it remembers.</li><li><b>Your shortcuts</b>Say “running late”, and it types the whole message.</li><li><b>Your commands</b>Say “homework time”, and it opens everything you need.</li></ul><img src="img/general.webp" width="1840" height="1360" alt="iMutter’s General settings, showing the talk keys and a choice of white, dark, or matching your Mac." loading="lazy"></div>
 </section>
 
 <div class="night" data-full>
 <section id="open">
-  <h2>Your voice never leaves your Mac.</h2>
+  <h2>Your voice never leaves your computer.</h2>
   <div class="cols"><div><h3>Private</h3><p>Everything is stored locally; there’s no funny tracking here!&nbsp;:) It only goes online during setup, to check for updates, and when you ask it to look something up or transcribe a link.</p></div><div><h3>Open source</h3><p>Don’t believe me? <a href="https://github.com/jonahfeinberg/iMutter">Read the code!</a> You can use it, change it, and share it. Just keep my copyright and the license with it.</p></div></div>
 </section>
 <section class="get" id="download">
-  <div><h2>Get iMutter<span data-version></span></h2><p>It’s free! You need an Apple silicon Mac, macOS 27, and 6+ GB of space. 16+ GB of memory is best.</p></div>
-  <div><p class="act"><a class="button" href="https://github.com/jonahfeinberg/iMutter/releases/latest/download/iMutter.zip">Download iMutter</a> <span data-size>24 MB</span></p>
-  <p class="onphone">It’s a Mac app, so open this page on your Mac to get it.</p>
-  <p>Your Mac will ask if you’re sure. Click Open. <a href="use.html#install">Need help?</a></p></div>
+  <div><h2>Get iMutter<span data-version></span></h2><p>It’s free! On a Mac, you need Apple silicon and macOS 27. On a PC, you need Windows 10 or 11, and a graphics card makes it a lot faster. Either way, have ~7 GB of space, and 16+ GB of memory is best.</p></div>
+  <div><div class="gets"><p class="act"><a class="button" href="https://github.com/jonahfeinberg/iMutter/releases/latest/download/iMutter.zip">Download for Mac</a> <span data-size="iMutter.zip">24 MB</span></p>
+  <p class="act"><a class="button" href="https://github.com/jonahfeinberg/iMutter/releases/latest/download/iMutter-Setup.exe">Download for Windows</a> <span data-size="iMutter-Setup.exe">74 MB</span></p></div>
+  <p class="onphone">It’s for computers, so open this page on yours to get it.</p>
+  <p><span class="mac">Your Mac will ask if you’re sure. Click Open.</span><span class="pc">Windows doesn’t know me yet, so click More info, then Run anyway. The Windows version is new, so expect a few bugs!</span> <a href="use.html#install">Need help?</a></p></div>
 </section>
 </div>
 </main>

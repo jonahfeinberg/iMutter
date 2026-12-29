@@ -19,7 +19,7 @@
 <link rel="icon" type="image/png" href="img/favicon.png">
 <link rel="preload" href="fonts/funnel-display.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
-<script>document.documentElement.className = "js"</script>
+<script>document.documentElement.className = /Windows/.test(navigator.userAgent) ? "js win" : "js"</script>
 <script src="site.js" defer></script>
 </head>
 <body class="read">
@@ -41,9 +41,9 @@
   <div class="slot" data-talk="testing, testing, one two three"></div>
 </section>
 <div class="page">
-<nav class="contents" aria-label="On this page"><ul><li><a href="#install">Install it</a></li><li><a href="#the-keys">The keys</a></li><li><a href="#the-black-shape">The black shape</a></li><li><a href="#things-to-say">Things to say</a></li><li><a href="#do">Things it can do</a></li><li><a href="#make-your-own-commands">Make your own commands</a></li><li><a href="#transcribe-a-video-or-recording">Transcribe a video or recording</a></li><li><a href="#if-its-not-working">If it’s not working</a></li><li><a href="#build-it-yourself">Build it yourself!</a></li></ul></nav>
+<nav class="contents" aria-label="On this page"><ul><li><a href="#install">Install it on a Mac</a></li><li><a href="#install-it-on-windows">Install it on Windows</a></li><li><a href="#the-keys">The keys</a></li><li><a href="#the-black-shape">The black shape</a></li><li><a href="#things-to-say">Things to say</a></li><li><a href="#do">Things it can do</a></li><li><a href="#make-your-own-commands">Make your own commands</a></li><li><a href="#transcribe-a-video-or-recording">Transcribe a video or recording</a></li><li><a href="#if-its-not-working">If it’s not working</a></li><li><a href="#build-it-yourself">Build it yourself!</a></li></ul></nav>
 <div class="body">
-<h2 id="install">Install it</h2>
+<h2 id="install">Install it on a Mac</h2>
 <ol class="steps">
   <li><a href="index.html#download">Download it</a> and open the zip. If Chrome blocks it, that’s because the app is new. Open Chrome’s downloads list to keep it.</li>
   <li>Open iMutter. Your Mac will ask if you’re sure. Click <b>Open</b>.</li>
@@ -52,17 +52,27 @@
 </ol>
 <p>Apple checked it for malware, but YOU can check it too! <a href="https://github.com/jonahfeinberg/iMutter">Read the code.</a></p>
 
+<h2 id="install-it-on-windows">Install it on Windows</h2>
+<ol class="steps">
+  <li><a href="index.html#download">Download it</a> and open <b>iMutter-Setup.exe</b>. If your browser blocks it, open its downloads list to keep it.</li>
+  <li>Windows doesn’t know me yet, so it says “Windows protected your PC”. Click <b>More info</b>, then <b>Run anyway</b>.</li>
+  <li>Go through the setup. It downloads ~6 GB here too!</li>
+</ol>
+<p>The Windows version is new, so expect a few bugs (sorry in advance!). If you find one, <a href="https://github.com/jonahfeinberg/iMutter/issues">tell me</a>.</p>
+
 <h2 id="the-keys">The keys</h2>
-<div class="board" role="img" aria-label="The bottom row of a Mac keyboard, with fn and space held down.">
+<div class="board mac" role="img" aria-label="The bottom row of a Mac keyboard, with fn and space held down.">
   <span class="on">fn</span><span>control</span><span>option</span><span>command</span><span class="on space">space</span><span>command</span><span>option</span>
 </div>
 <dl class="say">
-  <div><dt>Hold <kbd>fn</kbd> <kbd>space</kbd></dt><dd>Talk. It types when you pause, or when you let go.</dd></div>
+  <div><dt>Hold <span class="mac"><kbd>fn</kbd> <kbd>space</kbd></span><span class="pc"><kbd>ctrl</kbd> <kbd>windows</kbd></span></dt><dd>Talk. It types when you pause, or when you let go.</dd></div>
   <div><dt>Tap them twice</dt><dd>Talk hands-free. Tap again to stop.</dd></div>
   <div><dt>Add <kbd>shift</kbd></dt><dd>Types exactly what you say, ums and all.</dd></div>
   <div><dt>Press <kbd>esc</kbd></dt><dd>Never mind. Takes it all back.</dd></div>
 </dl>
-<p>Want to hold just <kbd>fn</kbd>? Pick new keys in Settings, under General.</p>
+<p class="mac">On a PC, it’s <kbd>ctrl</kbd> <kbd>windows</kbd> instead.</p>
+<p class="pc">On a Mac, it’s <kbd>fn</kbd> <kbd>space</kbd> instead.</p>
+<p>Want different ones? Pick new keys in Settings, under General.</p>
 
 <h2 id="the-black-shape">The black shape</h2>
 <p>It slides out of the side of your screen while you talk. Click it to open iMutter! You can move it to the left or top, or hide it, in Settings, under On screen.</p>
@@ -94,7 +104,7 @@
   <div><dt>“Search for whale facts”</dt><dd>Also “open Chrome and search for shoes” and “search YouTube for guitar lessons”</dd></div>
   <div><dt>“What’s 18% of 42?”</dt><dd>7.56. Then say “what was that plus 5?”, and it remembers! “Type the answer” types it.</dd></div>
   <div><dt>“Set a pasta timer for 8 minutes”</dt><dd>Also “how much time is left?” and “stop the timer”</dd></div>
-  <div><dt>“Remind me to call Mom at 5”</dt><dd>Goes in your Reminders app, so it’s on your phone too</dd></div>
+  <div><dt>“Remind me to call Mom at 5”</dt><dd><span class="mac">Goes in your Reminders app, so it’s on your phone too</span><span class="pc">iMutter pops up and reminds you</span></dd></div>
   <div><dt>“Next song”</dt><dd>Also “pause”, “turn it up” and “set the volume to 30%”</dd></div>
   <div><dt>“Start the timer”</dt><dd>Clicks the Start button, if you have a timer on your screen. Works for other buttons too, like “skip the ad”.</dd></div>
   <div><dt>“Click Sign in”</dt><dd>Clicks it. For risky ones like “Delete account”, you have to say the whole name.</dd></div>
@@ -103,25 +113,26 @@
 <p>Don’t want an assistant? Turn it off during setup or in Settings, under Assistant. Then it only types.</p>
 
 <h2 id="make-your-own-commands">Make your own commands</h2>
-<p>Go to Settings, then Assistant, and click <b>Make one</b>. Pick what you’ll say, then add what should happen. It can open apps and websites, do anything on the list above, and run Shortcuts.</p>
+<p>Go to Settings, then Assistant, and click <b>Make one</b>. Pick what you’ll say, then add what should happen. It can open apps and websites, and do anything on the list above. <span class="mac">It can run Shortcuts too.</span></p>
 <p>So “homework time” could open your docs, pause your music, and go full screen!</p>
 
 <h2 id="transcribe-a-video-or-recording">Transcribe a video or recording</h2>
 <p>Drag a file or a link to where the black shape comes out, and drop it on there. That’s it!</p>
-<p>If you’re watching a video in your browser, push your mouse against that side of the screen, and click <b>Transcribe this video</b>. (Or say “transcribe the video I’m watching”.) You can also paste a link: click iMutter in your menu bar, then <b>Transcribe a file or link…</b>. It’s a tab in Settings too, and there’s a button to stop.</p>
-<p>Files stay on your Mac. For sites like YouTube and Vimeo, iMutter asks if it can download yt-dlp (it’s free, and lots of people use it). It gets the sound, and your Mac does the rest.</p>
+<p>If you’re watching a video in your browser, push your mouse against that side of the screen, and click <b>Transcribe this video</b>. (Or say “transcribe the video I’m watching”.) You can also paste a link: click iMutter <span class="mac">in your menu bar</span><span class="pc">next to the clock</span>, then <b>Transcribe a file or link…</b>. It’s a tab in Settings too, and there’s a button to stop.</p>
+<p>Files stay on your <span class="mac">Mac</span><span class="pc">PC</span>. For sites like YouTube and Vimeo, iMutter asks if it can download yt-dlp (it’s free, and lots of people use it). It gets the sound, and your <span class="mac">Mac</span><span class="pc">PC</span> does the rest.</p>
 
 <h2 id="if-its-not-working">If it’s not working</h2>
 <div class="help">
-  <details><summary>Nothing happens when I hold the keys</summary><p>Go to System Settings, Privacy &amp; Security, Accessibility. Turn iMutter off and on again.</p></details>
+  <details><summary>Nothing happens when I hold the keys</summary><p class="mac">Go to System Settings, Privacy &amp; Security, Accessibility. Turn iMutter off and on again.</p><p class="pc">Look for iMutter next to the clock. If it’s not there, open it from the Start menu. It can’t type into apps that run as administrator.</p></details>
   <details><summary>It’s slow the first time</summary><p>It frees up memory after 10 minutes of not talking, so it has to load again. You can change that in Settings, under Models.</p></details>
   <details><summary>It keeps spelling a name wrong</summary><p>Add it in Settings, under Names &amp; words. Or just fix it by hand and it’ll remember.</p></details>
-  <details><summary>How do I delete it?</summary><p>Go to Settings, then General, and click <b>Uninstall</b>. It deletes the models and puts the app in the Trash. If you only drag the app to the Trash, the models stay behind. They’re in your Library folder, in Application Support, in a folder called iMutter.</p></details>
+  <details><summary>The models take up a lot of space</summary><p>Go to Settings, then Models, and click <b>Remove</b>. You can download them again whenever you want.</p></details>
+  <details><summary>How do I delete it?</summary><p class="pc">Uninstall it like any other app, in Windows Settings, under Apps. The models go with it.</p><p class="mac">Go to Settings, then General, and click <b>Uninstall</b>. It deletes the models and puts the app in the Trash. If you only drag the app to the Trash, the models stay behind. They’re in your Library folder, in Application Support, in a folder called iMutter.</p></details>
 </div>
 <p>Something else? <a href="https://github.com/jonahfeinberg/iMutter/issues">Tell me on GitHub.</a></p>
 
 <h2 id="build-it-yourself">Build it yourself!</h2>
-<p>You need Xcode 27 and Homebrew.</p>
+<p>For the Mac one, you need Xcode 27 and Homebrew. The Windows one has <a href="https://github.com/jonahfeinberg/iMutter/tree/main/windows">its own steps</a>.</p>
 <pre tabindex="0" aria-label="Commands to build iMutter"><code>git clone https://github.com/jonahfeinberg/iMutter
 cd iMutter
 brew install llama.cpp
