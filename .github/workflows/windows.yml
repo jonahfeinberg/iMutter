@@ -61,7 +61,7 @@ jobs:
           mkdir sounds
           Add-Type -AssemblyName System.Speech
           $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
-          foreach ($p in @{ meet = "Let's meet on Thursday at the library."; folder = "Please bring the blue folder with you."; newline = "What is eighteen percent of forty two?" }.GetEnumerator()) { $s.SetOutputToWaveFile("$pwd\sounds\$($p.Key).wav"); $s.Speak($p.Value) }
+          foreach ($p in @{ meet = "Let's meet on Thursday at the library."; folder = "Please bring the blue folder with you."; newline = "What is eighteen percent of forty two?"; first1 = "Open Claude."; first2 = "Open Discord."; first3 = "Are you coming tonight?"; first4 = "Open Spotify." }.GetEnumerator()) { $s.SetOutputToWaveFile("$pwd\sounds\$($p.Key).wav"); $s.Speak($p.Value) }
           $s.SetOutputToWaveFile("$pwd\sounds\me.wav"); $s.Speak("Hello there. This is how I sound when I talk about my day. In the morning I walked to the store and bought some bread, two apples, and a small bottle of milk. After that I met a friend by the river, and we talked about the trip we want to take next summer. It was warm outside, so we stayed for a while and watched the boats.")
           $s.SetOutputToWaveFile("$pwd\sounds\song.wav"); 1..4 | ForEach-Object { $s.Speak("La la la, this is a very long song about whales, and it goes on and on until somebody stops it.") }
           $s.GetInstalledVoices() | ForEach-Object { $_.VoiceInfo.Name }

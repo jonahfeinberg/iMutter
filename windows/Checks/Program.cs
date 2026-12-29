@@ -197,6 +197,11 @@ void Parts() {
     foreach (var (said, before, want) in Cases.Wanted) Same($"wanted “{said}”", Orders.Wanted(said, new() { Before = before }) is { } w ? w.IsAction ? w.Name : "just a name" : "none", want);
     Same("skip the ad", Clicking.Choose(Orders.ReadPress("skip the ad", new())!, [new(["Skip"], Role.Button), new(["Skip navigation"], Role.Button)], []), 0);
     Same("press in a chat", Orders.ReadPress("start the timer", new() { IsChat = true }) == null, true);
+    // Names of apps, sites and companies.
+    foreach (var (said, want) in Cases.Brands) { Same("name in: " + said, Brands.Fix(said), want); Same("name twice in: " + said, Brands.Fix(Brands.Fix(said)), want); }
+    Brands.Add(["Notes", "Mail", "Home", "Preview", "Audacity", "Tailscale", "Modrinth", "Font Book", "Wispr Flow", "ProtonVPN", "Toast"]);
+    foreach (var (said, want) in new[] { ("open tailscale", "open Tailscale"), ("the wispr flow app", "the Wispr Flow app"), ("I took notes about toast at home.", "I took notes about toast at home."), ("open proton vpn", "open ProtonVPN"), ("use protonvpn", "use ProtonVPN") }) Same("installed: " + said, Brands.Fix(said), want);
+    foreach (var (fuller, text, want) in new[] { ("Open Claude.", "Claude.", true), ("Open clod", "Claude.", true), ("Undo.", "Do.", true), ("Mm-hmm. Hello there.", "Hello there.", false), ("Yeah, open Claude.", "Open Claude.", false), ("Hello there.", "Hello there.", false), ("The big red dog ran.", "See you at eight.", false), ("Are you coming tonight?", "Coming tonight.", true) }) Same("first word of: " + fuller, LiveListener.HasFirstWord(fuller, text), want);
     foreach (var (said, want) in Cases.Docs) Same($"Google Docs “{said}”", Clicking.Decide(said, Cases.DocsHome).GetAwaiter().GetResult() is var (i, _) ? Clicking.Label(Cases.DocsHome[i]) : "none", want);
     Done("parts");
 }

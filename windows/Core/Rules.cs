@@ -187,7 +187,7 @@ public static class Rules {
 
     /// What was heard, with the things only the exact words can tell sorted out before any cleaning.
     public static string Heard(string text, Choices c, Place place, bool literal = false) {
-        var s = Phrases.Fix(Been(text, c, place), c.Phrases);
+        var s = Phrases.Fix(Brands.Fix(Been(text, c, place)), c.Phrases);
         return literal ? s : Emoji(Addresses(Spoken.Ends(Marks(s))), true);
     }
 
@@ -228,7 +228,7 @@ public static class Rules {
     }
 
     public static string FixNames(string text, Choices c, Place place) {
-        var s = Phrases.Fix(text, c.Phrases);
+        var s = Phrases.Fix(Brands.Fix(text), c.Phrases);
         foreach (var known in c.Words) {
             foreach (var heard in known.HeardAs.Where(h => h != "")) s = Phrase.Replace(@"\b" + Regex.Escape(heard) + @"\b", s, _ => known.Word);
             // Same letters, wrong capitals.

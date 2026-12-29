@@ -158,6 +158,7 @@ sealed class Dictation {
         Field = made;
         Heading = made.Selection.Length is > 0 and < 4000 && !isLiteral ? "Change the selected text" : "";
         around = new();
+        Brands.Add(Apps.All.Select(a => a.Name));
         if (!Choices.DoesOrders || isLiteral) return;
         var sum = Actions.LastSum;
         around = new() {

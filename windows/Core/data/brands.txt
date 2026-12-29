@@ -1,0 +1,234 @@
+ChatGPT = chat g p t, chat g.p.t., chat gbt, chat gtp, chat gpd, chat jpt, chad gpt, chachi pt, chatty pt
+GPT
+OpenAI = open a i, open a.i.
+Claude Code = cloud code, clod code, claud code, clawed code
+Anthropic
+Claude = claud
+GitHub Copilot
+Midjourney = mid journey
+DeepSeek
+Ollama = o llama
+Perplexity AI
+ElevenLabs
+NVIDIA = in vidia, envidia, n vidia
+PyTorch = pie torch
+TensorFlow
+YouTube
+YouTube Music
+YouTube Shorts
+TikTok = tick tok, tic tok
+Instagram
+Facebook = face book
+Snapchat = snap chat
+WhatsApp
+!LinkedIn
+!iMessage
+!FaceTime
+Reddit
+Pinterest
+Tumblr
+Quora
+!BeReal
+Duolingo = duo lingo
+Netflix
+Hulu
+Disney
+Disney Plus
+HBO Max
+Crunchyroll = crunchy roll
+Spotify
+SoundCloud
+Bandcamp
+Shazam
+Letterboxd
+Goodreads
+IMDb = i m d b
+Roku
+Chromecast
+Gmail = g mail
+Google Docs
+Google Doc
+Google Drive
+Google Slides
+Google Sheets
+Google Maps
+Google Calendar
+Google Classroom
+Google Meet
+Google Translate
+Google Photos
+Google Chrome
+Google Earth
+Google Play
+Android
+Microsoft
+Microsoft Word
+Microsoft Excel
+Microsoft Teams
+Microsoft Edge
+PowerPoint
+!OneDrive
+!OneNote
+!SharePoint
+!Firefox
+DuckDuckGo
+Wikipedia
+Stack Overflow
+GitHub
+GitLab
+VS Code = v s code
+Visual Studio Code
+Xcode = x code
+JavaScript
+!TypeScript
+Node.js = node js
+Kubernetes
+Linux
+Ubuntu
+MongoDB
+MySQL
+PostgreSQL
+SQLite
+Supabase
+Firebase
+Vercel
+Netlify
+Cloudflare
+Raspberry Pi
+Arduino
+iPhone
+iPad
+iMac
+iPod
+iCloud
+iTunes
+iMovie
+iOS
+macOS
+MacBook
+MacBook Pro
+MacBook Air
+Mac Mini
+AirPods
+AirPod
+AirTag
+!AirDrop
+!AirPlay
+!CarPlay
+Apple Music
+Apple TV
+Apple Pay
+Apple Watch
+Apple Maps
+GarageBand
+Final Cut Pro
+Logic Pro
+App Store
+Photoshop
+Lightroom
+Premiere Pro
+DaVinci Resolve
+CapCut
+Figma
+Canva
+!Dropbox
+Evernote
+Trello
+Asana
+Jira
+Airtable
+Zapier
+Grammarly
+WordPress
+!Squarespace
+Wix
+Webflow
+Shopify
+Etsy
+eBay
+Kickstarter
+GoFundMe
+Patreon
+Substack
+Mailchimp
+HubSpot
+Salesforce
+DocuSign
+TurboTax
+!QuickBooks
+PayPal
+Venmo
+Zelle
+Cash App
+Coinbase
+!Robinhood
+!1Password
+Bitwarden
+NordVPN
+Khan Academy
+Quizlet
+Kahoot
+Blooket
+Gimkit
+Schoology
+Roblox
+Minecraft = mine craft
+Fortnite = fort nite
+Valorant
+Overwatch
+Rocket League
+League of Legends
+Call of Duty
+Grand Theft Auto
+Geometry Dash
+Clash Royale
+Clash of Clans
+Brawl Stars
+Genshin Impact
+Mario Kart
+Nintendo
+Nintendo Switch
+Pokémon = pokemon
+PlayStation
+Xbox = x box
+Unreal Engine
+Walmart
+Costco
+IKEA
+Starbucks
+McDonald's = mcdonalds, mcdonald's
+Chick-fil-A = chick fil a, chickfila, chick filet
+Taco Bell
+Burger King
+Trader Joe's = trader joes, trader joe's
+Home Depot
+DoorDash
+Uber
+Uber Eats
+Lyft
+Grubhub
+Instacart
+Airbnb = air b n b, air bnb, air b and b
+Zillow
+FedEx = fed ex
+USPS
+Nike
+Adidas
+Lego
+Tesla
+SpaceX
+Toyota
+Honda
+Hyundai
+Subaru
+Volkswagen
+Porsche
+BMW
+ESPN
+NBA
+NFL
+MLB
+NHL
+BBC
+CNN
+NASA

@@ -39,6 +39,19 @@ public static class Echo {
         return left;
     }
 
+    /// True if there's nothing in a recording but the sound.
+    public static bool IsAlone(float[] sound, float[] heard) {
+        int count = Math.Min(heard.Length, Reach(sound));
+        if (count <= frame * 4 || sound.Length <= taps || Place(sound, heard.AsSpan(0, count)) is not (int at, > 0.3f)) return false;
+        int from = at - taps / 4;
+        var clean = new float[count];
+        for (int i = 0; i < sound.Length; i++) if (i + from >= 0 && i + from < count) clean[i + from] = sound[i];
+        var echo = Shaped(clean, heard.AsSpan(0, count)); var left = (float[])heard.Clone();
+        for (int i = 0; i < count; i++) left[i] -= echo[i];
+        // The very start still has echoes from before the microphone was on.
+        return Levels(left).Skip(3).DefaultIfEmpty(0).Max() < Math.Max(0.004f, Levels(heard.AsSpan(0, count)).DefaultIfEmpty(0).Max() * 0.15f);
+    }
+
     /// Where the sound begins in the recording (before zero if it began first), and how alike they are there.
     private static (int, float)? Place(float[] sound, ReadOnlySpan<float> heard) {
         (int At, float Alike)? best = null;

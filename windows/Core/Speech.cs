@@ -104,13 +104,15 @@ public sealed class LiveListener {
     /// Nothing but little noises.
     public const string Hums = @"^\W*((mm+|m+-?h*m+|hm+|uh+|um+|yeah|oh)\W*)*$";
     /// The start sound, while it can still be in what the microphone hears.
-    private float[]? chime;
+    private float[]? chime; private readonly float[] sound;
     /// What it sounded like with the start sound still in it.
     private float[] original = [];
+    /// The same, with everything after it too. Only until it's clear which one to go by.
+    private List<float>? untouched;
 
     /// `early` is sound from before this started listening.
     public LiveListener(bool boost = true, float[]? chime = null, float[]? early = null, Func<float[], Task<bool>>? keepsVoice = null) {
-        this.boost = boost; this.chime = chime; this.keepsVoice = keepsVoice;
+        this.boost = boost; this.chime = chime; sound = chime ?? []; this.keepsVoice = keepsVoice;
         audio.AddRange(early ?? []); all.AddRange(early ?? []); original = chime == null ? [] : early ?? [];
     }
 
@@ -118,7 +120,7 @@ public sealed class LiveListener {
     public string Text { get { lock (gate) return Phrase.Matches(Hums, heard.Text) ? "" : heard.Text; } }
     /// At least a quarter second was loud enough to be somebody talking.
     public bool HadVoice { get { float[] a = All(); return keepsVoice == null && !SpeechEngine.IsSteady(a) && Levels(a).Count(l => l > 0.02f) > 12; } }
-    public void Add(float[] samples) { lock (gate) { audio.AddRange(samples); all.AddRange(samples); } }
+    public void Add(float[] samples) { lock (gate) { audio.AddRange(samples); all.AddRange(samples); untouched?.AddRange(samples); } }
     public double Seconds { get { lock (gate) return (double)all.Count / Rate; } }
     public float[] All() { lock (gate) return [.. all]; }
     private float[] Audio() { lock (gate) return [.. audio]; }
@@ -130,8 +132,39 @@ public sealed class LiveListener {
         lock (gate) {
             // More can have come in while that was worked out.
             audio.Clear(); audio.AddRange(clean); audio.AddRange(all.Skip(before.Length));
-            if (isLast || before.Length >= Echo.Reach(chime)) { original = before; all.Clear(); all.AddRange(audio); chime = null; }
+            if (isLast || before.Length >= Echo.Reach(chime)) {
+                original = before; untouched = clean.AsSpan().SequenceEqual(before) ? null : [.. all];
+                all.Clear(); all.AddRange(audio); chime = null;
+            }
         }
+    }
+
+    /// A soft first word under the start sound, like the "open" in "open Claude", can get taken out along with it. So this reads it both ways,
+    /// and if there was a word in front, it stays. Needs a few words to tell, unless it's the last chance.
+    private async Task KeepFirstWord(bool isLast) {
+        float[] now, other;
+        lock (gate) { if (untouched == null || chime != null) return; (now, other) = ([.. audio], [.. untouched]); }
+        var text = await SpeechEngine.Shared.Transcribe(Prepared(now));
+        if (!isLast && Phrase.Words(text).Count <= 1 && Seconds <= 3) return;
+        var fuller = await SpeechEngine.Shared.Transcribe(Prepared(other));
+        lock (gate) {
+            // More sound can have come in while it was reading.
+            if (untouched != null && HasFirstWord(fuller, text)) { audio.Clear(); audio.AddRange(untouched); all.Clear(); all.AddRange(untouched); }
+            untouched = null;
+        }
+    }
+
+    /// True if `fuller` is the same thing with something real in front, and not the hum the start sound turns into.
+    public static bool HasFirstWord(string fuller, string text) {
+        static string[] Bare(string s) => [.. Phrase.Words(s).Select(w => Phrase.Bare(w.ToString())).Where(w => w != "")];
+        string[] a = Bare(fuller), b = Bare(text); int more = a.Length - b.Length;
+        // "Undo" that lost its start is "do".
+        if (more == 0 && a.Length > 0 && a[0] != b[0] && a[0].EndsWith(b[0], StringComparison.Ordinal) && a.Skip(1).SequenceEqual(b.Skip(1))) return true;
+        if (more is <= 0 or > 4 || b.Length == 0 || Phrase.Matches(Hums, string.Join(" ", a.Take(more)))) return false;
+        // The rest can be heard a little differently.
+        static string Bones(string s) => new([.. Rules.Sound(s).Where(c => !"aeiou".Contains(c))]);
+        int alike = a.Skip(more).Zip(b).Count(p => p.First == p.Second || Phrase.Distance(Rules.Sound(p.First), Rules.Sound(p.Second)) <= Math.Max(1, p.Second.Length / 3) || (Bones(p.First).Length > 1 && Bones(p.First) == Bones(p.Second)));
+        return alike * 2 >= b.Length;
     }
 
     /// Reads what's new. Nil when there is nothing worth reading.
@@ -149,11 +182,13 @@ public sealed class LiveListener {
             if (still == levels.Length) {
                 // Only room noise. Keep a little lead-in and wait.
                 lock (gate) {
-                    if (chime == null && audio.Count > Rate / 2) audio.RemoveRange(0, audio.Count - Rate / 2);
+                    if (chime == null) { if (audio.Count > Rate / 2) audio.RemoveRange(0, audio.Count - Rate / 2); untouched = null; }
                     heard = heard with { Quiet = Math.Max(heard.Quiet, quiet) };
                     return heard.Text == "" ? null : heard;
                 }
             }
+            // Before anything settles, this has to be decided.
+            if (untouched != null) { await KeepFirstWord(quiet >= 0.8 && chime == null); now = Audio()[..now.Length]; levels = Levels(now); }
             double length = (double)now.Length / Rate;
             if (quiet >= 0.8 && length > 1 && chime == null) {
                 await Settle(now.Length, stop);
@@ -179,6 +214,7 @@ public sealed class LiveListener {
         await turn.WaitAsync();
         try {
             RemoveChime(true);
+            await KeepFirstWord(true);
             var live = heard.Text; int had = Phrase.Words(live).Count; bool isMine = keepsVoice == null; var now = Audio();
             Heard Keep(string settled) { lock (gate) return heard = heard with { Settled = settled, Current = "" }; }
             if (now.Length > 0 && (heard.Current != "" || Levels(now).Any(l => l > 0.0025f))) {
@@ -196,8 +232,8 @@ public sealed class LiveListener {
             }
             // Most of it can't go missing either.
             if (isMine && had >= 4 && Phrase.Words(heard.Settled).Count * 2 < had) Keep(live);
-            // Quick words right at the start can get taken out together with the start sound.
-            if (heard.Settled == "" && live == "" && isMine && original.Length is > 0 and < Rate * 5) {
+            // Quick words right at the start can get taken out together with the start sound. Some of those sound like a word all by themselves.
+            if (heard.Settled == "" && live == "" && isMine && original.Length is > 0 and < Rate * 5 && !Echo.IsAlone(sound, original)) {
                 var first = await SpeechEngine.Shared.Transcribe(Prepared(original));
                 if (!Phrase.Matches(Hums, first)) Keep(first);
             }

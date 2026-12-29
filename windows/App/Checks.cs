@@ -180,6 +180,37 @@ static class Checks {
         var a = await Load("meet"); from = DateTime.Now; var text = await SpeechEngine.Shared.Transcribe(a); Console.WriteLine($"   {a.Length / 16000.0:0.0} s of talking read in {(DateTime.Now - from).TotalSeconds:0.00} s: {text}");
         Is("hears the words", Phrase.Bare(text).Contains("thursday"), text);
         var t = Transcriber.Shared; t.ShowFile(Wav("meet")); await Until(() => !t.IsWorking, 60); Is("transcribes a file", t.State == Transcriber.Stage.Done && Phrase.Bare(t.Words).Contains("thursday"), $"{t.State} {t.Why} {t.Words}");
+        await FirstWords();
+    }
+
+    /// Someone who starts talking right away, over the start sound. The first word has to survive.
+    private static async Task FirstWords() {
+        int right = 0, tried = 0, quiet = 0, alone = 0; var c = Settings.Shared.Choices.Sounds;
+        static float Noise(int i) => (float)(Math.Sin(i * 12.9898) * 43758.5453 % 1) * 0.0012f;
+        static async Task<string> Hear(float[] all, float[] chime) {
+            var ears = new LiveListener(chime: chime);
+            // The microphone starts a little late.
+            for (int at = 2400; at < all.Length; at += 8000) { ears.Add(all[at..Math.Min(all.Length, at + 8000)]); if (at + 8000 < all.Length) await ears.Read(); }
+            return (await ears.Finish()).Text;
+        }
+        foreach (var sound in new[] { Sounds.Murmur, Sounds.Pillow, Sounds.Bubble, Sounds.Velvet }) {
+            Settings.Shared.Change(x => x.Sounds = sound); var chime = Chime.Leak()!;
+            // Pretend room: the sound itself, then quieter and quieter copies of it.
+            var random = new Random(7); var room = new float[640]; room[40] = 0.25f; for (int i = 41; i < 640; i++) room[i] = (random.NextSingle() - 0.5f) * 0.09f * MathF.Exp(-i / 160f);
+            void Play(float[] all) { for (int i = 0; i < chime.Length; i++) for (int t = 40; t < 640 && i + t + 320 < all.Length; t++) all[i + t + 320] += chime[i] * room[t]; }
+            for (int n = 1; n <= 4; n++) {
+                var raw = await Load($"first{n}"); var voice = raw[Math.Max(0, Array.FindIndex(raw, x => Math.Abs(x) > 0.01f) - 160)..];
+                foreach (var start in new[] { 0.25, 0.4 }) {
+                    int at = (int)(start * 16000); var all = Enumerable.Range(0, at + voice.Length + 12000).Select(Noise).ToArray(); Play(all);
+                    for (int i = 0; i < voice.Length; i++) all[at + i] += voice[i] * 0.5f;
+                    var got = await Hear(all, chime); tried++;
+                    if (Phrase.Bare(got).StartsWith(n == 3 ? "are" : "open", StringComparison.Ordinal)) right++; else Console.WriteLine($"   {sound} {start} first{n}: {got}");
+                }
+            }
+            var nobody = Enumerable.Range(0, 36000).Select(Noise).ToArray(); Play(nobody); var heard = await Hear(nobody, chime); alone++; if (heard == "") quiet++; else Console.WriteLine($"   {sound} alone: {heard}");
+        }
+        Settings.Shared.Change(x => x.Sounds = c);
+        Is("the first word survives the start sound", right >= tried - 1, $"{right} of {tried}"); Is("the start sound alone isn't words", quiet == alone, $"{quiet} of {alone}");
     }
 
     /// Everything together: keys held, someone talking, and words in Notepad.
