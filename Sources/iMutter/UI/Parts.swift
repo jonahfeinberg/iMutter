@@ -284,12 +284,13 @@ struct DownloadStatus: View {
     let status: Downloads.Status
     let get: () -> Void
     let cancel: () -> Void
+    var remove: (() -> Void)?
     var body: some View {
         switch status {
         case .missing: Button("Download", action: get)
         case .downloading(let f): HStack { ProgressView(value: min(max(f, 0), 1)).frame(width: 72); Text(f, format: .percent.precision(.fractionLength(0))).monospacedDigit().foregroundStyle(.secondary).frame(width: 38, alignment: .trailing); Button("Cancel", action: cancel).fixedSize().accessibilityLabel("Cancel download") }
         case .checking: Text("Checking…").foregroundStyle(.secondary)
-        case .ready: Label { Text("Ready") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+        case .ready: HStack(spacing: 12) { Label { Text("Ready") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }; if let remove { Button("Remove", action: remove) } }
         case .failed(let why): HStack { Text(why).foregroundStyle(warn).font(.system(size: 12)).lineLimit(2).frame(maxWidth: 170); Button("Retry", action: get) }
         }
     }

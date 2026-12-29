@@ -178,7 +178,7 @@ enum Uninstall {
         return stuck
     }
 
-    private static var size: String? {
+    static var size: String? {
         let all = FileManager.default.enumerator(at: Paths.models, includingPropertiesForKeys: [.totalFileAllocatedSizeKey])?.compactMap { ($0 as? URL).flatMap { try? $0.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize } }.reduce(0, +) ?? 0
         return all > 1_000_000 ? ByteCountFormatter.string(fromByteCount: Int64(all), countStyle: .file) : nil
     }

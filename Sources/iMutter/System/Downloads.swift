@@ -91,6 +91,39 @@ final class Downloads {
         }.value
     }
 
+    // MARK: Removing them. They can always be downloaded again
+
+    func removeSpeech() async {
+        if Dictation.shared.isActive { Dictation.shared.cancel(quietly: true) }
+        Transcriber.shared.stop()
+        cancelSpeech()
+        speechRound += 1
+        await speechTask?.value
+        await SpeechEngine.shared.unload()
+        try? FileManager.default.removeItem(at: Paths.speech)
+        speech = SpeechEngine.isDownloaded ? .ready : .missing
+    }
+
+    func removeLanguage() async {
+        if Dictation.shared.isActive { Dictation.shared.cancel(quietly: true) }
+        cancelLanguage()
+        languageRound += 1
+        await languageTask?.value
+        await LanguageModel.shared.unload()
+        forgetRest()
+        for file in [Paths.gemma, Paths.language.appending(path: "download.part"), Paths.language.appending(path: "found.part")] { try? FileManager.default.removeItem(at: file) }
+        language = LanguageModel.isDownloaded ? .ready : .missing
+    }
+
+    func removeAll() async {
+        await removeSpeech()
+        await removeLanguage()
+        await Voice.shared.unload()
+        // The first versions had other speech models, and those can still be here.
+        for folder in [Paths.speech.deletingLastPathComponent(), Paths.voice] { try? FileManager.default.removeItem(at: folder) }
+        voice = Voice.hasModel ? .ready : .missing
+    }
+
     // MARK: Getting them
 
     func getAll() { getSpeech(); getLanguage() }

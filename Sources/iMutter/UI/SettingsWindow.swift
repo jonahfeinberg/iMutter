@@ -596,15 +596,26 @@ private struct ModelsPage: View {
             }
         }
         Card(title: "On this Mac") {
-            Row(title: "Listening", about: "Parakeet by NVIDIA, about 465 MB.") { DownloadStatus(status: d.speech, get: d.getSpeech, cancel: d.cancelSpeech) }
-            Row(title: "Understanding", about: "Gemma 4 by Google, 5.2 GB.") { DownloadStatus(status: d.language, get: d.getLanguage, cancel: d.cancelLanguage) }
+            Row(title: "Listening", about: "Parakeet by NVIDIA, about 465 MB.") { DownloadStatus(status: d.speech, get: d.getSpeech, cancel: d.cancelSpeech) { remove("Remove Parakeet?", "iMutter can’t hear you without it.", d.removeSpeech) } }
+            Row(title: "Understanding", about: "Gemma 4 by Google, 5.2 GB.") { DownloadStatus(status: d.language, get: d.getLanguage, cancel: d.cancelLanguage) { remove("Remove Gemma?", "iMutter still types, but it can’t clean up what you say as well.", d.removeLanguage) } }
             if Links.shared.hasHelper { Row(title: "Video links", about: "yt-dlp, a free program that gets the sound from YouTube, Vimeo and other sites.") { if Links.shared.ownsHelper { Button("Remove") { Links.shared.removeHelper() } } else { Text("Already on your Mac").foregroundStyle(faint) } } }
+            if d.speech == .ready || d.language == .ready || d.voice == .ready { Row(title: "Remove all models", about: "\(Uninstall.size.map { "Frees \($0). " } ?? "")Your settings and words stay.") { Button("Remove…") { remove("Remove all models?", "iMutter can’t hear you without them.", d.removeAll) } } }
         }
         Card(title: "Memory") {
             Pick("Unload when idle", "Frees about 3 GB. The next use takes a moment longer.", $c.unloadMinutes, unloadTimes)
             Switch("Unload on low battery", on: $c.unloadsOnLowBattery)
         }.task { while !Task.isCancelled { loaded = await LanguageModel.shared.isLoaded; used = await LanguageModel.shared.memory() + LanguageModel.footprint(getpid()); try? await Task.sleep(for: .seconds(2)) } }
     }
+}
+
+@MainActor private func remove(_ title: String, _ about: String, _ job: @escaping @MainActor () async -> Void) {
+    let alert = NSAlert()
+    alert.messageText = title
+    alert.informativeText = about + " You can download \(title.contains("all") ? "them" : "it") again whenever you want."
+    alert.addButton(withTitle: "Remove").hasDestructiveAction = true
+    alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+    alert.buttons[0].keyEquivalent = ""
+    if alert.runModal() == .alertFirstButtonReturn { Task { await job() } }
 }
 
 private struct PrivacyPage: View {

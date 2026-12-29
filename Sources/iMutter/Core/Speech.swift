@@ -30,6 +30,9 @@ actor SpeechEngine {
         _ = try await AsrModels.download(to: Paths.speech, version: .v2) { progress($0.fractionCompleted) }
     }
 
+    /// Lets go of the model, so its files can be removed.
+    func unload() { manager = nil }
+
     func load() async throws {
         guard manager == nil else { return }
         let made = AsrManager(models: try await AsrModels.load(from: Paths.speech, version: .v2))

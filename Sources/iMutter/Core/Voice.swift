@@ -9,6 +9,7 @@ actor Voice {
     struct Profile: Codable { var print: [Float]; var spread: Float }
 
     private var model: MLModel?
+    func unload() { model = nil }
     private var profile: Profile? = (try? Data(contentsOf: Voice.file)).flatMap { try? JSONDecoder().decode(Profile.self, from: $0) }
     var isTaught: Bool { profile != nil }
     static var hasModel: Bool { FileManager.default.fileExists(atPath: Paths.voice.appending(path: modelName).path) }

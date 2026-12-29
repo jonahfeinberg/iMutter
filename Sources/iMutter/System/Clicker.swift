@@ -96,6 +96,8 @@ enum Clicker {
         for part in [all.indices.filter { !all[$0].isCommand && !words.contains(all[$0].role) }, all.indices.filter { words.contains(all[$0].role) }, all.indices.filter { all[$0].isCommand }] {
             let top = best(said, part.map { all[$0] })
             guard let first = top.first else { continue }
+            // Clicking a title does nothing. If its words are only near what was said, a button may be what was meant.
+            if words.contains(all[part[first.0]].role), (50..<98).contains(first.1), let i = await guess(said, all, strictly: true) { return (i, 85) }
             if first.1 < 50 || (top.count == 1 && first.1 >= 66) { return (part[first.0], first.1) }
             if let i = await pick(said, top.map { label(all[part[$0.0]]) }) { return (part[top[i].0], max(top[i].1, 85)) }
             if first.1 >= 66 { return (part[first.0], first.1) }
@@ -348,6 +350,9 @@ enum Clicker {
         "magnifying glass": ["search"], "hamburger": ["menu", "main menu", "guide"], "hamburger menu": ["menu", "main menu", "guide"], "three lines": ["menu", "main menu", "guide"], "sidebar": ["guide", "toggle sidebar", "show sidebar"], "three dots": ["more actions", "more options", "more"], "captions": ["subtitles", "subtitles closed captions"], "subtitles": ["subtitles closed captions", "captions"],
         "microphone": ["search with your voice", "voice search"], "house": ["home"], "homepage": ["home"], "home page": ["home"], "logo": ["home"], "paper clip": ["attach", "attach files"], "paperclip": ["attach", "attach files"], "pencil": ["edit", "compose"], "star": ["star", "favorite"], "fullscreen": ["full screen"], "make it full screen": ["full screen"], "full screen": ["full screen", "enter full screen"],
         "profile picture": ["account", "account menu", "avatar image"], "profile": ["account", "account menu"], "plus": ["new", "add", "create"], "x": ["close"], "save this video": ["save", "save to playlist"], "save video": ["save", "save to playlist"], "save it for later": ["save", "save to playlist"], "save for later": ["save", "save to playlist"], "comment": ["comments"], "make it bigger": ["theater mode"],
+        // Google calls these "Blank document", under a title that says "Start a new document".
+        "new document": ["blank document", "new blank document", "create new document"], "new doc": ["blank document", "new blank document", "create new document"], "new google doc": ["blank document", "create new document"], "new spreadsheet": ["blank spreadsheet", "create new spreadsheet"], "new sheet": ["blank spreadsheet", "create new spreadsheet"], "new google sheet": ["blank spreadsheet", "create new spreadsheet"],
+        "new presentation": ["blank presentation", "create new presentation"], "new slideshow": ["blank presentation", "create new presentation"], "new slides": ["blank presentation", "create new presentation"], "new form": ["blank form", "create new form"],
     ]
 
     /// The words that matter, without endings: "the whale one" is about "whale".
@@ -360,7 +365,7 @@ enum Clicker {
     /// How well a name fits what was said, up to 100. Under 50 isn't good enough, and under 66 the model has a look too.
     nonisolated static func names(_ names: [String], _ said: String, _ role: String = "AXLink") -> Int {
         let top = fit(names, said, role)
-        guard top < 90, let others = calls[split(said).filter { !["the", "a", "an", "button", "icon"].contains($0) }.joined(separator: " ")] else { return top }
+        guard top < 90, let others = calls[split(said).filter { !["the", "a", "an", "button", "icon"].contains($0) }.joined(separator: " ").replacingOccurrences(of: "^(?:create|make|start|open|add|plus) (?=(?:new|blank) )", with: "", options: .regularExpression)] else { return top }
         // The likeliest name is first.
         return others.enumerated().reduce(top) { max($0, fit(names, $1.element, role) == 100 ? 97 - $1.offset : 0) }
     }

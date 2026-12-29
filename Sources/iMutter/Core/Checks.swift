@@ -21,6 +21,7 @@ enum Checks {
             case "hold": try await hold(Array(rest.dropFirst()))
             case "parts": await parts()
             case "models": await models()
+            case "remove": try await removing()
             case "stop": await stop(rest[1])
             case "launch": await launch()
             case "watching": let video = await Actions.watching(); print("allowed:", AX.isAllowed, "| watching:", video.map { $0.isFileURL ? $0.lastPathComponent : $0.host() ?? "?" } ?? "nothing")
@@ -876,11 +877,29 @@ enum Checks {
         }
         for (names, back, want) in [(["Guide", "Previous video", "Next video"], false, "Next video"), (["Guide", "Previous video", "Next video"], true, "Previous video"), (["Play (k)", "Next (SHIFT+n)"], false, "Next (SHIFT+n)"), (["Next steps", "Play (k)"], false, "none")] { let all = names.map { b($0) }; same("step", Clicker.step(back, all).map { all[$0].names[0] } ?? "none", want) }
         for (said, before, want) in [("Like this video.", nil, "Like this video"), ("Save this video", nil, "Save this video"), ("Take out the trash.", nil, "just a name"), ("Archive this.", nil, "just a name"), ("Like this video.", "", "none"), ("I like this video.", nil, "none")] as [(String, String?, String)] { same("wanted “\(said)”", Order.wanted(said, .init(before: before)).map { $0.isAction ? $0.name : "just a name" } ?? "none", want) }
+        func u(_ name: String, _ role: String) -> Seen { Seen(names: [name], role: role, frame: box(0, 0)) }
+        // The page Google Docs opens with. Its tiles are only words to a Mac.
+        let docs = ["Start a new document", "Recent documents", "Blank document", "Letter", "Resume", "Report", "Whale essay"].map { u($0, "AXStaticText") } + ["Main menu", "Template gallery", "Open file picker", "Owned by anyone", "Sort options", "Hide all templates"].map { u($0, "AXButton") }
+        for (said, want) in [("new document", "Blank document"), ("create a new document", "Blank document"), ("new doc", "Blank document"), ("letter", "Letter"), ("template gallery", "Template gallery"), ("whale essay", "Whale essay"), ("new spreadsheet", "none")] {
+            same("Google Docs “\(said)”", await Clicker.decide(said, docs).map { docs[$0.0].names[0] } ?? "none", want)
+        }
         same("skip the ad", Clicker.choose(Order.press("skip the ad", .init())!, [b("Skip"), b("Skip navigation")], []).map { "\($0)" } ?? "none", "0")
         Drops.shared.begin()
         for (name, want) in [(NSMenu.didBeginTrackingNotification, false), (NSMenu.didEndTrackingNotification, true)] { NotificationCenter.default.post(name: name, object: nil); same("mouse watched, \(name.rawValue)", "\(Drops.shared.isWatching)", "\(want)") }
         same("press in a chat", Order.press("start the timer", .init(isChat: true)) == nil ? "words" : "press", "words")
         print("\(right)/\(total) right;")
+    }
+
+    /// Removes the models of a test copy, one while it's loaded.
+    @MainActor private static func removing() async throws {
+        guard Paths.pretend("IMUTTER_HOME") != nil else { return print("Only for test copies.") }
+        let d = Downloads.shared
+        print("before: speech \(d.speech), language \(d.language), \(Uninstall.size ?? "nothing")")
+        try await SpeechEngine.shared.load()
+        await d.removeLanguage()
+        print("one: speech \(d.speech), language \(d.language), \(Uninstall.size ?? "nothing")")
+        await d.removeAll()
+        print("all: speech \(d.speech), language \(d.language), \(Uninstall.size ?? "nothing"), loaded: \(await SpeechEngine.shared.isLoaded)")
     }
 
     /// Finds models another app has. The test makes small pretend ones.
