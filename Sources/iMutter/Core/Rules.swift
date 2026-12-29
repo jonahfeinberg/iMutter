@@ -215,7 +215,7 @@ enum Rules {
 
     /// What was heard, with the things only the exact words can tell sorted out before any cleaning.
     static func heard(_ text: String, _ c: Choices, _ place: Place, literal: Bool = false) -> String {
-        let s = Phrases.fix(been(text, c, place), c.phrases)
+        let s = Phrases.fix(Brands.fix(been(text, c, place)), c.phrases)
         return literal ? s : emoji(addresses(Spoken.ends(marks(s))), isEarly: true)
     }
 
@@ -260,7 +260,7 @@ enum Rules {
     }
 
     static func fixNames(_ text: String, _ c: Choices, _ place: Place) -> String {
-        var s = Phrases.fix(text, c.phrases)
+        var s = Phrases.fix(Brands.fix(text), c.phrases)
         for known in c.words {
             for heard in known.heardAs where !heard.isEmpty { s = Phrase.replace(#"\b"# + NSRegularExpression.escapedPattern(for: heard) + #"\b"#, in: s) { _ in known.word } }
             // Same letters, wrong capitals.

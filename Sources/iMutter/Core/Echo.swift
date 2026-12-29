@@ -40,6 +40,18 @@ enum Echo {
         return left
     }
 
+    /// True if there's nothing in a recording but the sound.
+    static func isAlone(_ sound: [Float], in heard: [Float]) -> Bool {
+        let count = min(heard.count, reach(sound)), part = Array(heard[..<count])
+        guard count > frame * 4, sound.count > taps, let (at, match) = place(sound, in: part), match > 0.3 else { return false }
+        let from = at - taps / 4
+        var clean = [Float](repeating: 0, count: count)
+        for i in 0..<sound.count where i + from >= 0 && i + from < count { clean[i + from] = sound[i] }
+        let echo = shaped(clean, like: part), left = zip(heard, echo + [Float](repeating: 0, count: heard.count - count)).map { $0 - $1 }
+        // The very start still has echoes from before the microphone was on.
+        return (levels(left).dropFirst(3).max() ?? 0) < max(0.004, (levels(part).max() ?? 0) * 0.15)
+    }
+
     /// Where the sound begins in the recording (before zero if it began first), and how alike they are there.
     private static func place(_ sound: [Float], in heard: [Float]) -> (Int, Float)? {
         var best: (Int, Float)?

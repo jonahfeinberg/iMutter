@@ -20,8 +20,12 @@ enum Phrase {
         return a.last!.isWhitespace || ",.!?;:)".contains(b.first!) ? a + b : a + " " + b
     }
 
+    /// Making a pattern takes longer than using it.
+    nonisolated(unsafe) private static let made = NSCache<NSString, NSRegularExpression>()
+
     static func replace(_ pattern: String, in s: String, _ make: ([String]) -> String?) -> String {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return s }
+        guard let regex = made.object(forKey: pattern as NSString) ?? (try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])) else { return s }
+        made.setObject(regex, forKey: pattern as NSString)
         let ns = s as NSString
         var out = "", at = 0
         for m in regex.matches(in: s, range: NSRange(location: 0, length: ns.length)) {

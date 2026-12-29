@@ -112,11 +112,13 @@ actor LiveListener {
 
     /// The start sound, while it can still be in what the microphone hears.
     private var chime: [Float]?
+    private let sound: [Float]
 
     /// `early` is sound from before this started listening.
     init(boost: Bool = true, chime: [Float]? = nil, early: [Float] = [], keepsVoice: (@Sendable ([Float]) async -> Bool)? = nil) {
         self.boost = boost
         self.chime = chime
+        sound = chime ?? []
         self.keepsVoice = keepsVoice
         (audio, all, original) = (early, early, chime == nil ? [] : early)
     }
@@ -128,14 +130,41 @@ actor LiveListener {
     /// At least a quarter second was loud enough to be somebody talking.
     var hadVoice: Bool { keepsVoice == nil && !SpeechEngine.isSteady(all) && Self.levels(all).count { $0 > 0.02 } > 12 }
 
-    func add(_ samples: [Float]) { audio += samples; all += samples }
+    func add(_ samples: [Float]) { audio += samples; all += samples; untouched? += samples }
     var seconds: Double { Double(all.count) / Double(Self.rate) }
 
     /// Takes the start sound out, with everything heard so far to go by.
     private func removeChime(isLast: Bool = false) {
         guard let chime else { return }
         audio = Echo.remove(chime, from: all)
-        if isLast || all.count >= Echo.reach(chime) { original = all; all = audio; self.chime = nil }
+        if isLast || all.count >= Echo.reach(chime) { (original, untouched) = (all, audio == all ? nil : all); all = audio; self.chime = nil }
+    }
+
+    /// The same sound with the start sound still in it. Only until it's clear which one to go by.
+    private var untouched: [Float]?
+
+    /// A soft first word under the start sound, like the "open" in "open Claude", can get taken out along with it. So this reads it both ways,
+    /// and if there was a word in front, it stays. Needs a few words to tell, unless it's the last chance.
+    private func keepFirstWord(isLast: Bool = false) async throws {
+        guard let other = untouched, chime == nil else { return }
+        let text = try await SpeechEngine.shared.transcribe(prepared(audio)), count = Phrase.words(text).count
+        guard isLast || count > 1 || seconds > 3 else { return }
+        let fuller = try await SpeechEngine.shared.transcribe(prepared(other))
+        // More sound can have come in while it was reading.
+        if Self.hasFirstWord(fuller, text), let now = untouched { audio = now; all = now }
+        untouched = nil
+    }
+
+    /// True if `fuller` is the same thing with something real in front, and not the hum the start sound turns into.
+    static func hasFirstWord(_ fuller: String, _ text: String) -> Bool {
+        let a = Phrase.words(fuller).map { Phrase.bare($0) }.filter { !$0.isEmpty }, b = Phrase.words(text).map { Phrase.bare($0) }.filter { !$0.isEmpty }
+        // "Undo" that lost its start is "do".
+        if a.count == b.count, let x = a.first, let y = b.first, x != y, x.hasSuffix(y), a.dropFirst() == b.dropFirst() { return true }
+        guard a.count > b.count, !b.isEmpty, a.count - b.count <= 4, !Phrase.matches(hums, a[..<(a.count - b.count)].joined(separator: " ")) else { return false }
+        // The rest can be heard a little differently.
+        func bones(_ s: String) -> String { Rules.sound(s).filter { !"aeiou".contains($0) } }
+        let alike = zip(a.suffix(b.count), b).count { $0 == $1 || Phrase.distance(Rules.sound($0), Rules.sound($1)) <= max(1, $1.count / 3) || (bones($0).count > 1 && bones($0) == bones($1)) }
+        return alike * 2 >= b.count
     }
 
     /// Reads what's new. Nil when there is nothing worth reading.
@@ -150,10 +179,12 @@ actor LiveListener {
         let hasSpeech = levels.contains { $0 >= bar }
         guard hasSpeech else {
             // Only room noise. Keep a little lead-in and wait.
-            if chime == nil { audio = Array(audio.suffix(Self.rate / 2)) }
+            if chime == nil { audio = Array(audio.suffix(Self.rate / 2)); untouched = nil }
             heard.quiet = max(heard.quiet, quiet)
             return heard.text.isEmpty ? nil : heard
         }
+        // Before anything settles, this has to be decided.
+        try await keepFirstWord(isLast: quiet >= 0.8 && chime == nil)
         let length = Double(audio.count) / Double(Self.rate)
         if quiet >= 0.8, length > 1, chime == nil {
             try await settle(upTo: audio.count)
@@ -179,6 +210,7 @@ actor LiveListener {
     func finish() async throws -> Heard {
         removeChime(isLast: true)
         let live = heard.text, had = Phrase.words(live).count
+        try await keepFirstWord(isLast: true)
         if !audio.isEmpty, !heard.current.isEmpty || Self.levels(audio).contains(where: { $0 > 0.0025 }) {
             let hadPauses = !heard.settled.isEmpty
             if hadPauses, keepsVoice == nil, seconds < 14 {
@@ -195,8 +227,8 @@ actor LiveListener {
         }
         // Most of it can't go missing either.
         if keepsVoice == nil, had >= 4, Phrase.words(heard.settled).count * 2 < had { heard.settled = live }
-        // Quick words right at the start can get taken out together with the start sound.
-        if heard.settled.isEmpty, live.isEmpty, keepsVoice == nil, !original.isEmpty, original.count < Self.rate * 5 {
+        // Quick words right at the start can get taken out together with the start sound. Some of those sound like a word all by themselves.
+        if heard.settled.isEmpty, live.isEmpty, keepsVoice == nil, !original.isEmpty, original.count < Self.rate * 5, !Echo.isAlone(sound, in: original) {
             let first = try await SpeechEngine.shared.transcribe(prepared(original))
             if !Phrase.matches(Self.hums, first) { heard.settled = first }
         }

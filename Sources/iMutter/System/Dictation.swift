@@ -101,6 +101,9 @@ final class Dictation {
     private func listen(again: Bool = false, early: [Float]? = nil, isClosed: Bool = false) {
         round += 1
         let mine = round, c = choices
+        // Before anything else, since people start talking right away. It can still be on from before.
+        let opening: Task<Void, Error>? = isClosed || microphoneIsOn ? nil : Task { [microphone] in try await microphone.start(device: c.microphone) }
+        if opening != nil { microphoneIsOn = true }
         loop?.cancel()
         steady = Steady()
         obeyedFrom = ""
@@ -140,7 +143,7 @@ final class Dictation {
         if c.usesNearbyText { lookAround(composer, mine) }
         loop = Task { [microphone] in
             // It can still be on from before.
-            if !isClosed, !self.microphoneIsOn { self.microphoneIsOn = true; do { try await microphone.start(device: c.microphone) } catch { if self.round == mine { self.fail("The microphone didn’t start.") }; return } }
+            do { try await opening?.value } catch { if self.round == mine { self.fail("The microphone didn’t start.") }; return }
             var isNew = again
             while !Task.isCancelled, self.round == mine, self.state == .listening {
                 await listener.add(microphone.take())
@@ -169,6 +172,7 @@ final class Dictation {
         field = new
         heading = !new.selection.isEmpty && new.selection.count < 4000 && !isLiteral ? "Change the selected text" : ""
         around = Order.Around()
+        Brands.add(apps: Actions.apps().map(\.name))
         guard choices.doesOrders, !isLiteral else { return }
         let sum = Actions.lastSum
         around = Order.Around(apps: Actions.apps(), before: new.element == nil ? nil : new.place.before, isBrowser: Actions.isBrowser(new.place.bundle), hasSelection: !new.selection.isEmpty,

@@ -29,6 +29,7 @@ enum Checks {
             case "quick": try await quick(Array(rest.dropFirst()))
             case "shape": try await shape(rest[1])
             case "audio": for file in rest.dropFirst() { try await audio(file) }
+            case "firsts": try await firsts(rest[1], rest.count > 2 ? rest[2] : "1/1")
             case "flow": for file in rest.dropFirst() { try await flow(file) }
             case "letgo": for file in rest.dropFirst() { try await letgo(file) }
             case "extras": try await extras(Array(rest.dropFirst()))
@@ -457,6 +458,68 @@ enum Checks {
         print(String(format: "read typical %.0f ms, slowest %.0f ms, last pass %.0f ms", reads[reads.count / 2] * 1000, reads.last! * 1000, Date().timeIntervalSince(began) * 1000))
     }
 
+    /// Someone who starts talking right away, over the start sound. The first word has to survive. A folder of short recordings, and which part of them.
+    private static func firsts(_ folder: String, _ part: String) async throws {
+        try await SpeechEngine.shared.load()
+        let split = part.split(separator: "/").compactMap { Int($0) }, files = try FileManager.default.contentsOfDirectory(atPath: folder).filter { $0.hasSuffix(".wav") }.sorted()
+        let sounds: [Choices.Sounds] = [.murmur, .pillow, .bubble, .marble, .halo, .velvet]
+        var random = SystemRandomNumberGenerator(), right = [String: Int](), tried = 0, extra = 0
+        _ = random.next()
+        for (n, file) in files.enumerated() where n % split[1] == split[0] - 1 {
+            let raw = try samples(folder + "/" + file), begin = raw.firstIndex { abs($0) > 0.01 } ?? 0, voice = Array(raw[max(0, begin - 160)...])
+            let clean = try await SpeechEngine.shared.transcribe([Float](repeating: 0.0001, count: 4800) + voice + [Float](repeating: 0.0001, count: 8000))
+            guard let first = Phrase.words(clean).first.map({ Phrase.bare($0) }) else { continue }
+            for (k, sound) in sounds.enumerated() {
+                guard let url = await Chime.url(.start, sound), let chime = try? samples(url.path(percentEncoded: false)) else { continue }
+                for (j, (start, loud)) in [(0.12, Float(0.15)), (0.25, 0.4), (0.4, 0.25)].enumerated() {
+                    // Pretend room: the sound itself, then quieter and quieter copies of it.
+                    var room = [Float](repeating: 0, count: 640), seed = UInt64(n * 100 + k * 10 + j + 1)
+                    room[40] = loud
+                    for i in 41..<640 { seed = seed &* 6364136223846793005 &+ 1442695040888963407; room[i] = (Float(seed >> 40) / Float(1 << 24) - 0.5) * loud * 0.35 * exp(-Float(i) / 160) }
+                    let late = 2400, at = Int(start * 16000)
+                    var all = (0..<(at + voice.count + 12000)).map { i in Float(sin(Double(i) * 12.9898) * 43758.5453).truncatingRemainder(dividingBy: 1) * 0.0012 }
+                    for i in chime.indices { for t in room.indices where room[t] != 0 && i + t + 320 < all.count { all[i + t + 320] += chime[i] * room[t] } }
+                    for i in voice.indices { all[at + i] += voice[i] * 0.5 }
+                    let heard = Array(all[late...])
+                    let listener = LiveListener(chime: chime)
+                    var from = 0
+                    while from < heard.count { let next = min(heard.count, from + 8000); await listener.add(Array(heard[from..<next])); from = next; if from < heard.count { _ = try await listener.read() } }
+                    let got = try await listener.finish().text
+                    var whole = "", without = ""
+                    if ProcessInfo.processInfo.environment["COMPARE"] != nil {
+                    let plain = LiveListener()
+                    await plain.add(Array(heard)); whole = try await plain.finish().text
+                    var bare = [Float](repeating: 0.0001, count: at + voice.count + 12000); for i in voice.indices { bare[at + i] = voice[i] * 0.5 }
+                    let cut = LiveListener(); await cut.add(Array(bare[late...])); without = try await cut.finish().text
+                    }
+                    func ok(_ s: String) -> Bool { Phrase.words(s).first.map { Phrase.bare($0) } == first }
+                    tried += 1
+                    right["with it taken out \(start)", default: 0] += ok(got) ? 1 : 0; right["left in \(start)", default: 0] += ok(whole) ? 1 : 0; right["never there \(start)", default: 0] += ok(without) ? 1 : 0
+                    if Phrase.words(got).count > Phrase.words(clean).count { extra += 1; print("  EXTRA \(file) \(sound) \(start): “\(got)”, wanted “\(clean)”") }
+                    if !ok(got) { print("  \(file) \(sound) \(start): “\(got)”, left in “\(whole)”, never there “\(without)”, wanted “\(clean)”") }
+                }
+            }
+        }
+        // The start sound by itself, or with some talking a while after it, must not turn into words.
+        for (k, sound) in sounds.enumerated() where k % split[1] == split[0] - 1 || split[1] > sounds.count {
+            guard let url = await Chime.url(.start, sound), let chime = try? samples(url.path(percentEncoded: false)) else { continue }
+            for loud in [Float(0.05), 0.15, 0.4, 0.8] {
+                for voice in [[Float](), try samples(folder + "/" + files[0])] {
+                    var all = (0..<(24000 + voice.count + 12000)).map { i in Float(sin(Double(i) * 12.9898) * 43758.5453).truncatingRemainder(dividingBy: 1) * 0.0012 }
+                    for i in chime.indices where i + 360 < all.count { all[i + 360] += chime[i] * loud }
+                    for i in voice.indices { all[24000 + i] += voice[i] * 0.5 }
+                    let listener = LiveListener(chime: chime)
+                    for from in stride(from: 2400, to: all.count, by: 8000) { await listener.add(Array(all[from..<min(all.count, from + 8000)])); _ = try await listener.read() }
+                    let got = try await listener.finish().text
+                    print("TOTAL \(voice.isEmpty ? "sound alone" : "sound, then talking") \(got.isEmpty == voice.isEmpty && Phrase.words(got).count <= 3 && !Phrase.matches(#"^\W*(mm|hm|uh|yeah|oh)"#, got) ? 1 : 0)/1")
+                    if voice.isEmpty != got.isEmpty || Phrase.words(got).count > 2 { print("  ALONE \(sound) \(loud): “\(got)”") }
+                }
+            }
+        }
+        for (k, v) in right.sorted(by: { $0.key < $1.key }) { print("TOTAL", k, "\(v)/\(tried / 3)") }
+        print("TOTAL extra words \(extra)/\(tried)")
+    }
+
     /// Lets go of the keys at many different moments, also in the middle of a read. Words that were heard must never vanish.
     private static func letgo(_ path: String) async throws {
         let all = try samples(path) + [Float](repeating: 0.0001, count: 24000)
@@ -759,6 +822,18 @@ enum Checks {
         print("spoken \(right)/\(total) right")
     }
 
+    static let brands: [(String, String)] = [
+        ("I asked chat GPT.", "I asked ChatGPT."), ("chat gpt said so", "ChatGPT said so"), ("I made it with Chat GBT.", "I made it with ChatGPT."), ("Chat with me later.", "Chat with me later."), ("the chat got long", "the chat got long"),
+        ("Message me on discord.", "Message me on Discord."), ("open discord", "open Discord"), ("Join my discord server.", "Join my Discord server."), ("There was discord between them.", "There was discord between them."), ("It caused a lot of discord.", "It caused a lot of discord."), ("it's on discord", "it's on Discord"), ("Our discord is down.", "Our Discord is down."),
+        ("I saw it on you tube.", "I saw it on YouTube."), ("youtube.com is down", "youtube.com is down"), ("I love tik tok and tick tok", "I love TikTok and TikTok"), ("Tick tock, says the clock.", "Tick tock, says the clock."), ("Tiktok's new thing", "TikTok's new thing"),
+        ("Open cloud.", "Open Claude."), ("Ask clod about it.", "Ask Claude about it."), ("ask cloud to fix it", "ask Claude to fix it"), ("Save it to the cloud.", "Save it to the cloud."), ("We use cloud storage.", "We use cloud storage."), ("That cloud looks like a dog.", "That cloud looks like a dog."), ("I built it with cloud code.", "I built it with Claude Code."), ("I opened cloud nine.", "I opened cloud nine."),
+        ("I got it at target.", "I got it at Target."), ("Our target audience is teens.", "Our target audience is teens."), ("He missed the target.", "He missed the target."), ("get to target weight", "get to target weight"), ("I went to target yesterday", "I went to target yesterday"), ("I need a target gift card", "I need a Target gift card"),
+        ("I ate an apple.", "I ate an apple."), ("I got it from apple.", "I got it from Apple."), ("My apple watch died.", "My Apple Watch died."), ("Let's go to the apple store.", "Let's go to the Apple store."), ("a pie made from apple and pear", "a pie made from apple and pear"), ("apple music is good", "Apple Music is good"),
+        ("Cut me some slack.", "Cut me some slack."), ("Send it in the slack channel.", "Send it in the Slack channel."), ("Post it on slack.", "Post it on Slack."), ("Zoom in on that.", "Zoom in on that."), ("The zoom link is broken.", "The Zoom link is broken."), ("Two teams of four.", "Two teams of four."), ("on teams of four", "on teams of four"), ("open word", "open Word"), ("Open word of mouth.", "Open word of mouth."), ("You excel at this.", "You excel at this."),
+        ("Let's face time tonight.", "Let's face time tonight."), ("Can you face time me?", "Can you FaceTime me?"), ("I need some face time with my boss.", "I need some face time with my boss."), ("I linked in the doc.", "I linked in the doc."), ("Check my linked in profile.", "Check my LinkedIn profile."), ("I message her every day.", "I message her every day."), ("be real with me", "be real with me"),
+        ("my i phone and mac book", "my iPhone and MacBook"), ("Iphone", "iPhone"), ("put it on git hub", "put it on GitHub"), ("github.com/me", "github.com/me"), ("@openai", "@openai"), ("I got mcdonald's.", "I got McDonald's."), ("chick fil a", "Chick-fil-A"), ("open what's app", "open WhatsApp"), ("What's app development like?", "What's app development like?"), ("the best buy of the year", "the best buy of the year"), ("Eat whole foods.", "Eat whole foods."),
+        ("I play roblox and mine craft.", "I play Roblox and Minecraft."), ("the power on steam engines", "the power on steam engines"), ("It's on steam.", "It's on Steam."), ("a pokemon card", "a Pokémon card"), ("open google docs", "open Google Docs"), ("Spotify", "Spotify"), ("ChatGPT, Discord, YouTube.", "ChatGPT, Discord, YouTube."),
+    ]
     static let someApps = ["Google Chrome", "Safari", "Spotify", "Notes", "Messages", "Mail", "Music", "Photos", "Pages", "Calendar", "Home", "Maps", "Preview", "Discord", "Visual Studio Code", "Xcode", "System Settings", "Finder", "zoom.us", "App Store", "Canvas", "Steam", "1Password", "Terminal", "Keynote", "Books", "News"].map { Order.App(name: $0, path: "/Applications/\($0).app") }
 
     /// Lines of: where | what's before the cursor, tab, said, tab, what should happen. "type" means it's just words.
@@ -805,6 +880,12 @@ enum Checks {
     @MainActor private static func parts() async {
         var right = 0, total = 0
         func same(_ what: String, _ got: String, _ want: String) { total += 1; if got == want { right += 1 } else { print("WRONG \(what): \(got), wanted \(want)") } }
+        // Names of apps, sites and companies.
+        for (said, want) in brands { same("name in “\(said)”", Brands.fix(said), want) }
+        for (said, want) in brands { same("name twice in “\(said)”", Brands.fix(Brands.fix(said)), want) }
+        Brands.add(apps: ["Notes", "Mail", "Home", "Preview", "Audacity", "Tailscale", "Modrinth", "Font Book", "Wispr Flow", "ProtonVPN", "Toast"])
+        for (said, want) in [("open tailscale", "open Tailscale"), ("the wispr flow app", "the Wispr Flow app"), ("I took notes about toast at home.", "I took notes about toast at home."), ("open proton vpn", "open ProtonVPN"), ("use protonvpn", "use ProtonVPN")] { same("installed “\(said)”", Brands.fix(said), want) }
+        for (fuller, text, want) in [("Open Claude.", "Claude.", true), ("Open clod", "Claude.", true), ("Undo.", "Do.", true), ("Mm-hmm. Hello there.", "Hello there.", false), ("Yeah, open Claude.", "Open Claude.", false), ("Hello there.", "Hello there.", false), ("The big red dog ran.", "See you at eight.", false), ("Are you coming tonight?", "Coming tonight.", true)] { same("first word of “\(fuller)”", "\(LiveListener.hasFirstWord(fuller, text))", "\(want)") }
         for (typed, want) in [("mute", "Mute my Mac while I talk"), ("updates", "Updates"), ("dark mode", "Appearance"), ("microphone", "Microphone"), ("mic", "Microphone"), ("transcribe", "Transcribe a file or link"), ("youtube", "Transcribe a file or link"), ("hotkey", "Talk"), ("how do i turn off the sounds", "Sounds"), ("emojis", "none"), ("login", "Open at login"), ("startup", "Open at login"), ("phrase", "Phrases to remember"), ("micropone", "Microphone"), ("ram", "Unload when idle"), ("zebra", "none"), ("the", "any"), ("   ", "none"), ("send it", "“Send it” sends it"), ("um", "Filler words")] {
             let got = Finder.find(typed).first?.title ?? "none"
             same("search “\(typed)”", want == "any" && got != "none" ? "any" : got, want)
