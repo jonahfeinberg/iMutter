@@ -32,6 +32,7 @@ enum Checks {
             case "brands": for file in rest.dropFirst() { try await brands(file) }
             case "firsts": try await firsts(rest[1], rest.count > 2 ? rest[2] : "1/1")
             case "begin": await begin()
+            case "nobody": try await nobody(rest[1], live: rest.count > 2)
             case "earbuds": try await earbuds(rest[1])
             case "flow": for file in rest.dropFirst() { try await flow(file) }
             case "letgo": for file in rest.dropFirst() { try await letgo(file) }
@@ -114,6 +115,80 @@ enum Checks {
         }
         times.sort()
         print("brands \(right)/\(all) right;", times.isEmpty ? "" : String(format: "asked %d times, typical %.2f s, slowest %.2f s", times.count, times[times.count / 2], times.last!))
+    }
+
+    /// A quiet room, a key's click and a microphone turning on aren't words. And a real "yeah" is.
+    private static func nobody(_ folder: String, live: Bool) async throws {
+        try await SpeechEngine.shared.load()
+        if live {
+            // The real microphone in the real room. Only says if a little noise turned into a word.
+            var made = 0
+            for _ in 0..<30 {
+                let m = Microphone(), listener = LiveListener()
+                var shown = false
+                try await m.start(device: AudioDevices.inputs().first { $0.id == AudioDevices.builtIn }?.uid ?? "")
+                for _ in 0..<10 { try? await Task.sleep(for: .milliseconds(150)); await listener.add(m.take()); if let h = try await listener.read(), !h.text.isEmpty { shown = shown || Phrase.matches(LiveListener.hums, h.text) } }
+                m.stop()
+                let end = try await listener.finish().text
+                if shown || (!end.isEmpty && Phrase.matches(LiveListener.hums, end)) { made += 1 }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            return print("real room: made something up \(made) of 30 times")
+        }
+        var seed: UInt64 = 5, showed = 0, typed = 0, tried = 0, added = 0, lost = 0, spoken = 0
+        func random() -> Float { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Float(seed >> 40) / Float(1 << 24) * 2 - 1 }
+        /// `db` is the room, `hiss` how dull it is. The microphone sends a blip, then nothing, then the room.
+        func room(_ count: Int, db: Float, hiss: Float, click: Float, breath: Float = 0) -> [Float] {
+            var low: Float = 0, s = (0..<count).map { _ in low = low * hiss + random() * (1 - hiss); return low }
+            let now = (s.reduce(0) { $0 + $1 * $1 } / Float(count)).squareRoot(), want = pow(10, db / 20)
+            for i in s.indices { s[i] *= want / now * (i < 160 || i > 2720 ? 1 : i < 2400 ? 0 : Float(i - 2400) / 320) }
+            for i in 0..<640 where click > 0 { s[2900 + i] += random() * click * exp(-Float(i) / 110) }
+            // Breathing in, and the thump of a key.
+            var air: Float = 0
+            for i in 0..<5600 where breath > 0 && 3600 + i < s.count { air = air * 0.7 + random() * 0.3; s[3600 + i] += air * breath * sin(Float(i) / 5600 * .pi) }
+            for i in 0..<1600 where breath > 0 { s[2900 + i] += sin(Float(i) * 0.05) * breath * 0.5 * exp(-Float(i) / 260) }
+            return WakeUpTest.on ? { var w = Microphone.WakeUp(); return w.pass(s) }() : s
+        }
+        enum WakeUpTest { static let on = ProcessInfo.processInfo.environment["HOLE"] == nil }
+        func hear(_ all: [Float]) async throws -> (Bool, String) {
+            let listener = LiveListener()
+            var shown = false
+            for at in stride(from: 0, to: all.count, by: 2400) { await listener.add(Array(all[at..<min(all.count, at + 2400)])); if let h = try await listener.read(), !h.text.isEmpty, Phrase.matches(LiveListener.hums, h.text) { shown = true } }
+            return (shown, try await listener.finish().text)
+        }
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder).filter { $0.hasSuffix(".wav") }.sorted()
+        for db in [Float(-60), -55, -50, -45] { for hiss in [Float(0), 0.8, 0.95] { for (click, breath) in [(Float(0), Float(0)), (0.05, 0), (0, 0.03), (0.02, 0.1)] {
+            let (shown, end) = try await hear(room(28000, db: db, hiss: hiss, click: click, breath: breath))
+            tried += 1
+            if shown { showed += 1 }
+            if !end.isEmpty { typed += 1; print("  room \(db) \(hiss) \(click) \(breath): “\(end)”") }
+            // The same room, and then someone talks.
+            let raw = try samples(folder + "/" + files[tried % files.count]), from = max(0, (raw.firstIndex { abs($0) > 0.01 } ?? 0) - 160), voice = Array(raw[from...])
+            let want = Phrase.words(try await SpeechEngine.shared.transcribe([Float](repeating: 0.0001, count: 4800) + voice + [Float](repeating: 0.0001, count: 8000))).map(Phrase.bare)
+            for wait in [3200, 9600, 20000] {
+                var all = room(wait + voice.count + 9600, db: db, hiss: hiss, click: click, breath: breath)
+                let at = all.count - voice.count - 9600
+                for i in voice.indices { all[at + i] += voice[i] * 0.3 }
+                let got = Phrase.words(try await hear(all).1).map(Phrase.bare)
+                spoken += 1
+                if got.first != want.first { if got.count > want.count { added += 1 } else { lost += 1 }; print("  \(files[tried % files.count]) \(db) \(hiss) \(click) \(breath) \(wait): “\(got.joined(separator: " "))”, wanted “\(want.joined(separator: " "))”") }
+            }
+        } } }
+        // Really said, so they stay.
+        var kept = 0, real = 0
+        for file in try FileManager.default.contentsOfDirectory(atPath: folder + "/../yeah").filter({ $0.hasSuffix(".wav") }).sorted() {
+            let voice = try samples(folder + "/../yeah/" + file)
+            for (db, loud) in [(Float(-55), Float(0.5)), (-50, 0.15), (-60, 0.04)] {
+                var all = room(6400 + voice.count + 9600, db: db, hiss: 0.8, click: 0.02)
+                let at = all.count - voice.count - 9600
+                for i in voice.indices { all[at + i] += voice[i] * loud }
+                let end = try await hear(all).1
+                real += 1
+                if let first = Phrase.words(end).first, Phrase.matches(LiveListener.hums, String(first)) || Phrase.bare(String(first)) == "ah" { kept += 1 } else { print("  LOST \(file) \(loud): “\(end)”") }
+            }
+        }
+        print("really said: kept \(kept) of \(real)")
+        print("nobody talking: showed something \(showed), typed something \(typed), of \(tried) | talking: extra word \(added), first word wrong \(lost), of \(spoken)")
     }
 
     /// Earbuds that wake up late: the Mac's microphone hears the first part, and nothing may be lost or doubled when it changes over.

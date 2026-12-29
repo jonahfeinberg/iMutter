@@ -66,6 +66,23 @@ final class Microphone: @unchecked Sendable {
     /// Who's being listened to while Bluetooth earbuds wake up.
     private struct Turn { var isHelped = false, realSince: Double?, quiet = 0.0, until = 0.0 }
 
+    /// A microphone that was just turned on sends a blip and then nothing, for up to 0.2 seconds. That gap isn't a quiet room, so it's left out.
+    struct WakeUp {
+        private var held: [Float] = [], good = 0, seen = 0, isDone = false
+        mutating func pass(_ chunk: [Float]) -> [Float] {
+            if isDone { return chunk }
+            held += chunk
+            // In steps of 10 ms: 6 of them in a row have to be more than nothing.
+            while held.count - good >= 160 {
+                let part = held[good..<good + 160]
+                seen += 160
+                if (part.reduce(0) { $0 + $1 * $1 } / 160).squareRoot() > 0.00018 { good += 160 } else { held.removeFirst(good + 160); good = 0 }
+                if good >= 960 || seen >= 8000 { isDone = true; defer { held = [] }; return held }
+            }
+            return []
+        }
+    }
+
     /// Current loudness, 0 to 1.
     var level: Float { lock.withLock { smoothed } }
     /// Sound since the last call.
@@ -141,13 +158,17 @@ final class Microphone: @unchecked Sendable {
             // Bluetooth sends nothing but silence at first, sometimes for more than a second. The Mac's own microphone hears the first words.
             let mac = isEarbuds && device.isEmpty ? AudioDevices.builtIn : nil
             lock.withLock { turn = Turn(isHelped: mac != nil); gotSound = false }
-            if let mac { helper = Source(mac, on: sounds) { [weak self] in self?.helped($0, $1) } }
+            if let mac { var wake = WakeUp(); helper = Source(mac, on: sounds) { [weak self] in let end = $1 + Double($0.count) / 16000, s = wake.pass($0); if !s.isEmpty { self?.helped(s, end - Double(s.count) / 16000) } } }
             if helper == nil { lock.withLock { turn.isHelped = false } }
         }
         isOn = true
         restarts = 0
         if onlyHelper, isEarbuds { return }
-        source = Source(id, on: sounds) { [weak self] in self?.heard($0, $1) }
+        var wake = WakeUp()
+        source = Source(id, on: sounds) { [weak self] in
+            let end = $1 + Double($0.count) / 16000, s = wake.pass($0)
+            if s.isEmpty { self?.lock.withLock { self?.gotSound = true } } else { self?.heard(s, end - Double(s.count) / 16000) }
+        }
         guard let source, !Self.isSlow else { source?.close(); source = nil; return try runEngine() }
         let rate = source.rate
         // Earbuds were taken out, or a new microphone was plugged in.

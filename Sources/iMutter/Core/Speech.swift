@@ -1,3 +1,4 @@
+import Accelerate
 import FluidAudio
 import Foundation
 
@@ -62,7 +63,8 @@ actor SpeechEngine {
     /// A fan, a hum or hiss: just as loud the whole time, which talking never is. The model likes to hear "yeah" in those.
     static func isSteady(_ samples: [Float]) -> Bool {
         guard samples.count >= 3200, samples.count < 48000 else { return false }
-        let levels = stride(from: 0, to: samples.count - 319, by: 320).map { i in samples[i..<i + 320].reduce(Float(0)) { $0 + $1 * $1 }.squareRoot() }.sorted()
+        let levels = stride(from: 0, to: samples.count - 319, by: 320).map { i in samples[i..<i + 320].reduce(Float(0)) { $0 + $1 * $1 }.squareRoot() }.filter { $0 > 0.0005 }.sorted()
+        guard levels.count >= 5 else { return true }
         return levels[levels.count / 10] > levels[levels.count * 9 / 10] * 0.45
     }
 
@@ -73,7 +75,7 @@ actor SpeechEngine {
         let padded = samples + [Float](repeating: 0, count: max(0, 16000 - samples.count))
         var state = try TdtDecoderState()
         let text = try await manager.transcribe(padded, decoderState: &state).text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if Phrase.matches(LiveListener.hums, text), Self.isSteady(samples) { return "" }
+        if Phrase.matches(LiveListener.hums, text), Self.isSteady(samples) || Voicing.start(samples) == nil { return "" }
         guard text.isEmpty, samples.count < 48000, samples.contains(where: { abs($0) > 0.03 }) else { return text }
         // One quick word can get missed. With some quiet around it, it's usually heard.
         let quiet = [Float](repeating: 0, count: 16000)
@@ -147,7 +149,7 @@ actor LiveListener {
     /// and if there was a word in front, it stays. Needs a few words to tell, unless it's the last chance.
     private func keepFirstWord(isLast: Bool = false) async throws {
         guard let other = untouched, chime == nil else { return }
-        let text = try await SpeechEngine.shared.transcribe(prepared(audio)), count = Phrase.words(text).count
+        let text = try await words(audio), count = Phrase.words(text).count
         guard isLast || count > 1 || seconds > 3 else { return }
         let fuller = try await SpeechEngine.shared.transcribe(prepared(other))
         // More sound can have come in while it was reading.
@@ -198,7 +200,7 @@ actor LiveListener {
             try await settle(upTo: cut * Self.frame)
         }
         let reading = audio
-        let text = try await SpeechEngine.shared.transcribe(prepared(reading))
+        let text = try await words(reading)
         // A hum this early is most likely what's left of the start sound. If it was real, it shows a moment later.
         if chime != nil, Phrase.matches(Self.hums, text) { return nil }
         heard.current = text
@@ -214,7 +216,7 @@ actor LiveListener {
         if !audio.isEmpty, !heard.current.isEmpty || Self.levels(audio).contains(where: { $0 > 0.0025 }) {
             let hadPauses = !heard.settled.isEmpty
             if hadPauses, keepsVoice == nil, seconds < 14 {
-                let whole = try await SpeechEngine.shared.transcribe(prepared(all))
+                let whole = try await words(all)
                 if Phrase.words(whole).count >= Phrase.words(heard.settled).count, Phrase.words(whole).count * 2 >= had { heard.settled = whole; heard.current = ""; return heard }
             }
             try await settle(upTo: audio.count)
@@ -222,14 +224,14 @@ actor LiveListener {
         heard.current = ""
         // Words that were already on screen don't just vanish. Read it all once more, and if that finds nothing, keep them.
         if heard.settled.isEmpty, keepsVoice == nil, !Phrase.matches(Self.hums, live) {
-            let whole = try await SpeechEngine.shared.transcribe(prepared(all))
+            let whole = try await words(all)
             heard.settled = whole.isEmpty ? live : whole
         }
         // Most of it can't go missing either.
         if keepsVoice == nil, had >= 4, Phrase.words(heard.settled).count * 2 < had { heard.settled = live }
         // Quick words right at the start can get taken out together with the start sound. Some of those sound like a word all by themselves.
         if heard.settled.isEmpty, live.isEmpty, keepsVoice == nil, !original.isEmpty, original.count < Self.rate * 5, !Echo.isAlone(sound, in: original) {
-            let first = try await SpeechEngine.shared.transcribe(prepared(original))
+            let first = try await words(original)
             if !Phrase.matches(Self.hums, first) { heard.settled = first }
         }
         return heard
@@ -238,10 +240,26 @@ actor LiveListener {
     private func settle(upTo count: Int) async throws {
         let part = Array(audio.prefix(count)), isMine = await keepsVoice?(part) ?? true
         // Letting go of the keys can cancel this. The sound stays until its words are safe, or they'd be gone for good.
-        let text = isMine ? try await SpeechEngine.shared.transcribe(prepared(part)) : ""
+        let text = isMine ? try await words(part) : ""
         audio.removeFirst(min(count, audio.count))
         heard.current = ""
         if !text.isEmpty { heard.settled = [heard.settled, text].filter { !$0.isEmpty }.joined(separator: " ") }
+    }
+
+    private func words(_ samples: [Float]) async throws -> String {
+        let sound = prepared(samples), text = try await SpeechEngine.shared.transcribe(sound)
+        return try await Self.withoutFakeStart(text, sound)
+    }
+
+    /// A breath, a key's click or the hiss of a room can turn into a "yeah" in front of the real words. If it's gone when reading from where the voice begins, nobody said it.
+    static func withoutFakeStart(_ text: String, _ sound: [Float]) async throws -> String {
+        let all = Phrase.words(text).map(String.init)
+        guard all.count > 1, Phrase.matches(hums, all[0]), Phrase.bare(all[0]) != "oh", let start = Voicing.start(sound), start > 4800 else { return text }
+        let rest = Array(all.drop { Phrase.matches(hums, $0) })
+        guard !rest.isEmpty else { return text }
+        let again = try await SpeechEngine.shared.transcribe(Array(sound[(start - 4000)...])), now = Phrase.words(again).map { Phrase.bare($0) }
+        // The rest has to be the same, or reading from there cut something off.
+        return now.prefix(3) == rest.map { Phrase.bare($0) }.prefix(3) && abs(now.count - rest.count) <= 1 ? again : text
     }
 
     /// Lifts quiet speech, such as whispering, to a normal level.
@@ -260,4 +278,36 @@ actor LiveListener {
     }
 
     private static func around(_ levels: [Float], _ i: Int) -> Float { levels[max(0, i - 3)...min(levels.count - 1, i + 3)].reduce(0, +) }
+}
+
+/// Tells a voice from a noise. A voice repeats itself 70 to 400 times a second, and a breath, a click or a hissing room doesn't.
+enum Voicing {
+    private static let window = 480, hop = 320, short = 40, long = 230
+
+    /// Where somebody's voice begins, or nil if it's only noise.
+    static func start(_ samples: [Float]) -> Int? {
+        guard samples.count > window + long else { return nil }
+        // Low rumble repeats itself a little too, so only the change from one moment to the next counts.
+        var s = [Float](repeating: 0, count: samples.count)
+        for i in 1..<samples.count { s[i] = samples[i] - 0.7 * samples[i - 1] }
+        let spots = stride(from: 0, to: s.count - window - long, by: hop).map { $0 }
+        let levels = s.withUnsafeBufferPointer { p in spots.map { vDSP.rootMeanSquare(UnsafeBufferPointer(rebasing: p[$0..<$0 + window])) } }
+        let real = levels.filter { $0 > 1e-5 }.sorted(), floor = real.isEmpty ? 0 : real[real.count / 10]
+        var run = 0
+        return s.withUnsafeBufferPointer { p in
+            for (n, at) in spots.enumerated() {
+                var best: Float = 0
+                if levels[n] > max(floor * 1.3, 1e-5) {
+                    let a = UnsafeBufferPointer(rebasing: p[at..<at + window]), power = vDSP.sumOfSquares(a)
+                    for lag in short...long {
+                        let b = UnsafeBufferPointer(rebasing: p[at + lag..<at + lag + window]), both = (power * vDSP.sumOfSquares(b)).squareRoot()
+                        if both > 0 { best = max(best, vDSP.dot(a, b) / both) }
+                    }
+                }
+                run = best > 0.5 ? run + 1 : 0
+                if run == 4 { return spots[n - 3] }
+            }
+            return nil
+        }
+    }
 }
