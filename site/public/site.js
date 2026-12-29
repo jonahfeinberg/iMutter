@@ -129,6 +129,22 @@ if (pool) { let line = 0; pool.onclick = async () => {
   await wait(620); if (mine == turn) perform(pool.dataset.talk = hellos[line], pool)
 } }
 
+// The settings window floats in front of the page, so it moves a little faster than what's next to it.
+const floats = $(".yours img")
+if (floats && !still) {
+  let y = null, before = 0
+  const float = t => {
+    requestAnimationFrame(float)
+    const dt = Math.min(.05, (t - before) / 1000 || .016), r = floats.parentElement.getBoundingClientRect(), H = innerHeight; before = t
+    if (r.bottom < -200 || r.top > H + 200) { y = null; return }
+    // 1 when it's just coming in at the bottom, 0 in the middle, and -1 when it's leaving at the top.
+    const far = Math.max(-1, Math.min(1, (r.top + r.height / 2 - H / 2) / ((H + r.height) / 2))), want = far * (innerWidth <= 820 ? 22 : Math.min(H * .1, 84))
+    y = y === null ? want : mix(y, want, 1 - Math.exp(-dt * 12))
+    floats.style.transform = `translate3d(0,${y.toFixed(2)}px,0)`
+  }
+  requestAnimationFrame(float)
+}
+
 // Things that play once, the first time they're on screen.
 const seen = new IntersectionObserver(all => all.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); seen.unobserve(e.target) } }), { threshold: .45 })
 $$("[data-in], .bars").forEach(e => seen.observe(e))
